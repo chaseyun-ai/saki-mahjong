@@ -767,7 +767,7 @@ export function playShuffle(cue: 'pour' | 'scoop' | 'shuffle' | 'build' | 'push'
     for (let i = 0; i < 30; i++) clack(a, now + Math.random() * dur, 0.05 + Math.random() * 0.07, 1400 + Math.random() * 2000);
     surf(a, now, dur + 0.15, 0.06, 300, 700, dur * 0.4, 0.8);
   } else if (cue === 'shuffle') {
-    // 手掌按着牌一圈一圈地搓：一阵密一阵疏（大约一秒三下），一直有一层低低的摩擦声
+    // 手掌按着牌一把一把地推：一阵密一阵疏（大约一秒三下），一直有一层低低的摩擦声
     const n = Math.round(dur * 75);
     for (let i = 0; i < n; i++) {
       const t = Math.random() * dur;

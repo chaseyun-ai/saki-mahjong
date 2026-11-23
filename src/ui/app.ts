@@ -81,6 +81,7 @@ import { type DiscardStyle, isPush, landWeight, pushDistFor, pushSeconds } from 
 import { HAND_STYLES_V2, Table3D } from '../ui3d/table3d';
 import { preloadModels } from '../ui3d/avatar';
 import { FACES, Face, cutinArt, modelUrls, portraitUrl, powerPortraitUrl, skillArt } from '../ui3d/looks';
+import { type WashArea, type Washed, keepIn, randomSpot, spread, wash } from '../ui3d/wash';
 import { TileSize, backHtml, setSketchTiles, tileHtml, tintOf } from './tile';
 import { FlowPage, PointSeat, ResultFlow, animatePoints, drawBannerHtml, pointsPageHtml, ranksOf } from './resultFlow';
 import { meldLayout } from './meldLayout';
@@ -1680,7 +1681,7 @@ export class App {
   }
 
   // 2D 换局（牌桌风格沙滩、草甸、原木、翻牌屏、深夜）：换了局就把换局前那一刻 #table 里的东西复制一份（结算框不要）盖在新的一局上面，
-  // 沙滩一个浪打过来把它冲掉（wash2d），草甸一阵风把它吹散（gust2d），原木的牌扣过来绕着中间搓几圈再码出去（shuffle2d），
+  // 沙滩一个浪打过来把它冲掉（wash2d），草甸一阵风把它吹散（gust2d），原木的牌扣过来摊在中间四周用手推着洗、再码出去（shuffle2d），
   // 翻牌屏的牌一排排翻成牌背、中间那块的字一页页翻到新的一局（flip2d），深夜熄灯，黑里扫一圈换成新的一局（lamp2d）。
   // 3D、2.5D 的在 tide.ts、gust.ts、shuffle.ts、flip.ts、lamp.ts；这里只是一层画面，不挡发牌、出牌
   private shift2d(g: Game, table: HTMLElement, off: boolean): void {
@@ -1938,8 +1939,9 @@ export class App {
     }, fadeAt + FADE + 400);
   }
 
-  // 原木：上一局的牌一张张扣过来（翻成竹子牌背），推到中间那块四周，绕着它搓几圈；然后往四边散出去、淡掉，
-  // 垫着的那层木桌面（.shuf-cover）跟着淡掉，露出码好牌山的新一局。中间那块（宝牌指示牌）不动
+  // 原木：上一局的牌一张张扣过来（翻成竹子牌背），推到中间那块四周摊开，四家用手一把一把地推着洗
+  // （这一把往中间推、下一把往回带，手边的一片牌跟着走，和 3D 牌桌一样照 wash.ts 排，不是绕着中间转圈）；
+  // 然后往四边码出去、淡掉，垫着的那层木桌面（.shuf-cover）跟着淡掉，露出码好牌山的新一局。中间那块（宝牌指示牌）不动
   private shuffle2d(host: HTMLElement, old: HTMLElement, winners: number[]): void {
     old.className = 'shuf-old';
     const cover = document.createElement('div');
@@ -1947,13 +1949,16 @@ export class App {
     host.append(cover, old);
     const box = host.getBoundingClientRect();
     const panel = old.querySelector('.center')?.getBoundingClientRect();
-    // 牌堆绕着中间那块：圈的中心、里圈半径（中间那块外面一点）、外圈半径（不出桌子）
     const cx = panel ? panel.left + panel.width / 2 - box.left : box.width / 2;
     const cy = panel ? panel.top + panel.height / 2 - box.top : box.height / 2;
-    const inner = (panel ? Math.max(panel.width, panel.height) / 2 : 70) + 16;
-    const outer = Math.max(inner + 20, Math.min(inner + 80, cx - 24, box.width - cx - 24, cy - 24, box.height - cy - 24));
-    // 扣过来推进去 0.45 秒，搓到 1.3 秒，然后 0.55 秒散出去（新的一局同时露出来）
-    const [SCOOP, SWIRL_END, OUT] = [450, 1300, 550];
+    // 牌摊在中间那块外面的一圈（不出桌子）。wash.ts 里以一张牌的宽度为 1，这里一张牌 24px
+    const U = 24;
+    const inX = (panel ? panel.width / 2 : 70) + 14;
+    const inZ = (panel ? panel.height / 2 : 70) + 14;
+    const room = (inner: number, a: number, b: number) => Math.max(inner + 40, Math.min(inner + 150, a - 22, b - 22));
+    const area: WashArea = { inX: inX / U, inZ: inZ / U, outX: room(inX, cx, box.width - cx) / U, outZ: room(inZ, cy, box.height - cy) / U };
+    // 扣过来推进去 0.45 秒，洗到 1.45 秒，然后 0.55 秒码出去（新的一局同时露出来）
+    const [SCOOP, SWIRL_END, OUT] = [450, 1450, 550];
     const all = SWIRL_END + OUT;
     // 每张牌外面那几层的旋转（左右两家的牌河是转过 90 度的）：屏幕上的位移换成这张牌自己那层的方向（和 gust2d 一样）
     const frames = new Map<Element, DOMMatrix>();
@@ -1968,48 +1973,68 @@ export class App {
       return m;
     };
     const tiles = [...old.querySelectorAll<HTMLElement>('.tile')].filter((el) => !el.closest('.center'));
-    for (const el of tiles) {
+    // 每张牌推进去落在哪：那一圈里随便一处和它原来的地方之间（各家的牌大致还在各家跟前），挤在一起的互相让开
+    const laid = tiles.map((el) => {
       const r = el.getBoundingClientRect();
       const x0 = r.left + r.width / 2 - box.left;
       const y0 = r.top + r.height / 2 - box.top;
+      const spot = randomSpot(area);
+      spot.x = (spot.x + (x0 - cx) / U) / 2 + (Math.random() - 0.5) * 2;
+      spot.y = (spot.y + (y0 - cy) / U) / 2 + (Math.random() - 0.5) * 2;
+      keepIn(spot, area);
+      const piece: Washed = { ex: spot.x, ez: spot.y, m: Math.random() * 0.9, pushes: [] };
+      return { el, x0, y0, piece };
+    });
+    const pieces = laid.map((l) => l.piece);
+    spread(pieces, area, 6);
+    const spots = pieces.map((p) => [p.ex, p.ez]);
+    wash(pieces, area, SCOOP / 1000 + 0.02, SWIRL_END / 1000 - 0.1);
+    laid.forEach(({ el, x0, y0, piece }, n) => {
       const inv = frameOf(el.parentElement).inverse();
       const local = (x: number, y: number) => {
         const p = inv.transformPoint(new DOMPoint(x - x0, y - y0, 0, 0));
         return `${p.x.toFixed(1)}px ${p.y.toFixed(1)}px`;
       };
-      // 推到圈上离它最近的地方，然后逆时针搓；每张转多少、离中心多远都不一样
-      const a0 = Math.atan2(y0 - cy, x0 - cx) + (Math.random() - 0.5) * 0.5;
-      const rad = inner + Math.random() * (outer - inner);
-      const turn = 1.4 + Math.random() * 0.9;
-      const spin = (Math.random() - 0.5) * 120;
+      const at = (x: number, z: number) => local(cx + x * U, cy + z * U);
+      let [x, z] = spots[n];
+      let rot = (Math.random() - 0.5) * 120;
       // 大小统一成牌河那么大，别家手牌那种只看得到顶边的扁条拉成整张
       const w = Math.max(1, el.offsetWidth);
       const h = Math.max(1, el.offsetHeight);
       const sc = `${(24 / w).toFixed(3)} ${(33 / h).toFixed(3)}`;
-      const at = (k: number, dr = 0) => {
-        const a = a0 - turn * k;
-        return local(cx + Math.cos(a) * (rad + dr), cy + Math.sin(a) * (rad + dr));
-      };
       const lag = Math.random() * 80;
       const kf: Keyframe[] = [
         { offset: 0, translate: '0px 0px', rotate: '0deg', scale: '1 1', opacity: 1, easing: 'ease-in' },
         // 翻身：先压扁成一条（侧面），翻过来是牌背
-        { offset: (SCOOP * 0.25) / all, translate: local(x0 + (cx - x0) * 0.12, y0 + (cy - y0) * 0.12), rotate: `${(spin * 0.2).toFixed(0)}deg`, scale: `0.08 ${(33 / h).toFixed(3)}`, opacity: 1, easing: 'ease-out' },
-        { offset: SCOOP / all, translate: at(0), rotate: `${spin.toFixed(0)}deg`, scale: sc, opacity: 1, easing: 'linear' },
+        { offset: (SCOOP * 0.25) / all, translate: local(x0 + (cx - x0) * 0.12, y0 + (cy - y0) * 0.12), rotate: `${(rot * 0.2).toFixed(0)}deg`, scale: `0.08 ${(33 / h).toFixed(3)}`, opacity: 1, easing: 'ease-out' },
+        { offset: SCOOP / all, translate: at(x, z), rotate: `${rot.toFixed(0)}deg`, scale: sc, opacity: 1, easing: 'linear' },
       ];
-      for (let i = 1; i <= 4; i++) {
-        const k = i / 4;
-        kf.push({ offset: (SCOOP + (SWIRL_END - SCOOP) * k) / all, translate: at(k, Math.sin(k * 5 + a0) * 7), rotate: `${(spin + k * 160).toFixed(0)}deg`, scale: sc, opacity: 1, easing: i === 4 ? 'ease-in' : 'linear' });
+      // 被推的每一下：刚推出去快，滑一下停住，停到下一把
+      let free = SCOOP;
+      for (const u of piece.pushes) {
+        const t0 = Math.max(free, u.t * 1000);
+        const t1 = Math.min(SWIRL_END, t0 + u.dur * 1000);
+        if (t1 - t0 < 60) continue;
+        kf.push({ offset: t0 / all, translate: at(x, z), rotate: `${rot.toFixed(0)}deg`, scale: sc, opacity: 1, easing: 'cubic-bezier(.2,.7,.3,1)' });
+        x += u.dx;
+        z += u.dz;
+        rot += (u.dyaw * 180) / Math.PI;
+        kf.push({ offset: t1 / all, translate: at(x, z), rotate: `${rot.toFixed(0)}deg`, scale: sc, opacity: 1, easing: 'linear' });
+        free = t1;
       }
-      // 码牌：往外散到牌山那边，淡掉
-      kf.push({ offset: 1, translate: at(1.15, outer - rad + 60), rotate: `${(spin + 200).toFixed(0)}deg`, scale: sc, opacity: 0 });
+      kf.push({ offset: SWIRL_END / all, translate: at(x, z), rotate: `${rot.toFixed(0)}deg`, scale: sc, opacity: 1, easing: 'ease-in' });
+      // 码牌：摆正了往离得近的那一边的牌山那里去，淡掉
+      const sideways = Math.abs(x) / area.outX >= Math.abs(z) / area.outZ;
+      const ox = sideways ? Math.sign(x) * (area.outX + 2.5) : x * 1.06;
+      const oz = sideways ? z * 1.06 : Math.sign(z) * (area.outZ + 2.5);
+      kf.push({ offset: 1, translate: at(ox, oz), rotate: `${(Math.round(rot / 180) * 180 + (sideways ? 90 : 0)).toFixed(0)}deg`, scale: sc, opacity: 0 });
       el.animate(kf, { duration: all, delay: lag, fill: 'both' });
       // 牌背：翻到侧面那一下换成竹子牌背
       const back = document.createElement('b');
       back.className = 'shuf-back';
       el.append(back);
       back.animate([{ opacity: 0 }, { opacity: 0, offset: 0.24 }, { opacity: 1, offset: 0.25 }, { opacity: 1 }], { duration: SCOOP, delay: lag, fill: 'both' });
-    }
+    });
     // 上一局和了的那家：点数旁边新的小朱印从上面按下来，“嗒”地盖上，四周一圈印泥的红晕散开（结算框挡着的时候没看到）
     const [STAMP_AT, DROP] = [140, 220];
     const scores = old.querySelectorAll('.center > .score');
