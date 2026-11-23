@@ -76,6 +76,8 @@ const HOVER_LIFT = 0.4;
 const TOP_LIFT = 1.6;
 // 俯视 2D 时自己手牌下沿离画面底边留的一点空（桌面上的长度）
 const TOP_MARGIN = 0.25;
+// 2.5D ⇄ 俯视 2D 中途换的时候镜头转多久（秒）
+const TOP_MORPH = 0.9;
 const MY_HAND_SCALE = 1.25;
 
 // 牌桌的两种样子：3d 有坐着的人物；25d 不请人物，镜头从高处往下看，牌桌占满画面（像雀魂）
@@ -593,6 +595,8 @@ export class Table3D {
   private hovered: TileId | null = null;
   // 俯视 2D 的手牌透明度（1 = 不透明）；myHand 是这一刻自己手里的牌，alphaTiles 是现在被调过透明的牌
   private handAlpha = 1;
+  // 2.5D ⇄ 俯视 2D 正在换（见 morphTop）
+  private viewTween: { from: View25; to: View25; a0: number; a1: number; t: number; dur: number; top: boolean } | null = null;
   private myHand = new Set<TileId>();
   private alphaTiles = new Set<TileId>();
   // 副露的间距：组与组之间多留多少、手牌和副露之间至少留多少（调试面板和截图比较方案时会改）
@@ -800,8 +804,9 @@ export class Table3D {
     readonly style: TableStyle = '3d',
     // 2.5D 的改良布局（试做）：只在 style 是 25d 时有用
     readonly improved = false,
-    // 俯视 2D（试做）：还是 2.5D 原版的牌桌，镜头转到正上方（只在 style 是 25d、不是改良布局时有用）
-    readonly top = false,
+    // 俯视 2D（试做）：还是 2.5D 原版的牌桌，镜头转到正上方（只在 style 是 25d、不是改良布局时有用）。
+    // 牌局中途能换（morphTop），所以不是只读的
+    public top = false,
   ) {
     if (this.v2) this.view25 = { ...DEFAULT_VIEW_25D_V2 };
     else if (this.topView) this.view25 = { ...DEFAULT_VIEW_TOP };
@@ -4999,6 +5004,37 @@ export class Table3D {
     if (this.lastSync) this.sync(this.lastSync.g, this.lastSync.view);
   }
 
+  // 牌局中途 2.5D 原版 ⇄ 俯视 2D：同一张牌桌、同一套摆法，只是镜头和手牌的几个数不同。
+  // dur 秒里把这几个数插过去，每帧重算镜头、重摆一次，牌、牌山、牌河一直连着。
+  // to 是俯视那套（或 2.5D 那套）上要另外改的数（手牌大小、倾斜），alpha 是到了俯视以后手牌的透明度
+  morphTop(on: boolean, to: Partial<View25> = {}, alpha = 1, dur = TOP_MORPH): void {
+    if (this.style !== '25d' || this.improved) return;
+    const a0 = this.topView ? this.handAlpha : 1;
+    // 去俯视：一开始就按俯视算（手牌下沿按躺着取景、透明度从 1 慢慢变）；回 2.5D：到了才关
+    if (on) this.top = true;
+    this.viewTween = { from: { ...this.view25 }, to: { ...(on ? DEFAULT_VIEW_TOP : DEFAULT_VIEW_25D), ...to }, a0, a1: on ? alpha : 1, t: 0, dur, top: on };
+    this.stepViewTween(0);
+  }
+
+  private stepViewTween(dt: number): void {
+    const tw = this.viewTween;
+    if (!tw) return;
+    tw.t = Math.min(tw.dur, tw.t + dt);
+    const k = tw.dur > 0 ? tw.t / tw.dur : 1;
+    const e = k * k * (3 - 2 * k);
+    const v: View25 = { ...tw.to };
+    for (const key of ['pitch', 'portraitPitch', 'fov', 'lookZ', 'hand', 'tilt', 'fan'] as const) v[key] = tw.from[key] + (tw.to[key] - tw.from[key]) * e;
+    this.view25 = v;
+    this.handAlpha = tw.a0 + (tw.a1 - tw.a0) * e;
+    if (k >= 1) {
+      this.viewTween = null;
+      this.top = tw.top;
+      if (!tw.top) this.handAlpha = 1;
+    }
+    this.fitCamera();
+    if (this.lastSync) this.sync(this.lastSync.g, this.lastSync.view);
+  }
+
   // 俯视 2D：自己的手牌半透明，能看见压在下面的牌桌（1 = 不透明）
   setHandAlpha(a: number): void {
     this.handAlpha = Math.min(1, Math.max(0.1, a));
@@ -5815,6 +5851,7 @@ export class Table3D {
       }
     }
     this.now += dt;
+    this.stepViewTween(dt);
     this.checkWallHover();
     this.checkConsoleHover();
     const hover = this.pick();

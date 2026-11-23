@@ -9277,7 +9277,7 @@ canvas.rii-sky {
 }
 
 /* 俯视 2D：手牌贴着画面底边，“点击一张牌打出”跟着手牌上沿放在手牌上面（--hand-clear 见下面 2.5D、3D 那段） */
-/* 俯视 2D 的局内牌桌设置：齿轮挂在喇叭左边，样子跟喇叭一样 */
+/* 局内的牌桌设置：齿轮挂在喇叭左边，样子跟喇叭一样 */
 .assist-bar .tbl-btn {
   position: absolute;
   right: 44px;
@@ -9299,6 +9299,43 @@ canvas.rii-sky {
   border-color: var(--gold);
   background: rgba(14, 20, 28, 0.78);
   box-shadow: none;
+}
+
+/* 3D：右边家的名牌伸到喇叭左边，齿轮改叠在喇叭上面 */
+.stage3d:not(.flat) .assist-bar .tbl-btn {
+  right: 0;
+  top: -150px;
+}
+
+/* 2D：喇叭在挂机按钮下面，齿轮接在喇叭右边 */
+.stage .me .assist-bar .tbl-btn {
+  left: 209px;
+  right: auto;
+  top: 42px;
+}
+
+/* 改良 2.5D：喇叭在最下面那个辅助按钮右边，齿轮叠在喇叭上面 */
+.stage3d.flat.v2 .assist-bar .tbl-btn {
+  left: calc(100% + 5px);
+  right: auto;
+  top: auto;
+  bottom: 35px;
+}
+
+@media (max-height: 500px) {
+  .stage3d.flat.v2 .assist-bar .tbl-btn {
+    left: auto;
+    right: 32px;
+    bottom: calc(100% + 42px);
+  }
+}
+
+@media (orientation: portrait) and (max-width: 600px) {
+  .stage3d.flat.v2 .assist-bar .tbl-btn {
+    left: auto;
+    right: 32px;
+    bottom: calc(100% + 48px);
+  }
 }
 
 /* 面板靠上、背景只淡淡压一点：改大小、透明度的时候看得见画面下面的手牌 */

@@ -97,7 +97,7 @@ import { lastDeltas, lastWinners, winCounts } from './winTally';
 import { SCHOOLS, membersOf, saveSchool, savedSchool } from './schools';
 import { POSITIONS, TEAM_START, TeamRun } from '../team/team';
 import { CanRon, SeenStep, canRonNow, cloneGame, readSteps, rehearsalOver } from './foresee';
-import { DEFAULT_SETTINGS, MatchSettings, TABLE_MODES, TOP_HAND_ALPHA, TOP_HAND_SCALE, TOP_HAND_TILT, TableMode, loadSettings, loadTableMode, matchPanelHtml, panelHtml, parseTarget, pickOpponents, rulesOf, saveSettings, saveTableMode, setOption, settingRows, visualPanelHtml } from './matchSetup';
+import { DEFAULT_SETTINGS, MatchSettings, TABLE_MODES, TOP_HAND_ALPHA, TOP_HAND_SCALE, TOP_HAND_TILT, TableMode, loadSettings, loadTableMode, matchPanelHtml, panelHtml, parseTarget, pickOpponents, rowHtml, rulesOf, saveSettings, saveTableMode, setOption, settingRows, visualPanelHtml } from './matchSetup';
 import { ForecastCache } from '../ai/forecast';
 import { himekoKeySeat } from '../abilities/himeko';
 import type { BindKey } from '../abilities/types';
@@ -930,6 +930,7 @@ export class App {
   // resume：牌局打到一半换视角（天使和的网络麻将），不再补开局动画
   private buildTable(resume = false): void {
     this.tableBuilt = true;
+    if (!resume) this.topPop = false;
     if (this.mode !== '2d') {
       // 2.5D 竖屏时桌子只占中间一块，和 2D 一样提示横过来
       const tip = this.flat ? '<div class="rotate-tip">手机横过来玩，牌会更大</div>' : '';
@@ -946,7 +947,7 @@ export class App {
       if (v2 && handStyle) this.table3d.setView25(handStyle);
       // 俯视 2D：自己手牌的大小照视觉设置
       if (top) {
-        this.table3d.setView25({ hand: TOP_HAND_SCALE[this.settings.topHand], tilt: TOP_HAND_TILT[this.settings.topTilt] });
+        this.table3d.setView25(this.topView());
         this.table3d.setHandAlpha(TOP_HAND_ALPHA[this.settings.topAlpha]);
       }
       this.table3d.onHover = (id) => this.hoverTile(id);
@@ -1170,32 +1171,99 @@ export class App {
     const html = btns
       .map(([k, ch, tip]) => `<button class="${this.assist[k] ? 'on' : ''}" aria-pressed="${this.assist[k]}" title="${tip}" aria-label="${tip}" data-ui="assist" data-k="${k}">${ch}</button>`)
       .join('');
-    // 俯视 2D：喇叭旁边多一个齿轮，点开局内的牌桌设置
-    const gear = this.mode === 'top' ? `<button class="tbl-btn${this.topPop ? ' on' : ''}" aria-haspopup="dialog" title="牌桌设置" aria-label="牌桌设置" data-ui="top-pop">${GEAR_SVG}</button>` : '';
+    // 喇叭旁边一个齿轮：点开局内的牌桌设置（换视角、俯视 2D 的手牌、公开手牌）
+    const gear = `<button class="tbl-btn${this.topPop ? ' on' : ''}" aria-haspopup="dialog" title="牌桌设置" aria-label="牌桌设置" data-ui="top-pop">${GEAR_SVG}</button>`;
     return `<div class="assist-bar">${html}${gear}${soundButtonHtml()}</div>`;
   }
 
-  // 局内的牌桌设置：样子和声音设置一样的纸面板，背景不压暗、面板靠上，改的时候看得见下面的手牌
-  private topPanelHtml(): string {
-    if (this.mode !== 'top' || !this.topPop) return '';
-    const keys: (keyof MatchSettings)[] = ['topHand', 'topTilt', 'topAlpha'];
+  // 局内的牌桌设置：样子和声音设置一样的纸面板，背景不压暗、面板靠上，改的时候看得见下面的牌桌
+  private tablePanelHtml(): string {
+    const net = this.netView;
+    const modes = TABLE_MODES.map((m) => {
+      const on = m.id === this.mode;
+      return `<button class="${on ? 'on' : ''}" aria-pressed="${on}" data-ui="tbl-view" data-v="${m.id}"${net ? ' disabled' : ''}>${m.name}</button>`;
+    }).join('');
+    const view = rowHtml('视角', modes, net ? '网络麻将开着的时候换不了' : '2.5D 和俯视 2D 之间镜头直接转过去，其他的过一下场再换');
+    const keys: (keyof MatchSettings)[] = [];
+    if (this.mode === '25d' && !net) keys.push('layout');
+    if (this.mode === 'top') keys.push('topHand', 'topTilt', 'topAlpha');
     // 公开手牌：团体战、个人赛照规则不公开，那里不给改
     if (!this.team && !this.soloMatch) keys.push('open');
-    return panelHtml('table', '牌桌设置', '改了马上生效，下一局也照这个', settingRows(this.settings, keys, 'top-set'), '', false)
+    return panelHtml('table', '牌桌设置', '改了马上生效，下一局也照这个', view + settingRows(this.settings, keys, 'top-set'), '', false)
       .replace('class="modal setup-modal set-modal"', 'class="modal setup-modal set-modal tbl-modal"')
       .replaceAll('data-ui="panel-close"', 'data-ui="top-pop"');
+  }
+
+  // 牌桌设置挂在 root 最上层（2D 的牌桌整个缩放过，放在里面位置不对）；换牌桌时 root 整个换掉，画的时候补回来
+  private tablePanelShown = '';
+  private syncTablePanel(): void {
+    const html = this.topPop && this.game ? this.tablePanelHtml() : '';
+    let host = this.root.querySelector<HTMLElement>(':scope > .tbl-host');
+    if (!html) {
+      host?.remove();
+      this.tablePanelShown = '';
+      return;
+    }
+    if (!host) {
+      host = document.createElement('div');
+      host.className = 'tbl-host';
+      this.root.appendChild(host);
+      this.tablePanelShown = '';
+    }
+    if (html !== this.tablePanelShown) {
+      host.innerHTML = html;
+      this.tablePanelShown = html;
+    }
   }
 
   // 局内改牌桌设置：存进设置（视觉设置、对局设置里的同一项），马上照着摆
   private setTopOption(k: string, v: string): void {
     setOption(this.settings, k, v);
     saveSettings(this.settings);
-    const t = this.table3d;
-    if (t && this.mode === 'top') {
-      t.setView25({ hand: TOP_HAND_SCALE[this.settings.topHand], tilt: TOP_HAND_TILT[this.settings.topTilt] });
-      t.setHandAlpha(TOP_HAND_ALPHA[this.settings.topAlpha]);
+    // 2.5D 原版 ⇄ 改良：牌桌得重建
+    if (k === 'layout' && this.mode === '25d') {
+      this.rebuildView();
+      return;
     }
+    const t = this.table3d;
+    // 俯视 2D 的手牌大小、倾斜、透明度：慢慢变过去
+    if (t && this.mode === 'top') t.morphTop(true, this.topView(), TOP_HAND_ALPHA[this.settings.topAlpha], 0.35);
     this.render();
+  }
+
+  // 俯视 2D 照设置要改的那几个数
+  private topView(): { hand: number; tilt: number } {
+    return { hand: TOP_HAND_SCALE[this.settings.topHand], tilt: TOP_HAND_TILT[this.settings.topTilt] };
+  }
+
+  // 牌局中途换视角：2.5D 原版 ⇄ 俯视 2D 同一张牌桌，镜头直接转过去；别的组合过一下场，拆了照牌局重建
+  private switchView(to: TableMode): void {
+    if (!this.game || this.netView || inTransition() || to === this.mode || !TABLE_MODES.some((m) => m.id === to)) return;
+    const from = this.mode;
+    // 换了的视角下一局也照这个（和视觉设置里选的是同一个）
+    saveTableMode(to);
+    const t = this.table3d;
+    const classic = this.settings.layout !== 'improved';
+    if (t && classic && ((from === '25d' && to === 'top') || (from === 'top' && to === '25d'))) {
+      this.mode = to;
+      const top = to === 'top';
+      this.root.querySelector('.stage3d')?.classList.toggle('top', top);
+      t.morphTop(top, top ? this.topView() : {}, TOP_HAND_ALPHA[this.settings.topAlpha]);
+      this.render();
+      return;
+    }
+    transition(() => {
+      this.mode = to;
+      this.rebuildView();
+    });
+  }
+
+  // 拆了牌桌照牌局重建（和天使和换网麻一样，不补开局动画）
+  private rebuildView(): void {
+    this.cutins?.clear();
+    this.table3d?.dispose();
+    this.table3d = null;
+    this.buildTable(true);
   }
 
   private toggleAssist(k: keyof App['assist']): void {
@@ -3055,6 +3123,10 @@ export class App {
       this.render();
       return;
     }
+    if (el.dataset.ui === 'tbl-view' && el.dataset.v) {
+      this.switchView(el.dataset.v as TableMode);
+      return;
+    }
     if (el.dataset.ui === 'top-set' && el.dataset.k && el.dataset.v) {
       this.setTopOption(el.dataset.k, el.dataset.v);
       return;
@@ -3239,6 +3311,7 @@ export class App {
   // ---------- 画面 ----------
 
   private render(): void {
+    this.syncTablePanel();
     // 天使和：该换成网络麻将（或者被平行宇宙打回原形、该换回来）时排上换牌桌
     this.syncNet(NET_CATCHUP);
     // 美穗子睁开右眼：画面罩一层蓝色
@@ -3305,7 +3378,6 @@ export class App {
       ${this.myAreaHtml(false, !flat)}
       ${flat ? this.foresightHtml() : this.abilityPanelHtml()}
       <div class="hiroe-say" data-r="say">${this.sayText()}</div>
-      ${this.topPanelHtml()}
       ${this.showResult && !(g.phase === 'roundEnd' && this.staged()) ? this.resultHtml() : ''}${g.phase === 'predeal' || g.phase === 'postdeal' ? this.predealHtml() : ''}`;
     // 看下一巡时视野变绿
     hud.parentElement?.classList.toggle('deep', !!this.vision);
