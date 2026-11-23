@@ -52,6 +52,7 @@ export interface MatchSettings {
   // 俯视 2D（试做）自己手牌的大小：small / mid / large，倍数见 TOP_HAND_SCALE
   topHand: 'small' | 'mid' | 'large';
   topAlpha: 'solid' | 'light' | 'half' | 'clear';
+  topTilt: 'up' | 'mid' | 'flat';
   // 一局结束以后的画面：classic 原版结算弹窗；staged 新结算（试做，照雀魂分几页：和牌、点数移动），只在 3D、2.5D 牌桌上
   result: 'classic' | 'staged';
   // 改良布局的自摸拍牌：hand 一只手夹着牌斜着举起来、牌面朝上拍在桌上；tile 不带手，牌自己跳起来拍下去
@@ -92,6 +93,7 @@ export const DEFAULT_SETTINGS: MatchSettings = {
   hand: 'B',
   topHand: 'mid',
   topAlpha: 'solid',
+  topTilt: 'mid',
   result: 'classic',
   slam: 'hand',
   slamOrder: 'first',
@@ -256,6 +258,16 @@ const ROWS: Row[] = [
     ],
   },
   {
+    key: 'topTilt',
+    name: '俯视 2D 手牌倾斜',
+    note: '自己的手牌往后躺多少：竖一点看得到牌的厚度，躺平最像 2D',
+    options: [
+      { label: '竖一点', value: 'up' },
+      { label: '斜着', value: 'mid' },
+      { label: '躺平', value: 'flat' },
+    ],
+  },
+  {
     key: 'topAlpha',
     name: '俯视 2D 手牌透明度',
     note: '手牌透一点，能看见压在下面的牌桌；鼠标指着的那张不透明',
@@ -307,13 +319,14 @@ const ROWS: Row[] = [
 
 // 俯视 2D 自己手牌放大几倍（table3d 的 View25.hand）
 export const TOP_HAND_SCALE: Record<MatchSettings['topHand'], number> = { small: 1.2, mid: 1.45, large: 1.7 };
+export const TOP_HAND_TILT: Record<MatchSettings['topTilt'], number> = { up: 50, mid: 70, flat: 86 };
 export const TOP_HAND_ALPHA: Record<MatchSettings['topAlpha'], number> = { solid: 1, light: 0.8, half: 0.6, clear: 0.4 };
 
 // 视觉设置里跟着牌桌视角走的几项：只列这个视角用得上的，免得选了没反应。
 // 2.5D：布局（改良时再加改良专属的手牌、自摸几项）；俯视 2D：手牌大小；3D、2.5D、俯视 2D 都有新结算；2D 都没有
 export function viewKeys(mode: TableMode, s: MatchSettings): (keyof MatchSettings)[] {
   if (mode === '25d') return s.layout === 'improved' ? ['layout', 'hand', 'slam', 'slamStyle', 'slamOrder', 'result'] : ['layout', 'result'];
-  if (mode === 'top') return ['topHand', 'topAlpha', 'result'];
+  if (mode === 'top') return ['topHand', 'topTilt', 'topAlpha', 'result'];
   if (mode === '3d') return ['result'];
   return [];
 }
@@ -393,7 +406,7 @@ export function rowHtml(name: string, body: string, note?: string, cls = ''): st
   return `<div class="setup-row${cls ? ` ${cls}` : ''}"><span class="setup-name">${name}${note ? `<small>${note}</small>` : ''}</span><div class="setup-opts">${body}</div></div>`;
 }
 
-export function settingRows(s: MatchSettings, keys: (keyof MatchSettings)[]): string {
+export function settingRows(s: MatchSettings, keys: (keyof MatchSettings)[], ui = 'setup-opt'): string {
   return keys
     .map((k) => {
       const r = ROWS.find((x) => x.key === k);
@@ -402,7 +415,7 @@ export function settingRows(s: MatchSettings, keys: (keyof MatchSettings)[]): st
       const body =
         r.key === 'target'
           ? `<input class="setup-input" id="setup-target" type="text" inputmode="numeric" value="${s.target}" aria-label="一位必要点数" /><span class="setup-unit">点</span>`
-          : optsHtml('setup-opt', r.key, r.options, String(s[r.key]));
+          : optsHtml(ui, r.key, r.options, String(s[r.key]));
       return rowHtml(r.name, body, r.note);
     })
     .join('');

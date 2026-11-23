@@ -22,7 +22,7 @@ describe('设置面板', () => {
   // 只在 2.5D（改良）有用的几项，换到别的视角就不列出来，免得选了没反应
   it('别的视角不列 2.5D 改良专属的几项', () => {
     const only25 = ['2.5D 布局', '改良布局的手牌', '自摸动作', '通用自摸', '自摸顺序'];
-    const top = ['俯视 2D 的手牌', '俯视 2D 手牌透明度'];
+    const top = ['俯视 2D 的手牌', '俯视 2D 手牌倾斜', '俯视 2D 手牌透明度'];
     const s = { ...DEFAULT_SETTINGS, layout: 'improved' as const };
     const has = (html: string, name: string) => html.includes(`<span class="setup-name">${name}`);
     const in3d = visualPanelHtml(s, 'classic', '3d', true, 'wood');

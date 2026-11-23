@@ -595,9 +595,6 @@ export class Table3D {
   private handAlpha = 1;
   private myHand = new Set<TileId>();
   private alphaTiles = new Set<TileId>();
-  // 俯视 2D 局内设置里把自己的手牌藏起来（看清楚压在下面的牌桌）；hiddenTiles 是被藏起来的牌
-  private handHidden = false;
-  private hiddenTiles = new Set<TileId>();
   // 副露的间距：组与组之间多留多少、手牌和副露之间至少留多少（调试面板和截图比较方案时会改）
   meldSpacing = { group: 0.1, hand: 0.25 };
   // 抬起来的那张牌原本的位置：鼠标还在这里就算还指着它（不然指着牌下沿时，牌一抬就指不到、一落又指到，来回抽搐）
@@ -5007,36 +5004,19 @@ export class Table3D {
     this.handAlpha = Math.min(1, Math.max(0.1, a));
   }
 
-  // 俯视 2D：自己的手牌藏起来 / 摆回来
-  setHandHidden(h: boolean): void {
-    this.handHidden = h;
-  }
-
   // 这张牌现在该有的透明度：俯视 2D 时自己手里的牌照设置，鼠标指着的那张不透明
   private alphaOf(id: TileId): number {
     if (!this.topView || this.handAlpha >= 1 || !this.myHand.has(id) || id === this.hovered) return 1;
     return this.handAlpha;
   }
 
-  // 每帧给自己的手牌套上透明度、藏起来；打出去、换走的牌恢复原样（正在淡入淡出的摸牌由 animateFlights 管）
+  // 每帧给自己的手牌套上透明度；打出去、换走的牌恢复不透明（正在淡入淡出的摸牌由 animateFlights 管）
   private applyHandAlpha(): void {
     const fading = (id: TileId) => this.flights.some((f) => f.fade && f.tile === id);
     for (const id of this.alphaTiles) {
       if (this.alphaOf(id) < 1) continue;
       this.alphaTiles.delete(id);
       if (!fading(id)) this.setTileOpacity(this.tiles[id], 1);
-    }
-    const hide = this.topView && this.handHidden;
-    for (const id of this.hiddenTiles) {
-      if (hide && this.myHand.has(id)) continue;
-      this.tiles[id].group.visible = true;
-      this.hiddenTiles.delete(id);
-    }
-    if (hide) {
-      for (const id of this.myHand) {
-        this.tiles[id].group.visible = false;
-        this.hiddenTiles.add(id);
-      }
     }
     if (!this.topView || this.handAlpha >= 1) return;
     for (const id of this.myHand) {
@@ -5181,7 +5161,7 @@ export class Table3D {
       if (o) return o.userData.tileId as TileId;
     }
     this.raycaster.setFromCamera(this.pointer, this.camera);
-    const cands = [...this.clickable].filter((id) => !this.hiddenTiles.has(id)).map((id) => this.tiles[id].group);
+    const cands = [...this.clickable].map((id) => this.tiles[id].group);
     const hit = this.raycaster.intersectObjects(cands, true)[0];
     let o: THREE.Object3D | null = hit?.object ?? null;
     while (o && o.userData.tileId === undefined) o = o.parent;
@@ -5192,7 +5172,7 @@ export class Table3D {
   // 什么都没指到时：鼠标还落在抬起的那张牌原本的位置上，就继续算指着它
   private stillOnHovered(): boolean {
     const rest = this.hoverRest;
-    if (this.hovered === null || rest?.id !== this.hovered || !this.clickable.has(rest.id) || this.hiddenTiles.has(rest.id)) return false;
+    if (this.hovered === null || rest?.id !== this.hovered || !this.clickable.has(rest.id)) return false;
     const g = this.tiles[rest.id].group;
     const saved = { pos: g.position.clone(), quat: g.quaternion.clone(), scale: g.scale.clone() };
     g.position.copy(rest.at.pos);
