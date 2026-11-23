@@ -247,8 +247,13 @@ export class App {
   // 桃子：这一局已经隐身的座位；正在淡掉的座位（开始的时刻）
   private gone = new Set<number>();
   private vanishAt = new Map<number, number>();
-  // 25d：3D 牌桌、不坐人物，从上往下看（默认）；3d：坐着人物的实验版；2d：网页画的平面牌桌
+  // 25d：3D 牌桌、不坐人物，从上往下看（默认）；3d：坐着人物的实验版；2d：网页画的平面牌桌；
+  // top：俯视 2D（试做），还是 2.5D 那张牌桌，镜头转到正上方，像 2D 一样平铺但牌和牌山带点立体
   private mode: TableMode = loadTableMode();
+  // 2.5D 和俯视 2D 是同一张牌桌（只是镜头不同）：头像框、切入、结算立绘、节奏都照 2.5D
+  private get flat(): boolean {
+    return this.mode === '25d' || this.mode === 'top';
+  }
   // 单人对局的规则、动画开关（matchSetup.ts）；panel 是选人页上开着的设置面板
   private settings: MatchSettings = loadSettings();
   private panel: 'match' | 'visual' | 'rii' | 'riiTest' | 'sakiTest' | 'slamTest' | null = null;
@@ -286,7 +291,7 @@ export class App {
   // 原村和变成天使和：牌桌换成她脑子里的网络麻将（2D 网麻牌桌，三种视角都一样）。
   // netFrom 是换过去之前的视角（2.5D、3D 时临时把 mode 改成 2d，变回来或离开牌桌时还原）
   private netView = false;
-  private netFrom: '25d' | '3d' | '2d' | null = null;
+  private netFrom: TableMode | null = null;
   private gale2dFx: Gale2D | null = null; // 2D 牌桌上初美的紫色旋风
   private stars2dFx: Stars2D | null = null; // 2D 牌桌上大星淡的星空
   private starHold2d = 0; // 双立直宣言的光圈放出来之前，夜空先不铺
@@ -925,14 +930,15 @@ export class App {
     this.tableBuilt = true;
     if (this.mode !== '2d') {
       // 2.5D 竖屏时桌子只占中间一块，和 2D 一样提示横过来
-      const tip = this.mode === '25d' ? '<div class="rotate-tip">手机横过来玩，牌会更大</div>' : '';
+      const tip = this.flat ? '<div class="rotate-tip">手机横过来玩，牌会更大</div>' : '';
       // 2.5D 改良布局（试做）：牌桌上加 v2，样式和镜头都只在 v2 里改，原版不动
       const v2 = this.mode === '25d' && this.settings.layout === 'improved';
-      this.root.innerHTML = `<div class="stage3d${this.mode === '25d' ? ' flat' : ''}${v2 ? ' v2' : ''}"><div class="three" id="three"></div><div class="hud" id="hud"></div><div class="hud" id="toasts"></div><div class="hud" id="banner"></div><div class="hud" id="cutins"></div><div class="rf-layer" id="rf"></div>${tip}</div>`;
+      const top = this.mode === 'top';
+      this.root.innerHTML = `<div class="stage3d${this.flat ? ' flat' : ''}${v2 ? ' v2' : ''}${top ? ' top' : ''}"><div class="three" id="three"></div><div class="hud" id="hud"></div><div class="hud" id="toasts"></div><div class="hud" id="banner"></div><div class="hud" id="cutins"></div><div class="rf-layer" id="rf"></div>${tip}</div>`;
       // 切入演出只在 2.5D 放；3D、2D 只放素材页换上的技能动画
       this.cutins = new Cutins(document.getElementById('cutins')!);
       this.cutinSeen.clear();
-      this.table3d = new Table3D(document.getElementById('three')!, (id) => this.onTileClick(id), this.mode === '25d' ? '25d' : '3d', v2);
+      this.table3d = new Table3D(document.getElementById('three')!, (id) => this.onTileClick(id), this.flat ? '25d' : '3d', v2, top);
       // 改良布局的手牌画法：照视觉设置（B / C）；网址后面加 ?hand=A 到 F 可以临时换成别的几种看
       const handStyle = HAND_STYLES_V2[new URLSearchParams(location.search).get('hand')?.toUpperCase() ?? ''] ?? HAND_STYLES_V2[this.settings.hand];
       if (v2 && handStyle) this.table3d.setView25(handStyle);
@@ -944,7 +950,7 @@ export class App {
         else hud?.style.setProperty('--hand-clear', `${Math.round(px + 8)}px`);
       };
       // 2.5D 的副露摆到画面边上，但别压着头像框和能力说明
-      if (this.mode === '25d') {
+      if (this.flat) {
         this.table3d.keepOut = () => [...this.root.querySelectorAll('.seat-frame, .ability-panel')].map((el) => el.getBoundingClientRect());
       }
       // 3D 牌桌上牌真正落到牌河时才响
@@ -1050,7 +1056,7 @@ export class App {
       const staged = g.phase === 'roundEnd' && this.staged();
       if (staged && !wins) this.drawBanner(g);
       const base =
-        this.mode === '2d' ? Math.max(0, this.riiHold - Date.now()) : Math.max(this.riiHold - Date.now(), this.mode === '25d' && wins ? Math.max(3400, this.busyMs() + 900) : (wins ? 2400 : 1400) + this.busyMs());
+        this.mode === '2d' ? Math.max(0, this.riiHold - Date.now()) : Math.max(this.riiHold - Date.now(), this.flat && wins ? Math.max(3400, this.busyMs() + 900) : (wins ? 2400 : 1400) + this.busyMs());
       const wait = staged && !wins ? Math.max(base, 3000) : base;
       this.timer = window.setTimeout(() => {
         this.showResult = true;
@@ -1104,7 +1110,7 @@ export class App {
       this.timer = window.setTimeout(() => {
         g.act(g.turn, chooseAction(g, g.turn, this.chars[g.turn].ai));
         this.step();
-      }, this.thinkMs(g, g.turn, this.mode === '25d' ? AI_TURN_DELAY_25D : this.mode === '3d' ? AI_TURN_DELAY_3D : AI_TURN_DELAY) + this.busyMs());
+      }, this.thinkMs(g, g.turn, this.flat ? AI_TURN_DELAY_25D : this.mode === '3d' ? AI_TURN_DELAY_3D : AI_TURN_DELAY) + this.busyMs());
       return;
     }
     if (!this.auto && !v && this.runAssist(g)) return;
@@ -2654,7 +2660,7 @@ export class App {
     const fan = huiyuWinGb(this.game!, w.seat)?.total ?? 0;
     const color = fan >= GB_GOLD_FAN ? GB_GOLD : c.color;
     const art = skillArt(c.id, 'sik');
-    if (this.mode === '25d' && this.cutins?.show({ pos: POS[w.seat], id: c.id, color, word: '食糊', kind: 'win', art, glyph: c.name.slice(-1) })) return true;
+    if (this.flat && this.cutins?.show({ pos: POS[w.seat], id: c.id, color, word: '食糊', kind: 'win', art, glyph: c.name.slice(-1) })) return true;
     this.toast(w.seat, '食糊', true, 'win', color);
     return true;
   }
@@ -2712,12 +2718,12 @@ export class App {
 
   // 立直、鸣牌、和牌的大字：2.5D 放带立绘的切入，3D、2D 还是原来的大字特效
   private bigFx(seat: number, word: string, kind: 'riichi' | 'call' | 'kan' | 'win'): void {
-    if (this.mode === '25d') this.cutin(seat, word, kind);
+    if (this.flat) this.cutin(seat, word, kind);
     else this.toast(seat, word, true, kind);
   }
 
   private cutin(seat: number, word: string, kind: CutinKind): boolean {
-    if (this.mode !== '25d') return false;
+    if (!this.flat) return false;
     const c = this.chars[seat];
     return !!this.cutins?.show({ pos: POS[seat], id: c.id, color: c.color, word, kind, glyph: c.name.slice(-1) });
   }
@@ -4688,7 +4694,7 @@ export class App {
     const title = r.kind === 'win' ? '' : r.kind === 'exhaustive' ? '<h2>荒牌流局</h2>' : `<h2>途中流局：${r.reason}</h2>`;
     const wins = r.wins.map((w) => this.winHtml(w)).join('');
     // 2.5D 的和牌结算左边放和牌的人的立绘（雀魂那样）
-    const art = this.mode === '25d' && r.wins.length > 0;
+    const art = this.flat && r.wins.length > 0;
     // 荒牌流局：每家听什么写在下面点数那一行里（见 deltasHtml）
     return `
       <div class="modal"><div class="result${art ? ' with-art' : ''}">
@@ -4728,7 +4734,7 @@ export class App {
     const ura = w.uraIndicators.length ? `<div class="ura">里宝牌指示牌 ${w.uraIndicators.map(uraTile).join('')}</div>` : '';
     const url = cutinArt(this.chars[w.seat].id, 'result').url;
     const art =
-      this.mode === '25d'
+      this.flat
         ? `<div class="win-art">${url ? `<img src="${url}" alt="" onerror="this.remove()" />` : `<span class="win-glyph">${this.chars[w.seat].name.slice(-1)}</span>`}</div>`
         : '';
     return `

@@ -72,6 +72,8 @@ export { TILE_H, TILE_T, TILE_W };
 const GAP = 0.04;
 // 鼠标指着能打的那张手牌时抬起来多高
 const HOVER_LIFT = 0.4;
+// 俯视 2D：指着的那张往桌子中间推出去的距离是抬起来的几倍（从上面看推得少了不明显）
+const TOP_LIFT = 1.6;
 const MY_HAND_SCALE = 1.25;
 
 // 牌桌的两种样子：3d 有坐着的人物；25d 不请人物，镜头从高处往下看，牌桌占满画面（像雀魂）
@@ -98,6 +100,9 @@ export interface View25 {
   ortho?: boolean;
 }
 export const DEFAULT_VIEW_25D: View25 = { pitch: 0.72, portraitPitch: 1.2, fov: 34, lookZ: 1.5, hand: 1.15, tilt: 15, fan: 0 };
+// 俯视 2D（试做）：原版 2.5D 的牌桌，镜头差不多到正上方（俯角 pitch 弧度，竖屏一样）；
+// 自己的手牌往后仰到快躺平（tilt 度），从上面看下去牌面朝着镜头
+export const DEFAULT_VIEW_TOP: View25 = { pitch: 1.45, portraitPitch: 1.45, fov: 30, lookZ: 1.5, hand: 1.3, tilt: 70, fan: 0 };
 // 改良布局（试做，参考雀魂）：镜头更俯视、视野窄一点，桌子不那么往后倒；自己的手牌大一点。
 // 手牌往后仰的角度跟着镜头俯角（tilt 不用，看 lean）：lean 0 时每张牌面都和画面平行，
 // 再每张转过来正对镜头（face），像雀魂那样张张正对着人，两头的牌不会因为透视往里歪、一排牌像一道弧
@@ -789,8 +794,11 @@ export class Table3D {
     readonly style: TableStyle = '3d',
     // 2.5D 的改良布局（试做）：只在 style 是 25d 时有用
     readonly improved = false,
+    // 俯视 2D（试做）：还是 2.5D 原版的牌桌，镜头转到正上方（只在 style 是 25d、不是改良布局时有用）
+    readonly top = false,
   ) {
     if (this.v2) this.view25 = { ...DEFAULT_VIEW_25D_V2 };
+    else if (this.topView) this.view25 = { ...DEFAULT_VIEW_TOP };
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
@@ -1513,6 +1521,11 @@ export class Table3D {
   // 2.5D 改良布局（试做）
   private get v2(): boolean {
     return this.style === '25d' && this.improved;
+  }
+
+  // 俯视 2D（试做）
+  private get topView(): boolean {
+    return this.style === '25d' && this.top && !this.improved;
   }
 
   // 这一边（相对座位，0 是自己）的牌山离中心多远。2.5D 对家的牌山往中间收，好让后面的手牌露出来；改良布局上家、下家的往外挪
@@ -4246,6 +4259,9 @@ export class Table3D {
           this.ghostAt.set(t, this.toWorld(s, me, x, y, hz, r, yaw, hs * k));
           const lie = this.v2 ? -(TILE_H / 2) * hs * V2_COVER_IN : (TILE_H / 2) * hs;
           out.set(t, this.toWorld(s, me, x, (TILE_T / 2) * hs, hz + lie, COVER_TILT, 0, hs));
+        } else if (this.topView && mine) {
+          // 俯视 2D：从上面看往上抬看不出来，顺着牌面往上（往桌子中间）推出去一截
+          out.set(t, this.toWorld(s, me, x, y + lift * Math.cos(this.handTilt), hz + lift * Math.sin(this.handTilt) * TOP_LIFT, r, yaw, hs * k));
         } else out.set(t, this.toWorld(s, me, x, y + lift, hz, r, yaw, hs * k));
       }
       x += step;

@@ -408,11 +408,12 @@ export function matchPanelHtml(s: MatchSettings): string {
   return panelHtml('match', '对局设置', '个人对局照这里开局，团体赛按比赛规则', body, '<button data-ui="match-reset">恢复默认</button>');
 }
 
-export type TableMode = '25d' | '3d' | '2d';
+export type TableMode = '25d' | '3d' | '2d' | 'top';
 export const TABLE_MODES: { id: TableMode; name: string; note: string }[] = [
   { id: '25d', name: '2.5D', note: '从上往下看的 3D 牌桌' },
   { id: '3d', name: '3D 实验', note: '坐着人物，要先下载模型' },
   { id: '2d', name: '2D', note: '平面牌桌，最省电' },
+  { id: 'top', name: '俯视 2D', note: '试做：2.5D 的牌桌从正上方看，像 2D 一样平铺，牌和牌山还带点立体' },
 ];
 
 const MODE_KEY = 'saki-table-mode';
