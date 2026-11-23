@@ -932,7 +932,7 @@ export class Table3D {
     if (this.colors.changeover === 'tide') this.shift = new Tide([body, this.colors.back]);
     else if (this.colors.changeover === 'gust') this.shift = new Gust([body, '#f6e7a6', '#f4d3da', this.colors.back, '#8db06c'], '#eef3d2');
     else if (this.colors.changeover === 'shuffle') this.shift = new Shuffle();
-    else if (this.colors.changeover === 'flip') this.shift = new Flip();
+    else if (this.colors.changeover === 'flip') this.shift = new Flip(this.feltMat, this.colors.trim);
     else if (this.colors.changeover === 'lamp') this.shift = new Lamp();
     if (this.shift) this.scene.add(this.shift.group);
     if (this.colors.seals) {

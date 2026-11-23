@@ -65,6 +65,7 @@ import { playCall, playChime, playClick, playCrackle, playFlapTicks, playFlip, p
 import { lilyGrand } from '../ui3d/lilyFx';
 import { playLockSlam, playRiiLock, playRiiOutcome, preloadRiiSound, previewRiiSound } from './riiSound';
 import { closeSoundPanel, onSoundTab, openSoundPanel, soundButtonHtml, soundPanelOpen } from './soundPanel';
+import { tablePreview } from './tablePreview';
 import { entryFormHtml, rosterPageHtml, rosterTabsHtml, savePick, savedPick, selectBoardHtml } from './selectPage';
 import { Scene, gameMusic, menuMusic, promptCue, resultMusic, soundtrackEvent, tallyCue } from './soundtrack';
 import { homeGo, homeHtml, mountHome } from './home';
@@ -688,6 +689,8 @@ export class App {
     const panel = slot.querySelector<HTMLElement>('.set-panel');
     if (panel) panel.scrollTop = top;
     if (key) slot.querySelector<HTMLElement>(key)?.focus();
+    // 牌桌预览（点过牌桌风格、仪表盘形状才有）：挂回重画好的面板上，换到别的页、关了面板就收掉
+    tablePreview.mount(slot);
   }
 
   // 报名表上的规则一行、对手下拉：对局设置里改了跟着变
@@ -2971,15 +2974,17 @@ export class App {
       else this.renderSelect();
       return;
     }
-    // 牌桌风格：下一局建牌桌时用（2D 牌桌马上换）
+    // 牌桌风格：下一局建牌桌时用（2D 牌桌马上换）；面板右边出预览
     if (el.dataset.ui === 'vis-table' && TABLE_STYLES.some((t) => t.id === el.dataset.v)) {
       setTableStyle(el.dataset.v as TableStyleId);
+      tablePreview.show();
       this.renderPanel();
       return;
     }
-    // 仪表盘形状：下一局建牌桌时用（2D 牌桌中间那块马上换）
+    // 仪表盘形状：下一局建牌桌时用（2D 牌桌中间那块马上换）；面板右边的预览跟着换
     if (el.dataset.ui === 'vis-shape' && CONSOLE_SHAPES.some((t) => t.id === el.dataset.v)) {
       setConsoleShape(el.dataset.v as ConsoleShapeId);
+      tablePreview.show();
       this.renderPanel();
       return;
     }

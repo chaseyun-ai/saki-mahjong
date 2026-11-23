@@ -4,7 +4,7 @@ import type { Rules } from '../engine/game';
 import type { Rng } from '../engine/rng';
 import { SCHOOLS, membersOf } from './schools';
 import type { DiscardFx, PondFx, RiichiFx } from './vary';
-import { CONSOLE_SHAPES, type ConsoleShapeId, TABLE_STYLES, THEMES, type TableStyleId, type ThemeId, consoleShapeOf, skinTableColors, tableColors } from './theme';
+import { CONSOLE_SHAPES, type ConsoleShapeId, TABLE_STYLES, THEMES, type TableStyleId, type ThemeId, consoleShapeOf, skinTableColors } from './theme';
 
 // 选人页右上角的两个设置面板：对局设置（规则、对手）和视觉设置（皮肤、牌桌视角、动画）。
 // 改了马上记在浏览器里，点头像、按出场都照这里的设置开局
@@ -429,7 +429,8 @@ export const SETTING_TABS = [
   { id: 'sound', name: '声音' },
 ];
 
-export function panelHtml(kind: string, title: string, sub: string, body: string, actions: string, tabs = kind === 'match' || kind === 'visual'): string {
+// side：面板旁边另放的东西（视觉设置右边的牌桌预览）
+export function panelHtml(kind: string, title: string, sub: string, body: string, actions: string, tabs = kind === 'match' || kind === 'visual', side = ''): string {
   const nav = tabs
     ? `<nav class="set-tabs" role="tablist" aria-label="设置分页">${SETTING_TABS.map((t) => `<button role="tab" aria-selected="${t.id === kind}" class="${t.id === kind ? 'on' : ''}" data-ui="set-tab" data-v="${t.id}">${t.name}</button>`).join('')}</nav>`
     : '';
@@ -440,7 +441,7 @@ export function panelHtml(kind: string, title: string, sub: string, body: string
         ${nav}
         ${body}
         <div class="setup-actions">${actions}<button class="primary" data-ui="panel-close">完成</button></div>
-      </div>
+      </div>${side}
     </div>`;
 }
 
@@ -500,12 +501,10 @@ export function visualPanelHtml(s: MatchSettings, theme: ThemeId, mode: TableMod
     const on = m.id === mode;
     return `<button class="${on ? 'on' : ''}" aria-pressed="${on}" data-ui="vis-mode" data-v="${m.id}">${m.name}</button>`;
   }).join('');
-  // 牌桌风格的小色样：桌布色上放一块仪表盘色的小方块，方块里一道字的颜色
-  const tableNote = TABLE_STYLES.find((t) => t.id === table)?.note;
+  // 牌桌风格：只写名字（原来名字前的小色样看不出是什么样子，还容易看岔）；点了以后右边出一张预览（tablePreview.ts），说明写在预览底下
   const tables = TABLE_STYLES.map((t) => {
-    const c = tableColors(theme, t.id);
     const on = t.id === table;
-    return `<button class="set-theme set-table${on ? ' on' : ''}" aria-pressed="${on}" data-ui="vis-table" data-v="${t.id}" style="--f:${c.felt[1]};--b:${c.back};--c:${c.console.bg[0]};--k:${c.console.ink === c.console.bg[0] ? c.console.accent : c.console.ink};--a:${c.console.line}"><i aria-hidden="true"></i>${t.name}</button>`;
+    return `<button class="set-table${on ? ' on' : ''}" aria-pressed="${on}" data-ui="vis-table" data-v="${t.id}">${t.name}</button>`;
   }).join('');
   // 仪表盘形状：每个按钮前画一个小图形（「跟牌桌走」画现在这套牌桌自己的形状）
   const shapeNote = CONSOLE_SHAPES.find((t) => t.id === shape)?.note;
@@ -519,6 +518,6 @@ export function visualPanelHtml(s: MatchSettings, theme: ThemeId, mode: TableMod
     section('素材') +
     rowHtml('素材导入', '<button class="set-link" data-ui="assets">换头像、模型、语音、音乐 ›</button>', '存在这个浏览器里，只影响自己；能导出成素材包带走') +
     (skins ? rowHtml('角色素材', '<button class="set-link" data-ui="skins">换头像、切入图、语音 ›</button>', '试玩页，只有页面主人看得到') : '');
-  const body = section('界面') + rowHtml('界面皮肤', themes, undefined, 'set-themes') + rowHtml('牌桌风格', tables, tableNote, 'set-themes set-tables') + rowHtml('仪表盘形状', shapes, shapeNote, 'set-themes set-shapes') + rowHtml('牌桌视角', modes, modeNote) + settingRows(s, viewKeys(mode, s)) + section('动画') + settingRows(s, VISUAL_KEYS) + art;
-  return panelHtml('visual', '视觉设置', '改了马上生效', body, '');
+  const body = section('界面') + rowHtml('界面皮肤', themes, undefined, 'set-themes') + rowHtml('牌桌风格', tables, '点一下看预览', 'set-themes set-tables') + '<div class="tp-inline"></div>' + rowHtml('仪表盘形状', shapes, shapeNote, 'set-themes set-shapes') + rowHtml('牌桌视角', modes, modeNote) + settingRows(s, viewKeys(mode, s)) + section('动画') + settingRows(s, VISUAL_KEYS) + art;
+  return panelHtml('visual', '视觉设置', '改了马上生效', body, '', true, '<aside class="tp-side" aria-label="牌桌预览"></aside>');
 }

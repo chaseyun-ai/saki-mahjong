@@ -11,26 +11,6 @@
    仪表盘的形状也可以单独选（视觉设置里「仪表盘形状」，<html> 上挂 data-console），见文件最后一段
    ====================================================================== */
 
-/* 视觉设置里的小色样：桌布色上一块仪表盘色的小方块，方块底下一道字的颜色 */
-.set-table i {
-  position: relative;
-  width: 22px;
-  height: 16px;
-  background: var(--f);
-}
-
-.set-table i::after {
-  content: '';
-  position: absolute;
-  left: 6px;
-  top: 3.5px;
-  width: 8px;
-  height: 7px;
-  border-radius: 1.5px;
-  background: var(--c);
-  box-shadow: inset 0 -2.5px 0 var(--k);
-}
-
 /* 视觉设置里「仪表盘形状」按钮前的小图形：方盒、矮牌、圆盘、切角、软包 */
 .set-shape i {
   width: 16px;
