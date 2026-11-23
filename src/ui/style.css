@@ -9277,6 +9277,76 @@ canvas.rii-sky {
 }
 
 /* 俯视 2D：手牌贴着画面底边，“点击一张牌打出”跟着手牌上沿放在手牌上面（--hand-clear 见下面 2.5D、3D 那段） */
+/* 俯视 2D 的局内手牌设置：辅助按钮左边弹出一个小窗 */
+.top-pop {
+  position: absolute;
+  right: 106px;
+  bottom: calc(54% - 60px);
+  z-index: 6;
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 10px;
+  background: rgba(10, 16, 24, 0.9);
+  color: #e9edf2;
+  font-size: 13px;
+  pointer-events: auto;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+}
+
+.top-pop .tp-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.top-pop .tp-close {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.top-pop .tp-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.top-pop .tp-name {
+  width: 3.5em;
+  color: rgba(233, 237, 242, 0.7);
+}
+
+.top-pop .tp-opt {
+  min-width: 44px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #e9edf2;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.top-pop .tp-opt.on {
+  color: #3a2200;
+  border-color: #ffe29a;
+  background: linear-gradient(180deg, #fff1b8, #f0b43c);
+}
+
+.assist-bar .top-btn {
+  color: #e9edf2;
+}
+
 .stage3d.flat.top .hud .hint {
   top: auto;
   bottom: calc(var(--hand-clear, 15%) + 4px);

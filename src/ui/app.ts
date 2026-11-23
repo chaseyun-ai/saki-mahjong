@@ -97,7 +97,7 @@ import { lastDeltas, lastWinners, winCounts } from './winTally';
 import { SCHOOLS, membersOf, saveSchool, savedSchool } from './schools';
 import { POSITIONS, TEAM_START, TeamRun } from '../team/team';
 import { CanRon, SeenStep, canRonNow, cloneGame, readSteps, rehearsalOver } from './foresee';
-import { DEFAULT_SETTINGS, MatchSettings, TABLE_MODES, TableMode, loadSettings, loadTableMode, matchPanelHtml, parseTarget, pickOpponents, rulesOf, saveSettings, saveTableMode, setOption, visualPanelHtml } from './matchSetup';
+import { DEFAULT_SETTINGS, MatchSettings, TABLE_MODES, TOP_HAND_ALPHA, TOP_HAND_SCALE, TableMode, loadSettings, loadTableMode, matchPanelHtml, parseTarget, pickOpponents, rulesOf, saveSettings, saveTableMode, setOption, visualPanelHtml } from './matchSetup';
 import { ForecastCache } from '../ai/forecast';
 import { himekoKeySeat } from '../abilities/himeko';
 import type { BindKey } from '../abilities/types';
@@ -263,6 +263,9 @@ export class App {
   private canSkins = false;
   // 牌桌右边的四个开关：理（自动理牌）、和（自动和牌）、鸣（不吃碰杠）、切（自动摸切）
   private assist = { sort: true, win: false, call: false, cut: false };
+  // 俯视 2D 的局内手牌设置：小窗开着没有、手牌藏起来没有（藏手牌只管这一局，不存）
+  private topPop = false;
+  private topHidden = false;
   // 不自动理牌时自己手牌的摆法（不含刚摸的那张）；null 是照顺序排
   private handOrder: TileId[] | null = null;
   private table3d: Table3D | null = null;
@@ -942,6 +945,12 @@ export class App {
       // 改良布局的手牌画法：照视觉设置（B / C）；网址后面加 ?hand=A 到 F 可以临时换成别的几种看
       const handStyle = HAND_STYLES_V2[new URLSearchParams(location.search).get('hand')?.toUpperCase() ?? ''] ?? HAND_STYLES_V2[this.settings.hand];
       if (v2 && handStyle) this.table3d.setView25(handStyle);
+      // 俯视 2D：自己手牌的大小照视觉设置
+      if (top) {
+        this.table3d.setView25({ hand: TOP_HAND_SCALE[this.settings.topHand] });
+        this.table3d.setHandAlpha(TOP_HAND_ALPHA[this.settings.topAlpha]);
+        this.table3d.setHandHidden(this.topHidden);
+      }
       this.table3d.onHover = (id) => this.hoverTile(id);
       // 爱丽丝的手绘板摆在手牌上方：照手牌在画面上实际的上沿往上让（见 style.css 的 --hand-clear）
       this.table3d.onHandClear = (px) => {
@@ -1163,7 +1172,39 @@ export class App {
     const html = btns
       .map(([k, ch, tip]) => `<button class="${this.assist[k] ? 'on' : ''}" aria-pressed="${this.assist[k]}" title="${tip}" aria-label="${tip}" data-ui="assist" data-k="${k}">${ch}</button>`)
       .join('');
-    return `<div class="assist-bar">${html}${soundButtonHtml()}</div>`;
+    // 俯视 2D：多一个“牌”按钮，点开局内的手牌设置（大小、透明度、藏起来）
+    const top = this.mode === 'top' ? `<button class="top-btn${this.topPop ? ' on' : ''}" aria-pressed="${this.topPop}" title="手牌设置" aria-label="手牌设置" data-ui="top-pop">牌</button>` : '';
+    return `<div class="assist-bar">${html}${top}${soundButtonHtml()}</div>${this.topPopHtml()}`;
+  }
+
+  private topPopHtml(): string {
+    if (this.mode !== 'top' || !this.topPop) return '';
+    const row = (name: string, k: string, opts: [string, string][], cur: string) =>
+      `<div class="tp-row"><span class="tp-name">${name}</span>${opts
+        .map(([v, label]) => `<button class="tp-opt${v === cur ? ' on' : ''}" aria-pressed="${v === cur}" data-ui="top-set" data-k="${k}" data-v="${v}">${label}</button>`)
+        .join('')}</div>`;
+    return `<div class="top-pop" role="dialog" aria-label="手牌设置">
+      <div class="tp-title">手牌设置<button class="tp-close" data-ui="top-pop" aria-label="关上">×</button></div>
+      ${row('大小', 'topHand', [['small', '小'], ['mid', '中'], ['large', '大']], this.settings.topHand)}
+      ${row('透明度', 'topAlpha', [['solid', '不透明'], ['light', '稍透'], ['half', '半透'], ['clear', '很透']], this.settings.topAlpha)}
+      ${row('手牌', 'show', [['on', '显示'], ['off', '藏起来']], this.topHidden ? 'off' : 'on')}
+    </div>`;
+  }
+
+  // 局内改手牌设置：大小、透明度存进视觉设置（下一局也照这个），藏手牌只管这一局
+  private setTopOption(k: string, v: string): void {
+    if (k === 'show') this.topHidden = v === 'off';
+    else {
+      setOption(this.settings, k, v);
+      saveSettings(this.settings);
+    }
+    const t = this.table3d;
+    if (t && this.mode === 'top') {
+      t.setView25({ hand: TOP_HAND_SCALE[this.settings.topHand] });
+      t.setHandAlpha(TOP_HAND_ALPHA[this.settings.topAlpha]);
+      t.setHandHidden(this.topHidden);
+    }
+    this.render();
   }
 
   private toggleAssist(k: keyof App['assist']): void {
@@ -2853,8 +2894,8 @@ export class App {
     }
     if (el.dataset.ui === 'match-reset') {
       // 只换规则和对手；透华的常态 / 治水、咲的标准 / 加强、动画开关是别处的设置，留着
-      const { chisui, sakiStrong, awaiClassic, nellyClassic, drawPath, vary, discardFx, riichiFx, pondFx, spotlight, winZoom, awaiCutIn, layout, hand, slam, slamOrder, slamStyle, xfade } = this.settings;
-      this.settings = { ...DEFAULT_SETTINGS, opponents: [...DEFAULT_SETTINGS.opponents], chisui, sakiStrong, awaiClassic, nellyClassic, drawPath, vary, discardFx, riichiFx, pondFx, spotlight, winZoom, awaiCutIn, layout, hand, slam, slamOrder, slamStyle, xfade };
+      const { chisui, sakiStrong, awaiClassic, nellyClassic, drawPath, vary, discardFx, riichiFx, pondFx, spotlight, winZoom, awaiCutIn, layout, hand, topHand, topAlpha, slam, slamOrder, slamStyle, xfade } = this.settings;
+      this.settings = { ...DEFAULT_SETTINGS, opponents: [...DEFAULT_SETTINGS.opponents], chisui, sakiStrong, awaiClassic, nellyClassic, drawPath, vary, discardFx, riichiFx, pondFx, spotlight, winZoom, awaiCutIn, layout, hand, topHand, topAlpha, slam, slamOrder, slamStyle, xfade };
       saveSettings(this.settings);
       this.renderPanel();
       return;
@@ -3010,6 +3051,15 @@ export class App {
     }
     if (el.dataset.ui === 'auto') {
       this.toggleAuto();
+      return;
+    }
+    if (el.dataset.ui === 'top-pop') {
+      this.topPop = !this.topPop;
+      this.render();
+      return;
+    }
+    if (el.dataset.ui === 'top-set' && el.dataset.k && el.dataset.v) {
+      this.setTopOption(el.dataset.k, el.dataset.v);
       return;
     }
     if (el.dataset.ui === 'assist' && el.dataset.k && el.dataset.k in this.assist) {
@@ -4375,7 +4425,7 @@ export class App {
     const waitHtml = `<div data-r="waits">${this.waitsSlotHtml()}</div>`;
     const hint =
       g.phase === 'turn' && g.turn === this.me && discardable.size > 0
-        ? `<div class="hint">${this.riichiMode ? '选择立直宣言牌' : '点击一张牌打出'}${this.sistersBlocked(this.me) ? '（被七姐妹软封印：这一局摸不到和了牌，别人打出来的照样能荣和）' : ''}${this.sniper(this.me) !== null ? '（被镜片盯上，这一局摸不到和了牌）' : ''}${this.bustBlocked() ? '（灰掉的牌放铳会被击飞，打不出去）' : ''}</div>`
+        ? `<div class="hint">${this.riichiMode ? '选择立直宣言牌' : this.topHidden && this.mode === 'top' ? '手牌藏起来了，点右边的「牌」显示' : '点击一张牌打出'}${this.sistersBlocked(this.me) ? '（被七姐妹软封印：这一局摸不到和了牌，别人打出来的照样能荣和）' : ''}${this.sniper(this.me) !== null ? '（被镜片盯上，这一局摸不到和了牌）' : ''}${this.bustBlocked() ? '（灰掉的牌放铳会被击飞，打不出去）' : ''}</div>`
         : '';
     const c = this.chars[this.me];
     return `

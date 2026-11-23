@@ -74,6 +74,8 @@ const GAP = 0.04;
 const HOVER_LIFT = 0.4;
 // 俯视 2D：指着的那张往桌子中间推出去的距离是抬起来的几倍（从上面看推得少了不明显）
 const TOP_LIFT = 1.6;
+// 俯视 2D 时自己手牌下沿离画面底边留的一点空（桌面上的长度）
+const TOP_MARGIN = 0.25;
 const MY_HAND_SCALE = 1.25;
 
 // 牌桌的两种样子：3d 有坐着的人物；25d 不请人物，镜头从高处往下看，牌桌占满画面（像雀魂）
@@ -589,6 +591,13 @@ export class Table3D {
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2(-9, -9);
   private hovered: TileId | null = null;
+  // 俯视 2D 的手牌透明度（1 = 不透明）；myHand 是这一刻自己手里的牌，alphaTiles 是现在被调过透明的牌
+  private handAlpha = 1;
+  private myHand = new Set<TileId>();
+  private alphaTiles = new Set<TileId>();
+  // 俯视 2D 局内设置里把自己的手牌藏起来（看清楚压在下面的牌桌）；hiddenTiles 是被藏起来的牌
+  private handHidden = false;
+  private hiddenTiles = new Set<TileId>();
   // 副露的间距：组与组之间多留多少、手牌和副露之间至少留多少（调试面板和截图比较方案时会改）
   meldSpacing = { group: 0.1, hand: 0.25 };
   // 抬起来的那张牌原本的位置：鼠标还在这里就算还指着它（不然指着牌下沿时，牌一抬就指不到、一落又指到，来回抽搐）
@@ -4244,13 +4253,17 @@ export class Table3D {
     // 2.5D 时自己的手牌两头往中间转一点
     const fan = mine && this.style === '25d' && !tilting ? this.view25.fan : 0;
     const cover = mine && !tilting && !!this.lastSync?.view.riiCover;
-    if (mine) this.ghostAt.clear();
+    if (mine) {
+      this.ghostAt.clear();
+      this.myHand.clear();
+    }
     const place = (t: TileId | null) => {
       const lift = mine && t !== null && t === this.hovered && this.clickable.has(t) ? HOVER_LIFT : 0;
       const yaw = (fan ? (-fan * (x + shift)) / (width / 2) : 0) + (facing ? Math.PI : 0);
       // 改良布局：自己的手牌每张转过来正对镜头
       const [r, k] = mine && this.v2 && !tilting && !this.view25.ortho ? this.faceOn(s, me, x, y, hz, rot) : [rot, 1];
       if (lift && t !== null) this.hoverRest = { id: t, at: this.toWorld(s, me, x, y, hz, r, yaw, hs * k) };
+      if (mine && t !== null && p.hand.includes(t)) this.myHand.add(t);
       if (t !== null && p.hand.includes(t)) {
         if (cover) {
           // 番缚：和配牌理牌那一下一样，整排牌往前一倒扣下去（只绕着横轴转，不翻面不打转），上方浮起一排投影牌面
@@ -4865,6 +4878,13 @@ export class Table3D {
       new THREE.Vector3(farSide, 0, side),
       // 自己的手牌，下沿（改良布局让下沿出画面一点：取牌身上靠下的一条线）
       ...[-myHalf, myHalf].map((x) => {
+        // 俯视 2D：牌往后躺得多，离镜头最近的是躺下去的牌的下沿（牌放大了伸得更远），按这个角算，再留一点边
+        if (this.topView) {
+          const a = -THREE.MathUtils.degToRad(v.tilt);
+          const h = TILE_H / 2;
+          const t = TILE_T / 2;
+          return new THREE.Vector3(x, v.hand * (h - h * Math.cos(a) - t * Math.sin(a)), myZ + v.hand * (-h * Math.sin(a) + t * Math.cos(a)) + TOP_MARGIN);
+        }
         if (!this.v2) return new THREE.Vector3(x, 0, myZ + TILE_T);
         const t = pitch - THREE.MathUtils.degToRad(v.lean ?? 0);
         const up = TILE_H * v.hand * (v.clip ?? V2_HAND_CLIP);
@@ -4980,6 +5000,51 @@ export class Table3D {
     this.view25 = { ...this.view25, ...v };
     this.resize();
     if (this.lastSync) this.sync(this.lastSync.g, this.lastSync.view);
+  }
+
+  // 俯视 2D：自己的手牌半透明，能看见压在下面的牌桌（1 = 不透明）
+  setHandAlpha(a: number): void {
+    this.handAlpha = Math.min(1, Math.max(0.1, a));
+  }
+
+  // 俯视 2D：自己的手牌藏起来 / 摆回来
+  setHandHidden(h: boolean): void {
+    this.handHidden = h;
+  }
+
+  // 这张牌现在该有的透明度：俯视 2D 时自己手里的牌照设置，鼠标指着的那张不透明
+  private alphaOf(id: TileId): number {
+    if (!this.topView || this.handAlpha >= 1 || !this.myHand.has(id) || id === this.hovered) return 1;
+    return this.handAlpha;
+  }
+
+  // 每帧给自己的手牌套上透明度、藏起来；打出去、换走的牌恢复原样（正在淡入淡出的摸牌由 animateFlights 管）
+  private applyHandAlpha(): void {
+    const fading = (id: TileId) => this.flights.some((f) => f.fade && f.tile === id);
+    for (const id of this.alphaTiles) {
+      if (this.alphaOf(id) < 1) continue;
+      this.alphaTiles.delete(id);
+      if (!fading(id)) this.setTileOpacity(this.tiles[id], 1);
+    }
+    const hide = this.topView && this.handHidden;
+    for (const id of this.hiddenTiles) {
+      if (hide && this.myHand.has(id)) continue;
+      this.tiles[id].group.visible = true;
+      this.hiddenTiles.delete(id);
+    }
+    if (hide) {
+      for (const id of this.myHand) {
+        this.tiles[id].group.visible = false;
+        this.hiddenTiles.add(id);
+      }
+    }
+    if (!this.topView || this.handAlpha >= 1) return;
+    for (const id of this.myHand) {
+      const a = this.alphaOf(id);
+      if (a >= 1 || fading(id)) continue;
+      this.setTileOpacity(this.tiles[id], a);
+      this.alphaTiles.add(id);
+    }
   }
 
   private onPointerMove = (e: PointerEvent): void => {
@@ -5116,7 +5181,7 @@ export class Table3D {
       if (o) return o.userData.tileId as TileId;
     }
     this.raycaster.setFromCamera(this.pointer, this.camera);
-    const cands = [...this.clickable].map((id) => this.tiles[id].group);
+    const cands = [...this.clickable].filter((id) => !this.hiddenTiles.has(id)).map((id) => this.tiles[id].group);
     const hit = this.raycaster.intersectObjects(cands, true)[0];
     let o: THREE.Object3D | null = hit?.object ?? null;
     while (o && o.userData.tileId === undefined) o = o.parent;
@@ -5127,7 +5192,7 @@ export class Table3D {
   // 什么都没指到时：鼠标还落在抬起的那张牌原本的位置上，就继续算指着它
   private stillOnHovered(): boolean {
     const rest = this.hoverRest;
-    if (this.hovered === null || rest?.id !== this.hovered || !this.clickable.has(rest.id)) return false;
+    if (this.hovered === null || rest?.id !== this.hovered || !this.clickable.has(rest.id) || this.hiddenTiles.has(rest.id)) return false;
     const g = this.tiles[rest.id].group;
     const saved = { pos: g.position.clone(), quat: g.quaternion.clone(), scale: g.scale.clone() };
     g.position.copy(rest.at.pos);
@@ -5150,7 +5215,7 @@ export class Table3D {
       const dest = tile.target;
       if (f.fade) {
         if (!dest || f.t >= DRAW_FADE_OUT + DRAW_FADE_IN) {
-          this.setTileOpacity(tile, 1);
+          this.setTileOpacity(tile, this.alphaOf(f.tile));
           return false;
         }
         const out = f.t < DRAW_FADE_OUT;
@@ -5161,7 +5226,7 @@ export class Table3D {
         }
         // 淡入先快后慢：一开始就显出大半，实体牌露出来的时间长一点
         const k = (f.t - DRAW_FADE_OUT) / DRAW_FADE_IN;
-        this.setTileOpacity(tile, out ? 1 - f.t / DRAW_FADE_OUT : 1 - (1 - k) ** 3);
+        this.setTileOpacity(tile, out ? 1 - f.t / DRAW_FADE_OUT : (1 - (1 - k) ** 3) * this.alphaOf(f.tile));
         this.held.add(f.tile);
         return true;
       }
@@ -5787,6 +5852,7 @@ export class Table3D {
     this.dice.update(dt);
     this.animateHands(dt);
     this.animateFlights(dt);
+    this.applyHandAlpha();
     this.updateHimeko();
     this.animateVanish();
     // 到了倒牌的时间重新摆一次
