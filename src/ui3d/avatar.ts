@@ -113,8 +113,19 @@ const ELBOW_DOWN = 0.8;
 const ELBOW_BACK = 0.6;
 // 手腕：左右最多摆多少、和前臂最多夹多大的角（弧度）；捏着牌时手放平一些（往下压的角度减掉这么多成），靠手指弯下去够牌
 const WRIST_YAW = 0.6;
-const WRIST_MAX = 1.0;
+const WRIST_MAX = 1.15;
 const PINCH_LEVEL = 0.5;
+// 伸手的路线：过桌沿的那个点在桌框外沿靠身体这边多远（米）；伸出去几成时到那个点。
+// 牌桌给的“伸出去几成”是先快后慢的，0.78 成大约是伸手时间的四成：四成时间抬手，六成时间往前伸、对准
+const REACH_GAP = 0.06;
+const REACH_SPLIT = 0.78;
+// 抬手那一段的快慢：照“伸出去几成”的几次方走（牌桌给的是先快后慢，一上来就窜一大截；乘方以后是慢起步）
+const LIFT_EASE = 2.2;
+// 手从腿上抬到桌面以上的路上要收拢：抬手那一段走了几成时收好；手腕比桌面高出多少开始放开、放开完（占过桌沿那个高度的几成）
+const TUCK_IN = 0.3;
+const TUCK_OUT: [number, number] = [0.25, 0.85];
+// 收拢时手立起来多少（弧度，手指朝上）
+const TUCK_PITCH = 1.05;
 // 肘在桌框上方时至少比桌面高多少（米）
 const FRAME_CLEAR = 0.03;
 // 捏牌用的是拇指和食指、中指，这个捏点在手掌中线的拇指一侧：手腕往小指那边让这么多（米），捏点才对着牌的正中
@@ -128,10 +139,15 @@ interface HandShape {
   thumbIn: number;
   thumbCurl: number;
 }
-// 张开（伸手去拿、刚松手）、放松（平时，手搭在腿上）、捏着牌（拇指在牌朝自己的一面，食指中指在另一面，无名指小指收着）
+// 张开（刚松手）、放松（平时，手搭在腿上）、捏着牌（拇指在牌朝自己的一面，食指中指在另一面；无名指小指收紧在手心里，
+// 松松地垂着的话指尖比牌山顶还低，手斜着去拿边上的牌时会碰到牌山）。
+// 拇指的三个数是量着求出来的：拇指差不多伸直，顺着牌朝自己的那一面贴下去，指尖在捏点下面三厘米、离牌的中线两厘米
+// （牌按人物的比例有将近三厘米厚；两种格式的模型各求了一遍，差不到半厘米）。照着指尖对指尖去求的话拇指要往回勾，像爪子
 const HAND_OPEN: HandShape = { curl: [[0.1, 0.12, 0.08], [0.1, 0.14, 0.08], [0.14, 0.18, 0.1], [0.2, 0.24, 0.12]], thumbDown: 0.2, thumbIn: -0.12, thumbCurl: 0.05 };
 const HAND_RELAX: HandShape = { curl: [[0.28, 0.38, 0.22], [0.34, 0.45, 0.26], [0.42, 0.52, 0.3], [0.5, 0.6, 0.34]], thumbDown: 0.35, thumbIn: 0.12, thumbCurl: 0.18 };
-const HAND_PINCH: HandShape = { curl: [[0.52, 0.7, 0.3], [0.56, 0.72, 0.32], [0.95, 1.0, 0.5], [1.05, 1.1, 0.55]], thumbDown: 0.3, thumbIn: 0.32, thumbCurl: 0.22 };
+// 收拢：松松地握着（手从腿上抬起来、穿过身体和桌沿之间那道缝的时候）
+const HAND_TUCK: HandShape = { curl: [[1.05, 1.25, 0.7], [1.1, 1.3, 0.72], [1.15, 1.32, 0.74], [1.2, 1.35, 0.75]], thumbDown: 0.45, thumbIn: 0.5, thumbCurl: 0.35 };
+const HAND_PINCH: HandShape = { curl: [[0.52, 0.7, 0.3], [0.56, 0.72, 0.32], [1.3, 1.4, 0.8], [1.35, 1.45, 0.8]], thumbDown: 0.55, thumbIn: 0.6, thumbCurl: 0.3 };
 const FINGERS = ['Index', 'Middle', 'Ring', 'Little'] as const;
 const DOWN = new THREE.Vector3(0, -1, 0);
 
@@ -199,6 +215,8 @@ export class Avatar {
   private leanNow = 0;
   // 手腕的目标比手指要捏的那个点靠后、靠上多少（世界坐标），牌桌每帧给；有了它手才能按自己实际的朝向把捏点对准（见 update）
   reachHold: THREE.Vector3 | null = null;
+  // 右手这一帧要收拢几成（见 reachPath）
+  private tuck = 0;
   // 右手的朝向比正前方还偏着多少没掰回来（弧度，解手臂时记下）
   private wristOff = 0;
   // 右手的手型：-1 张开，0 放松，1 捏着牌。牌桌按动作的进度每帧给（出牌见 discardMotion 的 gripAt），手指慢慢跟过去
@@ -314,7 +332,8 @@ export class Avatar {
       this.rest = { left: v(-0.17, tableY - 0.01, edgeZ + 0.15), right: v(0.17, tableY - 0.01, edgeZ + 0.15) };
     } else if (pose === 'lap') {
       // 双手搭在大腿上
-      this.rest = { left: v(-0.11, hip + 0.08, -0.2), right: v(0.11, hip + 0.08, -0.2) };
+      // 手腕靠近大腿根：再往前手指就伸到桌子底下去了，抬手的时候没有地方出来
+      this.rest = { left: v(-0.12, hip + 0.08, -0.1), right: v(0.12, hip + 0.08, -0.1) };
     } else if (pose === 'crossed') {
       // 抱胸：两只手腕在胸前交叉，一前一后
       // 抱胸：前臂在胸前交叉，手腕搭到另一边的胳膊肘上
@@ -499,7 +518,7 @@ export class Avatar {
     this.liftElbow(perp, s, dir, cosA * a, sinA * a);
     const elbow = s.clone().addScaledVector(dir, cosA * a).addScaledVector(perp, sinA * a);
     const wrist = s.clone().addScaledVector(dir, d);
-    const bend = side === 'right' ? this.tuning.wristBend * (1 - PINCH_LEVEL * Math.max(0, this.gripNow)) : DEFAULT_DISCARD.wristBend;
+    const bend = side === 'right' ? THREE.MathUtils.lerp(this.tuning.wristBend * (1 - PINCH_LEVEL * Math.max(0, this.gripNow)), -TUCK_PITCH, this.tuck) : DEFAULT_DISCARD.wristBend;
     const rest = this.arms[side];
     if (!rest) {
       // 量不出手臂朝向的模型：只管指向，前臂整根拧到手心朝下，手腕往下弯一点
@@ -585,17 +604,57 @@ export class Avatar {
   }
 
   // 摆手型：g 是 -1 张开、0 放松、1 捏着牌，中间的平滑过渡
-  private poseHand(side: 'left' | 'right', g: number): void {
+  private poseHand(side: 'left' | 'right', g: number, tuck = 0): void {
     const rig = this.hands[side];
     if (!rig) return;
     const to = g < 0 ? HAND_OPEN : HAND_PINCH;
     const k = Math.min(1, Math.abs(g));
-    const mix = (a: number, b: number) => a + (b - a) * k;
-    rig.fingers.forEach((f, i) => f.joints.forEach((b, j) => b.quaternion.setFromAxisAngle(f.axis, mix(HAND_RELAX.curl[i][j], to.curl[i][j]))));
+    // 先照 g 在放松和张开（或捏牌）之间取，再照 tuck 往收拢那边靠
+    const mix = (pick: (h: HandShape) => number) => {
+      const a = pick(HAND_RELAX);
+      const v = a + (pick(to) - a) * k;
+      return v + (pick(HAND_TUCK) - v) * tuck;
+    };
+    rig.fingers.forEach((f, i) => f.joints.forEach((b, j) => b.quaternion.setFromAxisAngle(f.axis, mix((h) => h.curl[i][j]))));
     const t = rig.thumb;
     if (!t) return;
-    t.joints[0].quaternion.setFromAxisAngle(Y, t.inSign * mix(HAND_RELAX.thumbIn, to.thumbIn)).multiply(axisQ(t.down, mix(HAND_RELAX.thumbDown, to.thumbDown)));
-    for (const b of t.joints.slice(1)) b.quaternion.setFromAxisAngle(t.down, mix(HAND_RELAX.thumbCurl, to.thumbCurl));
+    t.joints[0].quaternion.setFromAxisAngle(Y, t.inSign * mix((h) => h.thumbIn)).multiply(axisQ(t.down, mix((h) => h.thumbDown)));
+    for (const b of t.joints.slice(1)) b.quaternion.setFromAxisAngle(t.down, mix((h) => h.thumbCurl));
+  }
+
+  // 手从休息的地方伸到目标走哪条路（w 是伸出去了几成；都是世界坐标）。
+  // 腿上的手在桌子底下，直着伸向牌会从桌沿里穿过去。所以分两段：先贴着身体把手抬到桌面以上（在桌框外面、身体前面那道缝里往上走），
+  // 再从桌沿上方往前伸，快到了才落到牌上。收手照原路回。两段在过桌沿那个点接顺
+  private reachPath(rest: THREE.Vector3, target: THREE.Vector3, w: number): THREE.Vector3 {
+    const t = this.table;
+    if (!t) return rest.clone().lerp(target, w);
+    const r = this.root.worldToLocal(rest.clone());
+    const g = this.root.worldToLocal(target.clone());
+    // 过桌沿的那个点（模型自身坐标，-z 朝桌子）：桌框外沿靠身体这边一点，比桌面高 arcMax，左右在休息位置和目标之间
+    const via = new THREE.Vector3(THREE.MathUtils.lerp(r.x, g.x, 0.4), Math.max(t.y, r.y) + this.tuning.arcMax, Math.max(g.z + 0.02, t.edgeZ + t.frame + REACH_GAP));
+    const d1 = via.distanceTo(r);
+    const d2 = g.distanceTo(via);
+    // 过那个点的时候是往前上方走的
+    const across = new THREE.Vector3(g.x - via.x, 0, g.z - via.z).normalize().multiplyScalar(0.8).setY(0.35);
+    const hermite = (p0: THREE.Vector3, m0: THREE.Vector3, p1: THREE.Vector3, m1: THREE.Vector3, u: number) => {
+      const u2 = u * u;
+      const u3 = u2 * u;
+      return p0.clone().multiplyScalar(2 * u3 - 3 * u2 + 1).addScaledVector(m0, u3 - 2 * u2 + u).addScaledVector(p1, -2 * u3 + 3 * u2).addScaledVector(m1, u3 - u2);
+    };
+    let p: THREE.Vector3;
+    if (w < REACH_SPLIT) {
+      // 抬手：先往上、往身体这边收一点（从桌子底下退出来），到桌沿上方时转成往前。慢起步：头几帧手指要先收拢
+      p = hermite(r, new THREE.Vector3(0, 0.9 * d1, 0.3 * d1), via, across.clone().multiplyScalar(d1), (w / REACH_SPLIT) ** LIFT_EASE);
+    } else {
+      // 往前伸：平着出去，最后从上面落到目标上
+      const down = new THREE.Vector3(g.x - via.x, 0, g.z - via.z).normalize().multiplyScalar(0.35).setY(-0.8);
+      p = hermite(via, across.clone().multiplyScalar(d2), g, down.multiplyScalar(d2), (w - REACH_SPLIT) / (1 - REACH_SPLIT));
+    }
+    // 抬手的那一段，手腕还没高过桌面的时候在身体和桌框之间那道缝里（一拃宽）：手指朝前伸着会戳进桌沿，要收拢、立起来。
+    // 刚离开腿的头几帧收起来，快抬到过桌沿的那个高度时放开；往前伸的那一段不收（去抽屉里拿立直棒时手就在桌沿边上，要捏东西）
+    const arc = via.y - t.y;
+    this.tuck = w < REACH_SPLIT ? THREE.MathUtils.smoothstep(w / REACH_SPLIT, 0, TUCK_IN) * (1 - THREE.MathUtils.smoothstep(p.y - t.y, arc * TUCK_OUT[0], arc * TUCK_OUT[1])) : 0;
+    return this.root.localToWorld(p);
   }
 
   // 胳膊伸到桌子上方时肘部别沉下去：桌布上方要越过立着的手牌和牌山，桌框上方别蹭着桌框；
@@ -737,7 +796,7 @@ export class Avatar {
     const gripWant = this.reachTarget && this.reachWeight > 0 ? this.grip : 0;
     this.gripNow += (gripWant - this.gripNow) * (dt > 0 ? 1 - Math.exp(-dt * GRIP_RATE) : 1);
     this.poseHand('left', 0);
-    this.poseHand('right', this.gripNow);
+    this.tuck = 0;
 
     // 双手：先回到坐姿，再用 IK 放到休息位置；右手按权重移向目标
     for (const n of ['leftUpperArm', 'leftLowerArm', 'rightUpperArm', 'rightLowerArm'] as VRMHumanBoneName[]) {
@@ -754,14 +813,10 @@ export class Avatar {
       // 手放着也不是完全不动：手指偶尔轻轻挪一下
       left.y += Math.max(0, Math.sin(t * 0.8 + 1)) * 0.003 * this.root.scale.x;
       if (this.reachTarget && this.reachWeight > 0) {
-        // 从休息位置到目标走一条往上拱的弧线，越过桌沿和手牌，不从牌里穿过去
-        // 手从腿上、胸前出发时先抬高，越过桌沿再往前伸
-        const dist = Math.hypot(this.reachTarget.x - right.x, this.reachTarget.z - right.z);
-        const w = this.reachWeight;
-        const y = THREE.MathUtils.lerp(right.y, this.reachTarget.y, 1 - (1 - w) ** 3);
-        right.lerp(this.reachTarget, w).setY(y);
-        right.y += Math.sin(w * Math.PI) * Math.min(dist * 0.3, this.tuning.arcMax * this.root.scale.x);
+        right.copy(this.reachPath(right, this.reachTarget, this.reachWeight));
       }
+      // 右手的手型要等路线算完（要不要收拢看手走到哪了），再解手臂
+      this.poseHand('right', this.gripNow, this.tuck);
       this.solveArm('left', left);
       if (this.reachTarget && this.reachWeight > 0) {
         // 手腕的目标是照“手正对着前方”算的：捏点在手腕前下方 reachHold 那么远，再往拇指一侧偏一点（右手小指在模型自己的 +x 那边）。
@@ -770,8 +825,13 @@ export class Avatar {
         const hold = this.reachHold ? this.reachHold.clone().multiplyScalar(w) : new THREE.Vector3();
         const pinch = right.clone().sub(hold);
         hold.addScaledVector(new THREE.Vector3(1, 0, 0).transformDirection(this.root.matrixWorld), PINCH_SIDE * this.root.scale.x * w);
-        this.solveArm('right', right.copy(pinch).add(hold));
-        if (Math.abs(this.wristOff) > 0.01) this.solveArm('right', right.copy(pinch).add(hold.applyAxisAngle(Y, -this.wristOff)));
+        // 手腕挪了，前臂的方向跟着变，手偏的角度也就变了：来回几次，转的角度和手实际偏的角度对上为止
+        let turn = 0;
+        for (let i = 0; i < 5; i++) {
+          this.solveArm('right', right.copy(pinch).add(hold.clone().applyAxisAngle(Y, -turn)));
+          if (Math.abs(this.wristOff - turn) < 0.01) break;
+          turn += (this.wristOff - turn) * (i === 0 ? 1 : 0.6);
+        }
       } else {
         this.solveArm('right', right);
       }
@@ -784,6 +844,8 @@ export class Avatar {
         if (lh) this.rotateWorld(lh, axisQ(Y, -curl));
         if (rh) this.rotateWorld(rh, axisQ(Y, curl * (1 - this.reachWeight)));
       }
+    } else {
+      this.poseHand('right', this.gripNow);
     }
 
     this.updateFace(dt);

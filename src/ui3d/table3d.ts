@@ -65,7 +65,7 @@ import { TEST_HAND_SCALE, TestHand } from './testHand';
 const FOV_3D = 38;
 const FACE_SHOW_3D = 0.108;
 // 伸到桌子上方的胳膊肘至少比桌面高这么多（世界单位）：牌山两层高 1.56，再留一点
-const ELBOW_CLEAR = 1.9;
+const ELBOW_CLEAR = 2.3;
 // 第一人称时自己的人物比别家坐低多少（米，按人物身材）
 const OWN_SINK = 0.12;
 
@@ -5424,6 +5424,8 @@ export class Table3D {
       hold: a.hold,
       style: a.style,
       spin: a.spin,
+      // 有人拿着牌（3D）：手牌和牌河之间隔着自己面前的牌山，牌要从上面越过去。两面各让出牌自己的厚度（竖着时半个牌厚，放平时半个牌长）再留一点
+      wall: this.style === '3d' ? { near: WALL_Z - TILE_H - 0.1, far: WALL_Z + TILE_H / 2 + TILE_T / 2 + 0.15, top: 2 * TILE_T } : undefined,
       // 落点靠出牌的人这一侧空着多宽：照落点离桌子中心多远看它在第几行
       room: this.pondRoom(a.seat, target.pos.dot(toward) > this.dim.pondZ + 2 * (TILE_H + GAP) ? 2 : 0),
     };

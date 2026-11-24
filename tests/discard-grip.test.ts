@@ -11,9 +11,10 @@ describe('出牌的手型', () => {
     expect(gripAt(p, totalTime(p) + 0.01)).toBe(0);
   });
 
-  it('伸手的前一半张开，后一半合拢，到牌上正好捏住', () => {
-    expect(gripAt(p, p.reach * 0.5)).toBeLessThan(-0.5);
-    expect(gripAt(p, p.reach * 0.9)).toBeGreaterThan(0.5);
+  it('伸手的路上不张开（张着的手指会扫进手牌前面的牌山），从放松慢慢合拢，到牌上正好捏住', () => {
+    for (let t = 0; t <= p.reach; t += p.reach / 20) expect(gripAt(p, t)).toBeGreaterThanOrEqual(0);
+    expect(gripAt(p, p.reach * 0.2)).toBe(0);
+    expect(gripAt(p, p.reach * 0.9)).toBeGreaterThan(0.8);
     expect(gripAt(p, p.reach)).toBe(1);
   });
 
