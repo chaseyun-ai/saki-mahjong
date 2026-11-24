@@ -29,7 +29,12 @@ const keyOf = (owner: string, slot: string) => `${owner}/${slot}`;
 function projectPlaced(): Placed[] {
   const out: Placed[] = [];
   for (const [owner, slots] of Object.entries(project.assets)) {
-    for (const [slot, entry] of Object.entries(slots)) out.push({ owner, slot, entry, url: PROJECT_DIR + entry.file.split('/').map(encodeURIComponent).join('/') });
+    for (const [slot, entry] of Object.entries(slots)) {
+      // 模型下载过会按网址存在浏览器里（modelCache.ts）：同一格换了文件网址不变，就一直是旧的那个。
+      // 网址后面带上文件大小，换了模型网址跟着变
+      const tag = entry.media === 'model' ? `?v=${entry.size}` : '';
+      out.push({ owner, slot, entry, url: PROJECT_DIR + entry.file.split('/').map(encodeURIComponent).join('/') + tag });
+    }
   }
   return out;
 }

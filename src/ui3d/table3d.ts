@@ -33,7 +33,7 @@ import { TileBeam } from './tileBeam';
 import { tileSurface } from './tileLooks';
 import { winCounts } from '../ui/winTally';
 import { WallSlot, dealIndex, drawSlot, wallSlots } from './wallLayout';
-import { BASE_AVATAR_SCALE, CONSOLE_HALF, DEFAULT_LAYOUT, POND_COLS, POND_ROWS, TILE_H, TILE_T, TILE_W, TableDims, TableLayout, WALL_Z, clampLayout, tableDims } from './tableLayout';
+import { BASE_AVATAR_SCALE, CONSOLE_HALF, DEFAULT_LAYOUT, POND_COLS, POND_ROWS, TILE_H, TILE_T, TILE_W, REF_SIT_HEIGHT, TableDims, TableLayout, WALL_Z, clampLayout, fitScale, tableDims } from './tableLayout';
 import { TableMaterials, buildTableModel, chamferShape, roundedRectShape } from './tableModel';
 import { CueKind, DEFAULT_DISCARD, DiscardMotion, DiscardParams, DiscardPath, DiscardPose, DiscardStyle, MarkerName, RIICHI_DISCARD, SLIDE_DISCARD, SLIDE_RIICHI, afterTime, declareDelay, dueCues, dueMarkers, isPush, pushDistFor, sampleDiscard, scrapeTime, styleParams, totalTime } from './discardMotion';
 import { CONSOLE_SCALE, type FeltPattern, TableColors, tableColors } from '../ui/theme';
@@ -60,6 +60,14 @@ import { AwaiFx } from './awaiFx';
 import { DORA_FLIP_TIME, DORA_TURN_TIME, doraFlipPose } from './doraFlip';
 import { WHIRL_TIME, whirlPose } from './whirlFlip';
 import { TEST_HAND_SCALE, TestHand } from './testHand';
+
+// 3D 视角：镜头的视野（度）；对家的脸要露到头骨根部往上多少米（人物放大时视野跟着拉开，露出来的还是这么多）
+const FOV_3D = 38;
+const FACE_SHOW_3D = 0.108;
+// 伸到桌子上方的胳膊肘至少比桌面高这么多（世界单位）：牌山两层高 1.56，再留一点
+const ELBOW_CLEAR = 1.9;
+// 第一人称时自己的人物比别家坐低多少（米，按人物身材）
+const OWN_SINK = 0.12;
 
 // 3D 牌桌。规则状态全部来自 Game，这里只负责把每张牌摆到该在的位置，并做平滑移动。
 //
@@ -661,8 +669,10 @@ export class Table3D {
   private shake = 0;
   // 调试截图时手动摆镜头，不让动画覆盖
   debugCamera = false;
-  // 2.5D 镜头平时的位置（按画面比例算好），和自己手牌往后仰的角度
-  private rest = { pos: new THREE.Vector3(0, 18, 28.5), look: new THREE.Vector3(0, 0.5, -1.5) };
+  // 自己座位的人是不是第一人称（藏起头、坐低一截）；调试场景换到侧面、俯视机位时是第三人称
+  private firstPerson = true;
+  // 镜头平时的位置（2.5D 按画面比例算好，3D 跟着手牌和人物大小走），和自己手牌往后仰的角度
+  private rest ={ pos: new THREE.Vector3(0, 18, 28.5), look: new THREE.Vector3(0, 0.5, -1.5) };
   private handTilt = -0.32;
   // 2.5D：画面上不能让副露压住的地方（头像框、能力说明），由外面给出，相对页面的矩形
   keepOut: (() => DOMRect[]) | null = null;
@@ -1171,10 +1181,14 @@ export class Table3D {
     ch.seatRoot.rotation.y = this.seatAngle(s, me);
     const av = ch.avatar;
     if (!av) return;
-    av.root.scale.setScalar(d.scale);
-    av.root.position.y = d.seatY - av.hipHeight * d.scale;
+    // 高矮不一的模型按坐高缩放到一样高（矮的底模、玩家导入的模型胳膊才够得着牌）
+    const k = d.scale * fitScale(av.sitHeight);
+    av.root.scale.setScalar(k);
+    // 自己（第一人称）：镜头在头顶后上方，只该看到伸出去的手臂。人往下沉一截，俯身伸手时肩和背才不会从画面底边冒出来挡住手牌
+    const seatY = d.seatY - (s === me && this.firstPerson ? OWN_SINK * k : 0);
+    av.root.position.y = seatY - av.hipHeight * k;
     // 桌面和桌沿换算到模型自身坐标
-    av.setRestPose(av.hipHeight - d.seatY / d.scale, (d.tableHalf - d.seatZ) / d.scale, ch.pose);
+    av.setRestPose(av.hipHeight - seatY / k, (d.tableHalf - d.seatZ) / k, ch.pose, ELBOW_CLEAR / k);
     av.home = this.seatPoint(s, 0, 0, d.handZ);
     // 偶尔瞟一眼别家的脸或者桌子中间
     av.glances = [0, 1, 2, 3]
@@ -1267,7 +1281,13 @@ export class Table3D {
 
   // 自己座位的人：第一人称时藏起头（正常打牌），第三人称时整个人都画出来（调试场景换机位时）
   setFirstPerson(on: boolean): void {
-    this.avatarAt(this.lastSync?.view.me ?? 0)?.setFirstPerson(this.camera, on);
+    const me = this.lastSync?.view.me ?? 0;
+    this.avatarAt(me)?.setFirstPerson(this.camera, on);
+    if (on === this.firstPerson) return;
+    // 第一人称时自己坐得低一截（见 seatCharacter），换了要重新入座
+    this.firstPerson = on;
+    const ch = this.characterAt(me);
+    if (ch) this.seatCharacter(ch, me);
   }
 
   // 四个人的模型都加载好了
@@ -4844,12 +4864,25 @@ export class Table3D {
       this.fitCamera();
       return;
     }
+    // 镜头跟着自己的手牌走，手牌挪远挪近都还在画面里同一个地方附近
+    const d = this.dim;
+    const pos = new THREE.Vector3(0, 18, d.handZ + 17.5);
+    const look = new THREE.Vector3(0, 0.5, -1.5);
+    // 人物放大以后对家的头会顶出画面：视野往上拉开一点（下沿不动，自己的手牌还在原处），
+    // 对家的脸露出来的和人物 100% 时一样多（到眉毛上面一点，再往上是名牌）
+    const down = (y: number, z: number) => Math.atan2(pos.y - y, pos.z - z);
+    const centre = down(look.y, look.z);
+    const brow = d.seatY + (REF_SIT_HEIGHT + FACE_SHOW_3D) * d.scale;
+    const extra = Math.max(0, centre - THREE.MathUtils.degToRad(FOV_3D / 2) - down(brow, -d.seatZ));
+    const fov = FOV_3D + THREE.MathUtils.radToDeg(extra);
+    const reach = pos.distanceTo(look);
+    look.set(0, pos.y - Math.sin(centre - extra / 2) * reach, pos.z - Math.cos(centre - extra / 2) * reach);
+    this.rest = { pos, look };
     // 竖屏时把视野拉宽，保证整张桌子都在画面里
-    this.camera.fov = w / h < 1.2 ? 38 * Math.min(1.9, 1.2 / (w / h)) : 38;
+    this.camera.fov = w / h < 1.2 ? fov * Math.min(1.9, 1.2 / (w / h)) : fov;
     if (!this.debugCamera) {
-      // 镜头跟着自己的手牌走，手牌挪远挪近都还在画面里同一个地方附近
-      this.camera.position.set(0, 18, this.dim.handZ + 17.5);
-      this.camera.lookAt(0, 0.5, -1.5);
+      this.camera.position.copy(pos);
+      this.camera.lookAt(look);
     }
     this.camera.updateProjectionMatrix();
   };
@@ -5269,8 +5302,8 @@ export class Table3D {
   // 镜头：特效时轻微震动；有人和牌时往那边推近一点再回来
   private updateCamera(dt: number): void {
     if (this.debugCamera) return;
-    const base = this.style === '25d' ? this.rest.pos.clone() : new THREE.Vector3(0, 18, 28.5);
-    const look = this.style === '25d' ? this.rest.look.clone() : new THREE.Vector3(0, 0.5, -1.5);
+    const base = this.rest.pos.clone();
+    const look = this.rest.look.clone();
     if (this.zoom.t >= 0) {
       this.zoom.t += dt;
       const k = this.zoom.t < 0.5 ? this.zoom.t / 0.5 : this.zoom.t < 2.2 ? 1 : Math.max(0, 1 - (this.zoom.t - 2.2) / 0.8);

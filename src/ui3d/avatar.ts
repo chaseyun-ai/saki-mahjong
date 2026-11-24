@@ -88,6 +88,13 @@ const Y = new THREE.Vector3(0, 1, 0);
 const Z = new THREE.Vector3(0, 0, 1);
 const axisQ = (axis: THREE.Vector3, a: number) => new THREE.Quaternion().setFromAxisAngle(axis, a);
 
+// 伸手时的前倾：手臂最多伸到几成长（留一点弯，不绷得笔直）、伸手时至少俯多少（弧度）、
+// 俯的时候背再跟着弓多少（占前倾的几成）、头往回抬多少（占前倾的几成，免得脸冲着桌面）
+const REACH_K = 0.94;
+const LEAN_MIN = 0.05;
+const LEAN_CURL = 0.12;
+const LEAN_HEAD_UP = 0.6;
+
 // 弹簧骨骼（头发、裙摆）每一节的运动状态。three-vrm 没有公开存取的接口，调试场景要原样存下来再放回去
 interface SpringState {
   bone: THREE.Object3D;
@@ -124,10 +131,20 @@ export class Avatar {
   // 双手休息的位置（模型自身坐标，右手 +x）：桌沿上，或者放在腿上
   private rest: { left: THREE.Vector3; right: THREE.Vector3 } | null = null;
   private restPose: RestPose = 'edge';
+  // 桌面在哪（模型自身坐标）：高度、桌沿、胳膊肘在桌子上方时至少比桌面高多少
+  private table: { y: number; edgeZ: number; clear: number } | null = null;
   private fpReady = false;
   // 站立时髋部离脚底的高度（模型自身单位），用来把角色放到椅子高度
   readonly hipHeight: number;
   readonly stature: number;
+  // 坐高：髋到头骨根部（模型自身单位）。入座时按它把高矮不一的模型缩放到一样高（tableLayout.ts 的 fitScale）
+  readonly sitHeight: number;
+  // 伸手够牌要用的身材：髋和右肩关节坐好时的位置（模型自身坐标）、肩到腕的手臂长度
+  private hipRest = new THREE.Vector3(0, 0.9, 0);
+  private shoulderRest: THREE.Vector3 | null = null;
+  private armLength = 0.43;
+  // 这一帧身体从髋部往前倾了多少（弧度），头要往回抬一些
+  private leanNow = 0;
   // 动作调试场景每次重放的起点：头的朝向、视线，还有头发、衣服这些弹簧骨骼当时的状态
   private idle: {
     lookNow: THREE.Vector3;
@@ -156,7 +173,17 @@ export class Avatar {
     this.hipHeight = hips ? hips.getWorldPosition(new THREE.Vector3()).y : 0.9;
     // 大约的身高：头骨根部的高度再加上脑袋（二次元的头大，按 14% 算）
     const head = this.bone('head');
-    this.stature = (head ? head.getWorldPosition(new THREE.Vector3()).y : 1.4) * 1.14;
+    const headY = head ? head.getWorldPosition(new THREE.Vector3()).y : 1.4;
+    this.stature = headY * 1.14;
+    this.sitHeight = Math.max(0.2, headY - this.hipHeight);
+    // 这时候 root 还没放进场景（没有位移和缩放），骨骼的世界坐标就是模型自身坐标
+    const at = (n: VRMHumanBoneName) => this.bone(n)?.getWorldPosition(new THREE.Vector3()) ?? null;
+    const [sh, el, wr] = [at('rightUpperArm'), at('rightLowerArm'), at('rightHand')];
+    if (hips) this.hipRest.copy(hips.getWorldPosition(new THREE.Vector3()));
+    if (sh && el && wr) {
+      this.shoulderRest = sh;
+      this.armLength = sh.distanceTo(el) + el.distanceTo(wr);
+    }
   }
 
   static async load(url: string): Promise<Avatar> {
@@ -165,8 +192,10 @@ export class Avatar {
     return new Avatar(gltf.userData.vrm as VRM);
   }
 
-  // 没事做时手放哪。tableY、edgeZ 是桌面高度和桌沿位置（模型自身坐标，-z 朝桌子）
-  setRestPose(tableY: number, edgeZ: number, pose: RestPose): void {
+  // 没事做时手放哪。tableY、edgeZ 是桌面高度和桌沿位置（模型自身坐标，-z 朝桌子）；
+  // clear 是伸到桌子上方的胳膊肘至少比桌面高多少（要越过立着的手牌和牌山）
+  setRestPose(tableY: number, edgeZ: number, pose: RestPose, clear = 0): void {
+    this.table = { y: tableY, edgeZ, clear };
     this.restPose = pose;
     const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
     const hip = this.hipHeight;
@@ -356,6 +385,7 @@ export class Avatar {
     const perp = hint.sub(dir.clone().multiplyScalar(hint.dot(dir))).normalize();
     const cosA = THREE.MathUtils.clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1);
     const sinA = Math.sqrt(1 - cosA * cosA);
+    this.liftElbow(perp, s, dir, cosA * a, sinA * a);
     const elbow = s.clone().addScaledVector(dir, cosA * a).addScaledVector(perp, sinA * a);
     this.aim(upper, lower, elbow);
     this.aim(lower, hand, s.clone().addScaledVector(dir, d));
@@ -369,6 +399,58 @@ export class Avatar {
     this.rotateWorld(lower, axisQ(axis, twist));
     const bendAxis = new THREE.Vector3().crossVectors(axis, new THREE.Vector3(0, -1, 0)).normalize();
     this.rotateWorld(hand, axisQ(bendAxis, side === 'right' ? this.tuning.wristBend : DEFAULT_DISCARD.wristBend));
+  }
+
+  // 胳膊伸到桌子上方时肘部别沉到牌山以下：上身俯得低的时候，肘往外撑起来，不往下掉。
+  // perp 是肘部偏离肩腕连线的方向（垂直于 dir，直接改它）；肩在 s，肘在连线上 along 处、偏出去 off 那么远（世界单位）
+  private liftElbow(perp: THREE.Vector3, s: THREE.Vector3, dir: THREE.Vector3, along: number, off: number): void {
+    const t = this.table;
+    if (!t || t.clear <= 0 || off < 1e-5) return;
+    const base = s.clone().addScaledVector(dir, along);
+    // 肘在桌子上方才管：从桌沿外一拃的地方开始慢慢管起来，免得手一过桌沿肘突然一跳
+    const z = this.root.worldToLocal(base.clone()).z;
+    const over = THREE.MathUtils.smoothstep(t.edgeZ + 0.14 - z, 0, 0.1);
+    if (over <= 0) return;
+    // 垂直于 dir 的“上”
+    const up = new THREE.Vector3(0, 1, 0).addScaledVector(dir, -dir.y);
+    if (up.length() < 0.2) return;
+    up.normalize();
+    const floor = this.root.localToWorld(new THREE.Vector3(0, t.y + t.clear, z)).y;
+    const now = perp.dot(up);
+    const need = THREE.MathUtils.clamp((floor - base.y) / (off * up.y), -1, 1);
+    if (need <= now) return;
+    const sin = THREE.MathUtils.lerp(now, need, over);
+    // 往外的那一半方向不变，只把上下的分量换掉
+    const side = perp.clone().addScaledVector(up, -now);
+    if (side.length() < 1e-4) side.crossVectors(dir, up);
+    side.normalize();
+    perp.copy(side.multiplyScalar(Math.sqrt(Math.max(0, 1 - sin * sin)))).addScaledVector(up, sin);
+  }
+
+  // 手要伸到 target（模型自身坐标，-z 朝桌子）时上身从髋部往前俯多少（弧度）：
+  // 俯到肩离目标不超过手臂长度的 REACH_K 成为止（胳膊还留一点弯），本来就够得着是 0，俯到 max 还够不着就是 max
+  private leanFor(target: THREE.Vector3, max: number): number {
+    const sh = this.shoulderRest;
+    if (!sh) return 0;
+    const reach = this.armLength * REACH_K;
+    const up = sh.y - this.hipRest.y;
+    const fwd = this.hipRest.z - sh.z;
+    // 肩绕髋部那条左右方向的轴转 a 之后离目标多远
+    const gap = (a: number): number => {
+      const y = this.hipRest.y + up * Math.cos(a) - fwd * Math.sin(a);
+      const z = this.hipRest.z - (up * Math.sin(a) + fwd * Math.cos(a));
+      return Math.hypot(target.x - sh.x, target.y - y, target.z - z);
+    };
+    if (gap(0) <= reach) return 0;
+    if (gap(max) > reach) return max;
+    let lo = 0;
+    let hi = max;
+    for (let i = 0; i < 12; i++) {
+      const mid = (lo + hi) / 2;
+      if (gap(mid) > reach) lo = mid;
+      else hi = mid;
+    }
+    return hi;
   }
 
   // 在世界坐标里给骨骼再加一个旋转
@@ -402,8 +484,10 @@ export class Avatar {
     this.headYaw += (THREE.MathUtils.clamp(yaw * 0.55, -0.7, 0.7) - this.headYaw) * k;
     this.headPitch += (THREE.MathUtils.clamp(pitch * 0.5, -0.25, 0.45) - this.headPitch) * k;
     const sway = Math.sin(t * 0.6) * 0.035;
-    const q = axisQ(Y, this.headYaw * 0.6).multiply(axisQ(X, this.headPitch * 0.6)).multiply(axisQ(Z, sway));
-    this.bone('neck')?.quaternion.copy(this.local(axisQ(Y, this.headYaw * 0.4).multiply(axisQ(X, this.headPitch * 0.4))));
+    // 上身往前俯的时候头往回抬一些，脖子和头各抬一半
+    const up = this.leanNow * LEAN_HEAD_UP * 0.5;
+    const q = axisQ(Y, this.headYaw * 0.6).multiply(axisQ(X, this.headPitch * 0.6 - up)).multiply(axisQ(Z, sway));
+    this.bone('neck')?.quaternion.copy(this.local(axisQ(Y, this.headYaw * 0.4).multiply(axisQ(X, this.headPitch * 0.4 - up))));
     head.quaternion.copy(this.local(q));
   }
 
@@ -412,26 +496,38 @@ export class Avatar {
     const t = this.time;
     this.root.updateMatrixWorld(true);
 
-    // 身体：呼吸、轻微晃动；伸手时按距离前倾，并往手的方向转一点
+    // 身体：呼吸、轻微晃动；伸手时往前倾，并往手的方向转一点。
+    // 前倾是整个上身从髋部往前俯（大腿留在椅子上），俯多少看手要伸多远：刚好够得着就行，够得着的不多俯
     let lean = 0;
     let twist = 0;
     if (this.reachTarget && this.reachWeight > 0) {
       const local = this.root.worldToLocal(this.reachTarget.clone());
-      const dist = Math.hypot(local.x, local.z);
-      lean = this.reachWeight * THREE.MathUtils.clamp((dist - 0.35) * 1.4, 0.05, this.tuning.leanMax);
+      lean = this.reachWeight * Math.max(LEAN_MIN, this.leanFor(local, this.tuning.leanMax));
       twist = this.reachWeight * THREE.MathUtils.clamp(Math.atan2(-local.x, -local.z) * 0.35, -0.3, 0.3);
+    }
+    this.leanNow = lean;
+    const hips = this.bone('hips');
+    if (hips) {
+      hips.quaternion.copy(this.local(axisQ(X, lean)));
+      const back = this.local(axisQ(X, -lean));
+      for (const n of ['leftUpperLeg', 'rightUpperLeg'] as VRMHumanBoneName[]) {
+        const leg = this.bone(n);
+        const q = this.base.get(n);
+        if (leg && q) leg.quaternion.copy(back).multiply(q);
+      }
     }
     const breath = Math.sin(t * 1.6);
     const spine = this.bone('spine');
     const spineBase = this.base.get('spine');
     if (spine && spineBase) {
-      const q = axisQ(X, breath * 0.012 + Math.sin(t * 0.37) * 0.015 + lean * 0.6)
+      // 背再跟着弓一点，不是直挺挺地俯下去
+      const q = axisQ(X, breath * 0.012 + Math.sin(t * 0.37) * 0.015 + lean * LEAN_CURL)
         .multiply(axisQ(Y, twist * 0.6))
         .multiply(axisQ(Z, Math.sin(t * 0.23) * 0.02));
       spine.quaternion.copy(spineBase).multiply(this.local(q));
     }
     const chest = this.bone('chest');
-    if (chest) chest.quaternion.copy(this.local(axisQ(X, breath * 0.015 + lean * 0.4).multiply(axisQ(Y, twist * 0.4))));
+    if (chest) chest.quaternion.copy(this.local(axisQ(X, breath * 0.015).multiply(axisQ(Y, twist * 0.4))));
     // 伸手时右肩微微抬起
     const shoulder = this.bone('rightShoulder');
     if (shoulder) shoulder.quaternion.copy(this.local(axisQ(Z, this.reachWeight * 0.12)));
