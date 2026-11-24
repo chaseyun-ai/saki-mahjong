@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { VRM, VRMHumanBoneName, VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
+import { VRM, VRMHumanBoneName, VRMLoaderPlugin, type VRMSpringBoneJointSettings, VRMUtils } from '@pixiv/three-vrm';
 import type { RestPose } from './looks';
 import { DEFAULT_DISCARD } from './discardMotion';
 import { forgetOthers, loadCached, saveCached } from './modelCache';
@@ -94,6 +94,13 @@ const REACH_K = 0.94;
 const LEAN_MIN = 0.05;
 const LEAN_CURL = 0.12;
 const LEAN_HEAD_UP = 0.6;
+// 长头发：硬度留几成、重力至少多少（VRM 弹簧骨骼的 stiffness、gravityPower；导出时硬度 0.4–0.9、重力 0–0.08）；
+// 一束头发从发根到最后一节骨头不到 HAIR_SHORT 米算短的（不动），超过 HAIR_LONG 米算长的。
+// 量过的：刘海 0.05–0.15，披肩发 0.15–0.21，过肩的长发、马尾 0.3 以上
+const HAIR_STIFF = 0.3;
+const HAIR_GRAVITY = 0.8;
+const HAIR_SHORT = 0.16;
+const HAIR_LONG = 0.28;
 
 // 弹簧骨骼（头发、裙摆）每一节的运动状态。three-vrm 没有公开存取的接口，调试场景要原样存下来再放回去
 interface SpringState {
@@ -145,6 +152,9 @@ export class Avatar {
   private armLength = 0.43;
   // 这一帧身体从髋部往前倾了多少（弧度），头要往回抬一些
   private leanNow = 0;
+  // 弹簧骨骼（头发、裙摆）每一节原来的硬度、重力、碰撞半径，和现在是按放大多少倍算的（见 fitSprings）
+  private springBase: { settings: VRMSpringBoneJointSettings; stiffness: number; gravityPower: number; hitRadius: number }[] = [];
+  private springScale = 1;
   // 动作调试场景每次重放的起点：头的朝向、视线，还有头发、衣服这些弹簧骨骼当时的状态
   private idle: {
     lookNow: THREE.Vector3;
@@ -183,6 +193,48 @@ export class Avatar {
     if (sh && el && wr) {
       this.shoulderRest = sh;
       this.armLength = sh.distanceTo(el) + el.distanceTo(wr);
+    }
+    // 头发：VRoid 导出的发束几乎没有重力（多数是 0），全靠硬度撑着站立时相对头的形状。
+    // 牌桌上人是低着头看牌、俯身出牌的，照那样长头发会整片翘在脑后。长的发束改成以下垂为主：硬度减到三成，重力加够。
+    // 刘海、短发这些短的发束不动（改了会垂下来挡住脸），长短之间平滑过渡
+    const isHair = (o: THREE.Object3D | null) => !!o && /hair/i.test(o.name);
+    const lengths = new Map<THREE.Object3D, number>();
+    const hairLength = (bone: THREE.Object3D): number => {
+      let top = bone;
+      while (isHair(top.parent)) top = top.parent!;
+      let len = lengths.get(top);
+      if (len === undefined) {
+        const from = top.getWorldPosition(new THREE.Vector3());
+        const p = new THREE.Vector3();
+        len = 0;
+        top.traverse((o) => (len = Math.max(len!, o.getWorldPosition(p).distanceTo(from))));
+        lengths.set(top, len);
+      }
+      return len;
+    };
+    for (const j of vrm.springBoneManager?.joints ?? []) {
+      const s = j.settings;
+      const long = isHair(j.bone) ? THREE.MathUtils.smoothstep(hairLength(j.bone), HAIR_SHORT, HAIR_LONG) : 0;
+      this.springBase.push({
+        settings: s,
+        stiffness: s.stiffness * THREE.MathUtils.lerp(1, HAIR_STIFF, long),
+        gravityPower: Math.max(s.gravityPower, HAIR_GRAVITY * long),
+        hitRadius: s.hitRadius,
+      });
+    }
+  }
+
+  // 弹簧骨骼的硬度、重力、碰撞半径在 three-vrm 里是世界单位的量，不跟着模型放大：牌桌上人物放大了二十多倍，
+  // 骨头长了二十多倍，回弹和重力还是原来那么点，头发就又软又没分量，身子一动飘半天落不下来。
+  // 按放大倍数乘回去，动起来和模型在 VRoid 里设计的一样
+  private fitSprings(): void {
+    const k = this.root.scale.x;
+    if (k === this.springScale) return;
+    this.springScale = k;
+    for (const b of this.springBase) {
+      b.settings.stiffness = b.stiffness * k;
+      b.settings.gravityPower = b.gravityPower * k;
+      b.settings.hitRadius = b.hitRadius * k;
     }
   }
 
@@ -570,6 +622,7 @@ export class Avatar {
     }
 
     this.updateFace(dt);
+    this.fitSprings();
     this.vrm.update(dt);
   }
 
