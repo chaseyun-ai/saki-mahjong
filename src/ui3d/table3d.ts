@@ -1149,8 +1149,8 @@ export class Table3D {
       const holder = rel === 0 ? null : placeholder(colors[s]);
       if (holder) seatRoot.add(holder);
       this.scene.add(seatRoot);
-      // 自己的手平时放在腿上，免得挡住手牌
-      const ch: Character = { seat: s, seatRoot, avatar: null, pose: rel === 0 ? 'offscreen' : look.pose ?? 'edge' };
+      // 平时都是正坐、双手放在腿上，出牌时才伸右手。自己的手放在桌沿外侧刚好在镜头外，伸出来近一点
+      const ch: Character = { seat: s, seatRoot, avatar: null, pose: rel === 0 ? 'offscreen' : look.pose ?? 'lap' };
       this.characters.push(ch);
       this.seatCharacter(ch, me);
       // 素材导入换了这个角色的模型就用换上的，不再染色
