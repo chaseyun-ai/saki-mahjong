@@ -39,8 +39,20 @@ export function setCustomSfx(layer: 'mine' | 'project', next: Partial<Record<Sfx
   for (const url of Object.values(next)) if (url) load(url);
 }
 
+// 素材导入页上试听“原版”：f 里放的提示音一律照旧合成，不放换上的
+let synthOnly = false;
+export function withSynthSfx(f: () => void): void {
+  synthOnly = true;
+  try {
+    f();
+  } finally {
+    synthOnly = false;
+  }
+}
+
 // 放换上的那一段。放了返回 true（调用的地方就不再合成）；没换、还没解码好、解码不了返回 false
 export function playCustomSfx(name: SfxName, opts: { pan?: number; vol?: number } = {}): boolean {
+  if (synthOnly) return false;
   const url = layers.mine[name] ?? layers.project[name];
   if (!url) return false;
   const buf = decoded.get(url);

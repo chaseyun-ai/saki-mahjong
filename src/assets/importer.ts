@@ -1,24 +1,31 @@
 import './importer.css';
 import { CHARACTERS } from '../abilities/characters';
 import { SCHOOLS, membersOf } from '../ui/schools';
-import { portraitUrl } from '../ui3d/looks';
+import { defaultCutinArt, defaultPortraitUrl, defaultPowerPortraitUrl, portraitUrl } from '../ui3d/looks';
 import { audio } from '../ui/audioBus';
 import { VOICE_MAX_SECONDS, previewVoiceBytes, stopVoices } from '../ui/voice';
 import { clearCustomTrack, customTrack, setCustomTrack, slotMeta } from '../ui/musicStore';
-import { MUSIC_SLOTS } from '../ui/musicTracks';
+import { MUSIC_SLOTS, type MusicSlot, builtinUrl } from '../ui/musicTracks';
+import { hasBuiltin } from '../ui/music';
+import { playCall, playChime, playClick, playRiichi, playWin } from '../ui/sound';
+import { type SfxName, withSynthSfx } from '../ui/customSfx';
 import { type Sniffed, sizeLabel, sniff } from './sniff';
 import { guessSlot } from './match';
 import { GLOBAL, MAX_BYTES, MAX_VOICE_BYTES, MEDIA_LABEL, MUSIC, type Entry, type SlotDef, fileOf, slotDef, slotsFor } from './slots';
 import { type PackFile, buildPack, downloadZip, isZip, packName, readPack } from './pack';
 import { clearMine, deleteMine, mineAvailable, mineEnabled, putMine, setMineEnabled } from './store';
 import { type Placed, mineAssets, mineRecords, onCustomAssets, projectAssets, reloadMine, reloadProject } from './layers';
-import { devAvailable, devDelete, devPut } from './devApi';
+import { devAvailable, devDelete, devMusic, devPut } from './devApi';
+import { KINDS, type Kind, checklistCsv, kindAmount, kindCount, kindInfo, kindOf, ownersOfKind, slotGuide, slotsOfKind, summary } from './guide';
 
-// 素材导入页：把图片、视频、模型、音频（一个个、整个文件夹、素材包）拖进来，照文件名对上是谁的哪一格，
-// 先列一张对照表给人看、能改，确认了再存。存到哪里两种：
-//   这个浏览器（store.ts，人人都能用，只影响自己）；
-//   项目文件夹（只在本地开发时有，devApi.ts → scripts/vite-custom-assets.ts，写进 public/custom/）。
-// 下面列出那边已经有的，能删、能整个导出成素材包。用不用全看玩家：不打开这一页，游戏照原样。
+// 素材导入页。从上到下：
+//   放到哪里：这个浏览器（store.ts，人人都能用，只影响自己），或者项目文件夹（只在本地开发时有，devApi.ts →
+//            scripts/vite-custom-assets.ts，写进 public/custom/）；
+//   一共能换这些：八类素材各一张卡片，写着用在哪、要几个、什么规格、已经换了几个（说明的字在 guide.ts）；
+//   逐个格子看：左边角色名单（带进度），右边这个角色的每一格，现在用的是什么（原版的图能看、声音能试听），
+//              点「放进来」或者把文件拖到格子上就换上；
+//   一次放很多：文件、整个文件夹、素材包拖进来，照文件名对上是谁的哪一格，先列一张对照表给人看、能改，确认了再存。
+// 用不用全看玩家：不打开这一页，游戏照原样。
 
 type Target = 'mine' | 'project';
 
@@ -44,27 +51,41 @@ interface Check {
 const WHO = CHARACTERS;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const TARGET_KEY = 'saki-import-target';
+const SEL_KEY = 'saki-import-sel';
+const KIND_KEY = 'saki-import-kind';
 const SHRINK_MAX = 2048;
 const SHRINK_BYTES = 1.5 * (1 << 20);
 
 const ownerName = (owner: string): string => (owner === GLOBAL ? '通用' : owner === MUSIC ? '背景音乐' : (WHO.find((c) => c.id === owner)?.name ?? owner));
 const ownerColor = (owner: string): string => WHO.find((c) => c.id === owner)?.color ?? '#9aa7b0';
 const ownerOrder = (): string[] => [GLOBAL, MUSIC, ...SCHOOLS.flatMap((s) => membersOf(s.name).map((c) => c.id))];
+const keyOf = (owner: string, slot: string) => `${owner}:${slot}`;
+// 状态栏上说哪一格：宫永咲「头像」、背景音乐「对局 · 东场」、落桌声
+function slotName(owner: string, slot: string): string {
+  if (owner === MUSIC) return `背景音乐「${MUSIC_SLOTS.find((m) => m.id === slot)?.name ?? slot}」`;
+  const label = slotDef(owner, slot, WHO)?.label ?? slot;
+  return owner === GLOBAL ? label : `${ownerName(owner)}「${label}」`;
+}
+const UNIT: Record<Kind, string> = { portrait: '张', cutin: '张', skill: '段', model: '个', voice: '句', sfx: '个', music: '首', hand: '个' };
+const SFX_SYNTH: Record<SfxName, () => void> = { click: () => playClick(), call: () => playCall(), riichi: () => playRiichi(), win: () => playWin(), chime: () => playChime() };
 
-function loadTarget(): Target | null {
+function loadKey(key: string): string | null {
   try {
-    const v = localStorage.getItem(TARGET_KEY);
-    return v === 'mine' || v === 'project' ? v : null;
+    return localStorage.getItem(key);
   } catch {
     return null;
   }
 }
-function saveTarget(t: Target): void {
+function saveKey(key: string, v: string): void {
   try {
-    localStorage.setItem(TARGET_KEY, t);
+    localStorage.setItem(key, v);
   } catch {
     // 存不了就不存
   }
+}
+function loadTarget(): Target | null {
+  const v = loadKey(TARGET_KEY);
+  return v === 'mine' || v === 'project' ? v : null;
 }
 
 // 视频的宽高（读不出来当竖图）
@@ -111,6 +132,17 @@ async function shrinkImage(s: Sniffed): Promise<Sniffed> {
   }
 }
 
+function downloadText(text: string, name: string, type: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
 // 拖进来的东西摊平成文件（文件夹一层层往下找）
 type Picked = { path: string; file: File };
 async function walk(entry: FileSystemEntry, out: Picked[]): Promise<void> {
@@ -137,6 +169,17 @@ export class AssetImporter {
   private busy = false;
   private shrink = true;
   private armedClear = 0;
+  // 逐个格子看：选中的是谁（角色 id、GLOBAL、MUSIC），只看哪一类（null 是全部）
+  private sel: string = ownerOrder().includes(loadKey(SEL_KEY) ?? '') ? loadKey(SEL_KEY)! : ownerOrder()[2];
+  private kind: Kind | null = KINDS.some((k) => k.id === loadKey(KIND_KEY)) ? (loadKey(KIND_KEY) as Kind) : null;
+  private lastChar = this.sel;
+  // 格子上放文件以后的那一句（换上了 / 为什么没放进去）
+  private slotMsg = new Map<string, Check>();
+  // 背景音乐：项目的 public/music 里有哪几首（本地开发时问开发服务器）、发布的网页里自带的有哪几首
+  private projectMusic = new Set<string>();
+  private builtinMusic = new Set<string>();
+  // 背景音乐试听（一次只放一首）
+  private player: { el: HTMLAudioElement; key: string; url: string | null } | null = null;
   private off: () => void;
   private events: [string, (e: Event) => void][] = [
     ['click', (e) => this.onClick(e)],
@@ -160,25 +203,38 @@ export class AssetImporter {
           <p class="skin-status" role="status"></p>
         </header>
         <div class="imp-body">
+          <p class="imp-intro">不导入任何东西，游戏照样能玩。这一页先列出能换的八类素材：<b>用在哪、要几个、什么规格</b>；再往下一个角色一个角色地看每一格<b>现在用的是什么</b>，
+            点格子上的「放进来」或者把文件拖到格子上就换上。手上已经有一大堆文件，拖到最下面「一次放很多」。</p>
           <section class="imp-where"></section>
-          <section class="imp-drop" data-imp-drop>
-            <p class="imp-drop-title">把文件、整个文件夹或素材包（.zip）拖到这里</p>
-            <p class="imp-drop-sub">头像、切入图（PNG、JPG、WebP、GIF），技能动画（GIF、MP4、WebM），3D 模型（.vrm），手模（.glb），语音、提示音、背景音乐（MP3、OGG、WAV、M4A）。
-              文件名里写上角色和格子就自动对上，不用改名：比如「宫永咲-立直.png」「awai.vrm」「saki/荣和.mp3」「落桌.wav」，整个文件夹按角色分好也行。试玩页的 <code>.glb.txt</code> 也认。</p>
-            <div class="imp-pick">
-              <label class="skin-btn">选文件<input type="file" multiple data-imp-files /></label>
-              <label class="skin-btn">选文件夹<input type="file" multiple webkitdirectory data-imp-files /></label>
-              <label class="skin-btn">导入素材包<input type="file" accept=".zip,application/zip" data-imp-files /></label>
+          <section class="imp-kinds"></section>
+          <section class="imp-browse"></section>
+          <section class="imp-bulk">
+            <h2>一次放很多 <small>文件、整个文件夹、素材包（.zip）</small></h2>
+            <div class="imp-drop" data-imp-drop>
+              <p class="imp-drop-title">拖到这里（拖到这一页哪里都行）</p>
+              <div class="imp-pick">
+                <label class="skin-btn">选文件<input type="file" multiple data-imp-files /></label>
+                <label class="skin-btn">选文件夹<input type="file" multiple webkitdirectory data-imp-files /></label>
+                <label class="skin-btn">导入素材包<input type="file" accept=".zip,application/zip" data-imp-files /></label>
+              </div>
+              <label class="imp-opt"><input type="checkbox" data-imp-shrink checked /> 大图自动缩小到 ${SHRINK_MAX} 像素以内、转成 WebP（省空间；GIF 动图不动）</label>
             </div>
-            <label class="imp-opt"><input type="checkbox" data-imp-shrink checked /> 大图自动缩小到 ${SHRINK_MAX} 像素以内、转成 WebP（省空间；GIF 动图不动）</label>
+            <div class="imp-naming">
+              <p><b>文件名怎么起：</b>写上<b>角色名</b>和<b>格子名</b>就自动对上，不用一模一样。最省事的是按角色分文件夹，文件名照每一格上灰色的那行写（「下载完整清单」里每一格都列了）：</p>
+              <ul>
+                <li><code>大星淡/头像.png</code>、<code>大星淡/和牌切入.png</code>、<code>大星淡/3D模型.vrm</code>、<code>大星淡/语音-立直.mp3</code></li>
+                <li><code>提示音/落桌声.wav</code>、<code>背景音乐/对局-东场.mp3</code>、<code>手模.glb</code></li>
+                <li>也认 <code>awai-face.png</code>、<code>宫永咲_立直.png</code> 这样的写法，和试玩页导出的 <code>.glb.txt</code></li>
+              </ul>
+              <p>放进来以后先出一张对照表，认错了可以在下拉框里改，确认了再点「导入」。</p>
+            </div>
           </section>
           <section class="imp-review" hidden></section>
-          <section class="imp-have"></section>
         </div>
       </div>`;
     this.renderWhere();
     this.renderHave();
-    void Promise.all([devAvailable(), mineAvailable()]).then(([dev, store]) => {
+    void Promise.all([devAvailable(), mineAvailable()]).then(async ([dev, store]) => {
       this.dev = dev;
       this.canStore = store;
       // 第一次用：本地开发时默认写进项目，别的时候存进浏览器
@@ -187,6 +243,7 @@ export class AssetImporter {
       this.renderWhere();
       this.renderReview();
       this.renderHave();
+      await this.loadMusic();
     });
     void reloadProject();
   }
@@ -195,6 +252,7 @@ export class AssetImporter {
     for (const [type, f] of this.events) this.root.removeEventListener(type, f);
     this.off();
     stopVoices();
+    this.stopPlayer();
     for (const p of this.pending) if (p.thumb) URL.revokeObjectURL(p.thumb);
     this.back();
   }
@@ -202,6 +260,13 @@ export class AssetImporter {
   private say(text: string): void {
     const el = this.root.querySelector('.skin-status');
     if (el) el.textContent = text;
+  }
+
+  // 背景音乐现在有哪几首：本地开发时问开发服务器 public/music 里有什么，发布的网页里一首首问在不在
+  private async loadMusic(): Promise<void> {
+    if (this.dev) this.projectMusic = new Set(await devMusic());
+    else this.builtinMusic = new Set((await Promise.all(MUSIC_SLOTS.map(async (m) => ((await hasBuiltin(m.id)) ? m.id : null)))).filter((x): x is MusicSlot => !!x));
+    this.renderHave();
   }
 
   // ---------- 放到哪里 ----------
@@ -216,7 +281,7 @@ export class AssetImporter {
         <b>${title}</b><small>${note}</small>
       </label>`;
     box.innerHTML = `
-      <h2>放到哪里</h2>
+      <h2>放到哪里 <small>下面的进度、「已换」都是说这里的</small></h2>
       <div class="imp-targets">
         ${t('mine', '这个浏览器', this.canStore ? '只有你在这台电脑、这个浏览器里看得到，不改游戏文件，不影响别人。清掉浏览器数据会一起清掉，换电脑前「导出素材包」带走。' : '这个浏览器不让存（无痕模式、空间不够或者被禁用了），换个窗口再试。', !this.canStore)}
         ${t('project', '项目文件夹', this.dev ? '写进项目的 <code>public/custom/</code>，提交到 Git 以后，打包、发布的游戏里人人都有。背景音乐写成 <code>public/music/</code>（不进 Git）。' : '只在本地开发时能用：在项目文件夹里双击「素材导入.bat」（或者 <code>npm run assets</code>）打开这一页。', !this.dev)}
@@ -252,6 +317,7 @@ export class AssetImporter {
     this.busy = false;
     this.say(added ? `读了 ${added} 个文件，看一下下面的对照表，没问题就点「导入」。${skipped ? `另有 ${skipped} 个读不出来。` : ''}` : '没读到能用的文件。');
     this.renderReview();
+    if (added) this.root.querySelector('.imp-review')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   private async addZip(path: string, bytes: Uint8Array): Promise<number> {
@@ -267,10 +333,10 @@ export class AssetImporter {
     }
   }
 
-  private async addOne(path: string, bytes: Uint8Array, known?: { owner: string; slot: string }): Promise<void> {
+  private async makePending(path: string, bytes: Uint8Array, known?: { owner: string; slot: string; why?: string }): Promise<Pending> {
     const s = sniff(bytes);
     const name = path.split(' › ').pop() ?? path;
-    const guess = known ? { owner: known.owner, slot: known.slot, why: '素材包里写好的' } : s ? guessSlot(name, s.media, WHO, { vrm: s.model?.vrm != null }) : { owner: null, slot: null, why: '' };
+    const guess = known ? { owner: known.owner, slot: known.slot, why: known.why ?? '素材包里写好的' } : s ? guessSlot(name, s.media, WHO, { vrm: s.model?.vrm != null }) : { owner: null, slot: null, why: '' };
     const p: Pending = { n: ++this.seq, path, size: bytes.length, s, owner: guess.owner, slot: guess.slot, why: guess.why, fromPack: !!known, thumb: null, include: !!s };
     if (s && (s.media === 'image' || s.media === 'video')) {
       p.thumb = URL.createObjectURL(new Blob([s.bytes as BlobPart], { type: s.mime }));
@@ -278,7 +344,46 @@ export class AssetImporter {
     }
     // 语音、提示音量一下多长（背景音乐太大，不解）
     if (s?.media === 'audio' && s.bytes.length <= MAX_VOICE_BYTES * 2) p.seconds = (await audioSeconds(s.bytes)) ?? undefined;
-    this.pending.push(p);
+    return p;
+  }
+
+  private async addOne(path: string, bytes: Uint8Array, known?: { owner: string; slot: string }): Promise<void> {
+    this.pending.push(await this.makePending(path, bytes, known));
+  }
+
+  // 点格子上的「放进来」、或者把文件拖到格子上：直接放进这一格（有问题就在格子上说，不放）
+  private async putOne(owner: string, slot: string, file: File): Promise<void> {
+    if (this.busy) return;
+    const key = keyOf(owner, slot);
+    const tell = (c: Check) => {
+      this.slotMsg.set(key, c);
+      this.renderHave();
+    };
+    let bytes: Uint8Array;
+    try {
+      bytes = new Uint8Array(await file.arrayBuffer());
+    } catch {
+      return tell({ level: 'bad', text: '读不出这个文件' });
+    }
+    if (isZip(bytes)) return tell({ level: 'bad', text: '这是素材包（zip），拖到最下面「一次放很多」那里' });
+    const p = await this.makePending(file.name, bytes, { owner, slot, why: '放进这一格' });
+    const checks = this.checks(p);
+    const bad = checks.find((c) => c.level === 'bad');
+    if (bad) {
+      if (p.thumb) URL.revokeObjectURL(p.thumb);
+      this.say(`${slotName(owner, slot)}没放进去：${bad.text}`);
+      return tell(bad);
+    }
+    const warn = checks.find((c) => c.level === 'warn');
+    const { ok, failed } = await this.store([p]);
+    if (p.thumb) URL.revokeObjectURL(p.thumb);
+    // 存的时候对照表的按钮暂时停用了，放好了恢复
+    this.renderReview();
+    const where = this.target === 'mine' ? '这个浏览器' : '项目文件夹';
+    this.say(ok ? `${slotName(owner, slot)}换上了：${file.name}（存在${where}）${this.target === 'mine' && !mineEnabled() ? '。「用我导入的素材」关着，打开才看得到' : ''}` : `没放进去：${failed.join('；')}`);
+    // 换上了不用再说（格子上已经写着换上的文件），只留要注意的
+    if (ok && !warn) this.slotMsg.delete(key);
+    tell(ok ? (warn ?? { level: 'ok', text: '' }) : { level: 'bad', text: failed[0] ?? '没存成' });
   }
 
   // ---------- 对照表 ----------
@@ -301,6 +406,7 @@ export class AssetImporter {
     }
     if (def.group === 'sfx' && p.seconds !== undefined && p.seconds > 4) out.push({ level: 'warn', text: '提示音一般一两秒，这段有点长' });
     if (def.group === 'portrait' && s.w && s.h && s.w > s.h * 1.2) out.push({ level: 'warn', text: '头像最好是竖图，横图会被裁掉两边' });
+    if ((def.group === 'portrait' || def.group === 'cutin') && s.w && s.h && Math.max(s.w, s.h) < (def.group === 'portrait' ? 300 : 700)) out.push({ level: 'warn', text: `图有点小（${s.w}×${s.h}），放大了会糊` });
     const dup = this.pending.find((o) => o !== p && o.include && o.owner === p.owner && o.slot === p.slot);
     if (dup && p.include) out.push({ level: 'warn', text: dup.n > p.n ? `和第 ${dup.n} 行是同一格，后面那个会盖过这个` : `和第 ${dup.n} 行是同一格，这个会盖过那个` });
     if (this.has(p.owner, p.slot)) out.push({ level: 'ok', text: '会换掉现在的' });
@@ -369,20 +475,29 @@ export class AssetImporter {
 
   // ---------- 存 ----------
 
-  private has(owner: string, slot: string): boolean {
-    if (owner === MUSIC) return this.target === 'mine' && !!slotMeta(slot as never)?.custom;
-    return (this.target === 'mine' ? mineAssets() : projectAssets()).some((a) => a.owner === owner && a.slot === slot);
+  // 现在选的那一层（这个浏览器 / 项目文件夹）里换过的，照“主人:格子”查。背景音乐不在里面，另外看
+  private placed(): Map<string, Placed> {
+    return new Map((this.target === 'mine' ? mineAssets() : projectAssets()).map((a) => [keyOf(a.owner, a.slot), a]));
   }
 
-  private async importAll(): Promise<void> {
-    const todo = this.pending.filter(this.ready);
-    if (!todo.length || this.busy) return;
+  private musicHas(slot: string, target = this.target): boolean {
+    return target === 'mine' ? !!slotMeta(slot as MusicSlot)?.custom : this.projectMusic.has(slot);
+  }
+
+  private has(owner: string, slot: string, map?: Map<string, Placed>): boolean {
+    if (owner === MUSIC) return this.musicHas(slot);
+    return (map ?? this.placed()).has(keyOf(owner, slot));
+  }
+
+  // 一批存进去（对照表的「导入」、格子上放一个都走这里）
+  private async store(todo: Pending[]): Promise<{ ok: number; failed: string[] }> {
     this.busy = true;
     this.renderReview();
     let ok = 0;
+    let music = false;
     const failed: string[] = [];
     for (const [i, p] of todo.entries()) {
-      this.say(`正在导入 ${i + 1} / ${todo.length}：${p.path}`);
+      if (todo.length > 1) this.say(`正在导入 ${i + 1} / ${todo.length}：${p.path}`);
       let s = p.s!;
       if (this.shrink && s.media === 'image') s = await shrinkImage(s);
       const owner = p.owner!;
@@ -398,20 +513,29 @@ export class AssetImporter {
       };
       try {
         if (this.target === 'project') await devPut(owner, slot, entry, s.bytes);
-        else if (owner === MUSIC) await setCustomTrack(slot as never, entry.name ?? '', s.bytes.slice().buffer);
+        else if (owner === MUSIC) await setCustomTrack(slot as MusicSlot, entry.name ?? '', s.bytes.slice().buffer);
         else if (!(await putMine({ owner, slot, entry, data: s.bytes.slice().buffer }))) throw new Error('浏览器不让存（空间不够？）');
         ok++;
+        if (owner === MUSIC) music = true;
         p.include = false;
       } catch (err) {
         failed.push(`${p.path}（${err instanceof Error ? err.message : '没存成'}）`);
       }
     }
+    if (this.target === 'project') await reloadProject();
+    else await reloadMine();
+    if (music && this.target === 'project') this.projectMusic = new Set(await devMusic());
+    this.busy = false;
+    return { ok, failed };
+  }
+
+  private async importAll(): Promise<void> {
+    const todo = this.pending.filter(this.ready);
+    if (!todo.length || this.busy) return;
+    const { ok, failed } = await this.store(todo);
     // 导入好的从列表里拿掉，没成的留着
     for (const p of this.pending) if (!p.include && p.thumb && todo.includes(p)) URL.revokeObjectURL(p.thumb);
     this.pending = this.pending.filter((p) => !todo.includes(p) || p.include);
-    if (this.target === 'project') await reloadProject();
-    else await reloadMine();
-    this.busy = false;
     const where = this.target === 'mine' ? '这个浏览器' : '项目的 public/custom/';
     this.say(`${ok ? `导入了 ${ok} 个，存在${where}。${this.target === 'project' ? '提交到 Git 以后别人也有。' : ''}` : ''}${failed.length ? `没导入成：${failed.join('；')}` : ''}${this.target === 'mine' && ok && !mineEnabled() ? '（「用我导入的素材」关着，打开才看得到）' : ''}`);
     this.renderReview();
@@ -424,14 +548,16 @@ export class AssetImporter {
     try {
       if (this.target === 'project') {
         await devDelete(owner, slot);
-        await reloadProject();
+        if (owner === MUSIC) this.projectMusic = new Set(await devMusic());
+        else await reloadProject();
       } else if (owner === MUSIC) {
-        await clearCustomTrack(slot as never);
+        await clearCustomTrack(slot as MusicSlot);
       } else {
         await deleteMine(owner, slot);
         await reloadMine();
       }
-      this.say(`删掉了${ownerName(owner)}的${slotDef(owner, slot, WHO)?.label ?? slot}，换回原来的。`);
+      this.slotMsg.delete(keyOf(owner, slot));
+      this.say(`${slotName(owner, slot)}换回原版了。`);
     } catch (err) {
       this.say(`没删成：${err instanceof Error ? err.message : ''}`);
     }
@@ -452,6 +578,7 @@ export class AssetImporter {
         for (const a of list) await devDelete(a.owner, a.slot);
         await reloadProject();
       }
+      this.slotMsg.clear();
       this.say(`${list.length} 个都删掉了，全部换回原来的。`);
     } catch (err) {
       this.say(`没删完：${err instanceof Error ? err.message : ''}`);
@@ -492,8 +619,6 @@ export class AssetImporter {
     this.busy = false;
   }
 
-  // ---------- 已经有的 ----------
-
   private haveList(): Placed[] {
     const list = this.target === 'mine' ? mineAssets() : projectAssets();
     if (this.target === 'mine') {
@@ -505,44 +630,269 @@ export class AssetImporter {
     return list;
   }
 
+  // ---------- 一共能换这些、逐个格子看 ----------
+
   private renderHave(): void {
-    const box = this.root.querySelector('.imp-have');
+    const map = this.placed();
+    this.renderKinds(map);
+    this.renderBrowse(map);
+  }
+
+  // 这个主人在这一类（null 是全部）里换了几格、一共几格
+  private progress(owner: string, kind: Kind | null, map: Map<string, Placed>): { done: number; total: number } {
+    const defs = slotsOfKind(owner, kind, WHO);
+    return { done: defs.filter((d) => this.has(owner, d.slot, map)).length, total: defs.length };
+  }
+
+  private renderKinds(map: Map<string, Placed>): void {
+    const box = this.root.querySelector('.imp-kinds');
     if (!box) return;
-    const list = this.haveList();
-    const where = this.target === 'mine' ? '这个浏览器里' : '项目的 public/custom/ 里';
-    const by = new Map<string, Placed[]>();
-    for (const a of list) by.set(a.owner, [...(by.get(a.owner) ?? []), a]);
-    const count = (pred: (a: Placed) => boolean) => new Set(list.filter(pred).map((a) => a.owner)).size;
-    const cover = list.length
-      ? `<p class="imp-cover">3D 模型 <b>${count((a) => a.slot === 'model')}</b> / ${WHO.length} 人 · 头像 <b>${count((a) => a.slot === 'face')}</b> 人 · 切入、动画 <b>${list.filter((a) => a.entry.media !== 'audio' && a.entry.media !== 'model' && a.slot !== 'face').length}</b> 张 · 语音 <b>${list.filter((a) => a.slot.startsWith('voice-')).length}</b> 句（${count((a) => a.slot.startsWith('voice-'))} 人）</p>`
-      : '';
-    const cards = ownerOrder()
-      .filter((o) => by.has(o))
-      .map((owner) => {
-        const items = by
-          .get(owner)!
-          .map((a) => {
-            const def = slotDef(owner, a.slot, WHO);
-            const media = a.entry.media === 'image' ? `<img src="${a.url}" alt="" />` : a.entry.media === 'video' ? `<video src="${a.url}" muted autoplay loop playsinline></video>` : `<span class="imp-icon">${a.entry.media === 'model' ? '3D' : '♪'}</span>`;
-            const play = a.entry.media === 'audio' && a.url && owner !== MUSIC ? `<button class="imp-mini" data-imp-play="${esc(a.url)}" title="试听">▶</button>` : '';
-            return `<div class="imp-item">
-                <div class="imp-thumb">${media}</div>
-                <div class="imp-file"><div class="imp-name">${esc(def?.label ?? a.slot)}</div><div class="imp-facts" title="${esc(a.entry.name ?? '')}">${esc([a.entry.size ? sizeLabel(a.entry.size) : '', a.entry.name ?? ''].filter(Boolean).join(' · '))}</div></div>
-                ${play}<button class="imp-x" data-imp-del="${owner}:${a.slot}"${this.busy ? ' disabled' : ''} title="删掉，换回原来的" aria-label="删掉">×</button>
-              </div>`;
-          })
+    let allDone = 0;
+    let allTotal = 0;
+    const cards = KINDS.map((k) => {
+      let done = 0;
+      for (const o of ownersOfKind(k.id, WHO)) done += this.progress(o, k.id, map).done;
+      const total = kindCount(k.id, WHO).total;
+      allDone += done;
+      allTotal += total;
+      return `<button class="imp-kind${this.kind === k.id ? ' on' : ''}${done ? ' some' : ''}" data-imp-kind="${k.id}" aria-pressed="${this.kind === k.id}">
+          <span class="imp-kind-head"><b>${k.name}</b><em>${esc(kindAmount(k.id, WHO))}</em></span>
+          <span class="imp-kind-line"><i>用在</i>${esc(k.where)}</span>
+          <span class="imp-kind-line"><i>规格</i>${esc(k.spec)}</span>
+          <span class="imp-bar"><i style="width:${total ? Math.max(done ? 2 : 0, (done / total) * 100) : 0}%"></i></span>
+          <span class="imp-kind-done">已换 <b>${done}</b> / ${total}${k.global ? '' : `（${kindCount(k.id, WHO).owners} 人）`}</span>
+        </button>`;
+    }).join('');
+    const where = this.target === 'mine' ? '这个浏览器里' : '项目文件夹里';
+    box.innerHTML = `
+      <h2>一共能换这些 <small>${where}已换 ${allDone} / ${allTotal} 格 · 一格都不换也能玩 · 点卡片只看那一类</small></h2>
+      <p class="imp-sum">${esc(summary(WHO))}</p>
+      <div class="imp-kind-grid">${cards}</div>
+      <div class="imp-actions">
+        <button class="skin-btn" data-imp-csv title="每个角色、每一格一行：用在哪、规格、建议文件名、换了没有。Excel 能打开，可以直接发给画师、配音">下载完整清单（表格）</button>
+        <button class="skin-btn ghost" data-imp-jump>一次放很多文件 ↓</button>
+        <button class="skin-btn ghost" data-imp-export${this.busy ? ' disabled' : ''}>导出素材包</button>
+        ${allDone ? `<button class="skin-btn ghost" data-imp-clear${this.busy ? ' disabled' : ''}>${this.armedClear > Date.now() ? '再点一次，全部删掉' : '全部删掉'}</button>` : ''}
+      </div>`;
+  }
+
+  // 左边名单上的一个人（或者“通用”“背景音乐”）
+  private ownerButton(owner: string, map: Map<string, Placed>): string {
+    const { done, total } = this.progress(owner, this.kind, map);
+    if (!total) return '';
+    const face =
+      owner === MUSIC
+        ? '<span class="imp-face"><b>♪</b></span>'
+        : owner === GLOBAL
+          ? '<span class="imp-face"><b>◎</b></span>'
+          : `<span class="imp-face"><b>${esc(ownerName(owner).slice(-1))}</b><img src="${portraitUrl(owner, 'neutral')}" alt="" loading="lazy" onerror="this.remove()" /></span>`;
+    const name = owner === GLOBAL ? '提示音、手模' : ownerName(owner);
+    return `<button class="imp-owner${owner === this.sel ? ' on' : ''}${done ? ' some' : ''}${done === total ? ' full' : ''}" data-imp-sel="${owner}" style="--c:${ownerColor(owner)}">${face}<span class="imp-owner-name">${esc(name)}</span><small>${done}/${total}</small></button>`;
+  }
+
+  private renderBrowse(map: Map<string, Placed>): void {
+    const box = this.root.querySelector('.imp-browse');
+    if (!box) return;
+    // 只看某一类时，选中的人没有这一类（比如没有技能动画）就换成第一个有的
+    const visible = ownerOrder().filter((o) => slotsOfKind(o, this.kind, WHO).length);
+    // （从“背景音乐”这些不分角色的类回来时，回到上次看的那个人）
+    if (!visible.includes(this.sel)) this.sel = (visible.includes(this.lastChar) ? this.lastChar : visible.find((o) => o !== GLOBAL && o !== MUSIC)) ?? visible[0];
+    if (this.sel !== GLOBAL && this.sel !== MUSIC) this.lastChar = this.sel;
+    const groups = [
+      `<div class="imp-og"><h4>不分角色</h4>${[MUSIC, GLOBAL].map((o) => this.ownerButton(o, map)).join('')}</div>`,
+      ...SCHOOLS.map((s) => {
+        const items = membersOf(s.name)
+          .map((c) => this.ownerButton(c.id, map))
           .join('');
-        const face = WHO.some((c) => c.id === owner) ? `<span class="imp-face"><img src="${portraitUrl(owner, 'neutral')}" alt="" onerror="this.remove()" /></span>` : '';
-        return `<div class="imp-card" style="--c:${ownerColor(owner)}"><h3>${face}${esc(ownerName(owner))}<small>${by.get(owner)!.length}</small></h3><div class="imp-items">${items}</div></div>`;
+        return items ? `<div class="imp-og"><h4>${esc(s.short)}</h4>${items}</div>` : '';
+      }),
+    ]
+      .filter((g) => !/<h4>[^<]*<\/h4><\/div>$/.test(g))
+      .join('');
+    const k = this.kind ? kindInfo(this.kind) : null;
+    const filter = k ? `<span class="imp-chip">只看「${k.name}」<button data-imp-kind="" title="看全部" aria-label="看全部">×</button></span>` : '';
+    // 重画以后名单的滚动位置照旧
+    const was = box.querySelector('.imp-owners')?.scrollTop ?? null;
+    box.innerHTML = `
+      <h2>逐个格子看 <small>左边选人，右边是每一格：现在用的是什么、不换会怎样、照什么文件名起名</small>${filter}</h2>
+      <div class="imp-browse-grid">
+        <nav class="imp-owners" aria-label="角色">${groups}</nav>
+        <div class="imp-slots">${this.slotsHtml(this.sel, map)}</div>
+      </div>`;
+    // 选中的人不在名单看得见的地方就滚过去（只滚名单自己，不动整页）
+    const nav = box.querySelector<HTMLElement>('.imp-owners');
+    const on = box.querySelector<HTMLElement>('.imp-owner.on');
+    if (nav && was !== null) nav.scrollTop = was;
+    if (nav && on && (on.offsetTop < nav.scrollTop || on.offsetTop + on.offsetHeight > nav.scrollTop + nav.clientHeight)) nav.scrollTop = on.offsetTop - nav.clientHeight / 3;
+  }
+
+  private slotsHtml(owner: string, map: Map<string, Placed>): string {
+    const c = WHO.find((x) => x.id === owner);
+    const school = c ? SCHOOLS.find((s) => s.name === c.school)?.short : '';
+    const all = this.progress(owner, null, map);
+    const head = `<header class="imp-slots-head" style="--c:${ownerColor(owner)}">
+        <div><h3>${esc(owner === GLOBAL ? '提示音、手模' : ownerName(owner))}${school ? `<small>${esc(school)}</small>` : ''}</h3>
+        <p>${owner === MUSIC || owner === GLOBAL ? '不分角色，全场共用' : `一共 ${all.total} 格`} · ${this.target === 'mine' ? '这个浏览器里' : '项目文件夹里'}已换 <b>${all.done}</b> 格</p></div>
+      </header>`;
+    const kinds = KINDS.filter((k) => (!this.kind || k.id === this.kind) && slotsOfKind(owner, k.id, WHO).length);
+    const sections = kinds
+      .map((k) => {
+        const defs = slotsOfKind(owner, k.id, WHO);
+        const done = defs.filter((d) => this.has(owner, d.slot, map)).length;
+        const audioKind = k.id === 'voice' || k.id === 'sfx' || k.id === 'music';
+        return `<section class="imp-group">
+            <h4>${k.name} <small>${defs.length} ${UNIT[k.id]} · 已换 ${done}</small></h4>
+            <p class="imp-group-note"><b>规格</b>${esc(k.spec)}${k.tip ? `<br /><b>先换</b>${esc(k.tip)}` : ''}</p>
+            <div class="imp-grid${audioKind ? ' audio' : ''}">${defs.map((d) => this.slotCard(owner, d, map)).join('')}</div>
+          </section>`;
       })
       .join('');
-    box.innerHTML = `
-      <h2>已导入 <small>${where}${list.length ? ` · ${list.length} 个` : ''}</small></h2>
-      ${list.length ? cover + `<div class="imp-cards">${cards}</div>` : `<p class="imp-empty">${where}还没有导入的素材，游戏用的都是原来的。</p>`}
-      <div class="imp-actions">
-        <button class="skin-btn" data-imp-export${this.busy ? ' disabled' : ''}>导出素材包</button>
-        ${list.length ? `<button class="skin-btn ghost" data-imp-clear${this.busy ? ' disabled' : ''}>${this.armedClear > Date.now() ? '再点一次，全部删掉' : '全部删掉'}</button>` : ''}
+    return head + sections;
+  }
+
+  // 没换时这一格游戏里用的图（看得出“原版”是什么样）；没有是空字符串
+  private defaultArt(owner: string, d: SlotDef): string {
+    if (d.slot === 'face') return defaultPortraitUrl(owner, 'neutral');
+    if (d.slot === 'blank') return defaultPortraitUrl(owner, 'surprised');
+    if (d.slot === 'power') return defaultPowerPortraitUrl(owner);
+    if (d.group === 'cutin') return defaultCutinArt(owner, d.slot).url;
+    if (d.group === 'skill') return defaultCutinArt(owner, d.slot.endsWith('-win') ? 'win' : 'ability').url;
+    return '';
+  }
+
+  // 没换的这一格游戏里实际放什么：同一个人换过的别的格子能顶上就用它（吃惊、能力头像用头像，鸣牌、结算用和牌切入，
+  // 技能动画用能力发动切入），不然是原版的图
+  private standIn(owner: string, d: SlotDef, map: Map<string, Placed>): { url: string; via: string } {
+    const own = (slot: string) => map.get(keyOf(owner, slot));
+    const by = (slot: string, via: string) => (own(slot)?.entry.media === 'image' ? { url: own(slot)!.url, via } : null);
+    const hit =
+      d.slot === 'blank' || d.slot === 'power'
+        ? by('face', '用头像')
+        : d.slot === 'call' || d.slot === 'result'
+          ? by('win', '用和牌切入')
+          : d.group === 'skill'
+            ? d.slot.endsWith('-win')
+              ? by('win', '用和牌切入')
+              : by('ability', '用能力切入')
+            : null;
+    return hit ?? { url: this.defaultArt(owner, d), via: '' };
+  }
+
+  private slotCard(owner: string, d: SlotDef, map: Map<string, Placed>): string {
+    const key = keyOf(owner, d.slot);
+    const k = kindOf(d);
+    const g = slotGuide(owner, d, WHO);
+    const mine = this.target === 'mine';
+    const done = this.has(owner, d.slot, map);
+    const p = map.get(key);
+    // 另一层也换过：说一声（浏览器里的会盖过项目里的）
+    const otherHas = owner === MUSIC ? this.musicHas(d.slot, mine ? 'project' : 'mine') : (mine ? projectAssets() : mineAssets()).some((a) => a.owner === owner && a.slot === d.slot);
+    const other = otherHas ? (mine ? '项目文件夹里也换过（这里的盖过它）' : '这个浏览器里也换过，在这台电脑上会盖过项目里的') : '';
+    const msg = this.slotMsg.get(key);
+    const audioKind = k === 'voice' || k === 'sfx' || k === 'music';
+    const musicDefault = owner === MUSIC && (this.dev ? this.projectMusic.has(d.slot) : this.builtinMusic.has(d.slot));
+    const stand = audioKind || k === 'model' || k === 'hand' ? { url: '', via: '' } : this.standIn(owner, d, map);
+    const status = done ? '已换' : stand.via ? stand.via : (audioKind && k !== 'sfx' && !(mine && musicDefault)) || (!audioKind && k !== 'model' && k !== 'hand' && !stand.url) ? '空着' : '原版';
+    const what = done ? `换上的：${p?.entry.name ?? (owner === MUSIC && mine ? (slotMeta(d.slot as MusicSlot).custom ?? '') : `public/music/${d.slot}.mp3`)}${p?.entry.size ? ` · ${sizeLabel(p.entry.size)}` : ''}` : `不换：${g.fallback}`;
+    const label = d.group === 'music' ? (MUSIC_SLOTS.find((m) => m.id === d.slot)?.name ?? d.label) : d.group === 'voice' ? d.label.replace(/^语音 · /, '') : d.label;
+    const accept = kindInfo(k).accept;
+    const put = `<label class="skin-btn imp-put"${this.busy ? ' aria-disabled="true"' : ''}>${done ? '换一个' : '放进来'}<input type="file" accept="${accept}" data-imp-put="${key}"${this.busy ? ' disabled' : ''} /></label>`;
+    const del = done ? `<button class="skin-btn ghost" data-imp-del="${key}"${this.busy ? ' disabled' : ''} title="删掉换上的，回到原版">换回原版</button>` : '';
+    // 试听：换上的；没换的提示音放合成的；背景音乐放项目、网页自带的那首
+    const playable = audioKind && (done || k === 'sfx' || (owner === MUSIC && musicDefault));
+    const playing = this.player?.key === key;
+    const play = playable ? `<button class="imp-play${playing ? ' on' : ''}" data-imp-listen="${key}" title="${done ? '试听换上的' : k === 'sfx' ? '试听合成的原版' : '试听原版'}" aria-label="试听">${playing ? '■' : '▶'}</button>` : '';
+    const note = `${other ? `<p class="imp-other">${esc(other)}</p>` : ''}${msg?.text ? `<p class="imp-msg ${msg.level}">${esc(msg.text)}</p>` : ''}`;
+    if (audioKind) {
+      return `<div class="imp-slot audio${done ? ' done' : ''}" data-imp-card="${key}">
+          <div class="imp-slot-play">${play || '<span class="imp-play none" title="现在没有声音">—</span>'}</div>
+          <div class="imp-slot-body">
+            <div class="imp-slot-title"><b>${esc(label)}</b><span class="imp-badge ${done ? 'done' : status === '空着' ? 'none' : ''}">${status}</span>${g.key ? '<span class="imp-key">先换</span>' : ''}</div>
+            <p class="imp-when">${esc(g.when)}</p>
+            <p class="imp-what">${esc(what)}</p>
+            <code class="imp-fname" title="照这个起名，拖进来会自动对上这一格">${esc(g.file)}</code>
+            ${note}
+          </div>
+          <div class="imp-slot-acts">${put}${del}</div>
+        </div>`;
+    }
+    const url = done ? (p?.url ?? '') : stand.url;
+    const glyph = esc(ownerName(owner).slice(-1));
+    const media =
+      k === 'model' || k === 'hand'
+        ? `<span class="imp-icon">3D</span>`
+        : // 没有图（或者图读不出来）才露出名字的字，和牌桌上一样
+          `<span class="imp-ph"${url ? ' hidden' : ''}>${glyph}</span>${url ? (done && p?.entry.media === 'video' ? `<video src="${url}" muted autoplay loop playsinline></video>` : `<img src="${url}" alt="" loading="lazy" onerror="this.previousElementSibling.hidden=false;this.remove()" />`) : ''}`;
+    return `<div class="imp-slot${done ? ' done' : ''}" data-imp-card="${key}" style="--c:${ownerColor(owner)}">
+        <div class="imp-prev${k === 'portrait' ? ' face' : ''}${!done && (d.group === 'skill' || stand.via) ? ' dim' : ''}">${media}<span class="imp-badge ${done ? 'done' : status === '空着' ? 'none' : ''}">${status}</span></div>
+        <div class="imp-slot-body">
+          <div class="imp-slot-title"><b>${esc(label)}</b>${g.key ? '<span class="imp-key">先换</span>' : ''}</div>
+          <p class="imp-when">${esc(g.when)}</p>
+          <p class="imp-what">${esc(what)}</p>
+          <code class="imp-fname" title="照这个起名，拖进来会自动对上这一格">${esc(g.file)}</code>
+          ${note}
+          <div class="imp-slot-acts">${put}${del}</div>
+        </div>
       </div>`;
+  }
+
+  // ---------- 试听 ----------
+
+  private stopPlayer(): void {
+    if (!this.player) return;
+    this.player.el.pause();
+    if (this.player.url) URL.revokeObjectURL(this.player.url);
+    this.player = null;
+  }
+
+  private async listen(owner: string, slot: string): Promise<void> {
+    const key = keyOf(owner, slot);
+    const done = this.has(owner, slot);
+    if (owner === MUSIC) {
+      // 再点一下停
+      if (this.player?.key === key) {
+        this.stopPlayer();
+        this.renderHave();
+        return;
+      }
+      this.stopPlayer();
+      stopVoices();
+      let src = builtinUrl(slot as MusicSlot);
+      let blob: string | null = null;
+      if (done && this.target === 'mine') {
+        const buf = await customTrack(slot as MusicSlot);
+        if (!buf) return this.say('这首读不出来了（浏览器可能把它清掉了）。');
+        blob = URL.createObjectURL(new Blob([buf]));
+        src = blob;
+      }
+      const el = new Audio(src);
+      el.volume = 0.8;
+      el.onended = () => {
+        if (this.player?.el === el) {
+          this.stopPlayer();
+          this.renderHave();
+        }
+      };
+      this.player = { el, key, url: blob };
+      el.play().catch(() => {
+        this.say('这首放不出来。');
+        this.stopPlayer();
+        this.renderHave();
+      });
+      this.renderHave();
+      return;
+    }
+    this.stopPlayer();
+    const p = this.placed().get(key);
+    if (p?.url) {
+      const r = await fetch(p.url).catch(() => null);
+      const ok = r?.ok ? await previewVoiceBytes(new Uint8Array(await r.arrayBuffer())) : null;
+      if (ok === null) this.say('这一段放不出来。');
+      return;
+    }
+    // 没换的提示音：放合成的原版
+    const name = slot.startsWith('sfx-') ? (slot.slice(4) as SfxName) : null;
+    if (owner === GLOBAL && name && SFX_SYNTH[name]) withSynthSfx(SFX_SYNTH[name]);
   }
 
   // ---------- 操作 ----------
@@ -551,8 +901,20 @@ export class AssetImporter {
     return this.pending.find((p) => String(p.n) === n);
   }
 
+  private setKind(k: Kind | null): void {
+    this.kind = this.kind === k ? null : k;
+    saveKey(KIND_KEY, this.kind ?? '');
+    // 不分角色的几类直接跳到那个主人
+    if (this.kind === 'music') this.sel = MUSIC;
+    else if (this.kind === 'sfx' || this.kind === 'hand') this.sel = GLOBAL;
+    saveKey(SEL_KEY, this.sel);
+    this.renderHave();
+  }
+
   private onClick(e: Event): void {
-    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-imp-back],[data-imp-go],[data-imp-cancel],[data-imp-drop-row],[data-imp-del],[data-imp-export],[data-imp-clear],[data-imp-play]');
+    const el = (e.target as HTMLElement).closest<HTMLElement>(
+      '[data-imp-back],[data-imp-go],[data-imp-cancel],[data-imp-drop-row],[data-imp-del],[data-imp-export],[data-imp-clear],[data-imp-kind],[data-imp-sel],[data-imp-listen],[data-imp-csv],[data-imp-jump]',
+    );
     if (!el) return;
     const d = el.dataset;
     if (d.impBack !== undefined) this.close();
@@ -581,23 +943,38 @@ export class AssetImporter {
         this.renderHave();
         setTimeout(() => this.renderHave(), 3100);
       }
-    } else if (d.impPlay) {
-      void fetch(d.impPlay)
-        .then((r) => r.arrayBuffer())
-        .then((b) => previewVoiceBytes(new Uint8Array(b)))
-        .then((ok) => ok === null && this.say('这一段放不出来。'));
+    } else if (d.impKind !== undefined) {
+      this.setKind((d.impKind || null) as Kind | null);
+    } else if (d.impSel) {
+      this.sel = d.impSel;
+      saveKey(SEL_KEY, this.sel);
+      this.renderHave();
+    } else if (d.impListen) {
+      const [owner, slot] = d.impListen.split(':');
+      void this.listen(owner, slot);
+    } else if (d.impCsv !== undefined) {
+      // 文件名用英文：有的系统、浏览器下载时会把中文文件名换成 download
+      downloadText(checklistCsv(WHO, ownerOrder(), (o, s) => this.has(o, s)), 'saki-mahjong-asset-list.csv', 'text/csv;charset=utf-8');
+      this.say('下载了素材清单（saki-mahjong-asset-list.csv）：每个角色、每一格一行，Excel 能打开。');
+    } else if (d.impJump !== undefined) {
+      this.root.querySelector('.imp-bulk')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   }
 
   private onChange(e: Event): void {
     const el = e.target as HTMLInputElement & HTMLSelectElement;
     const d = el.dataset;
-    if (d.impFiles !== undefined && el.files?.length) {
+    if (d.impPut && el.files?.[0]) {
+      const [owner, slot] = d.impPut.split(':');
+      void this.putOne(owner, slot, el.files[0]);
+      el.value = '';
+    } else if (d.impFiles !== undefined && el.files?.length) {
       void this.addFiles([...el.files].map((file) => ({ path: (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name, file })));
       el.value = '';
     } else if (d.impTarget !== undefined) {
       this.target = el.value as Target;
-      saveTarget(this.target);
+      saveKey(TARGET_KEY, this.target);
+      this.slotMsg.clear();
       this.renderWhere();
       this.renderReview();
       this.renderHave();
@@ -634,31 +1011,51 @@ export class AssetImporter {
     return !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
   }
 
+  private cardAt(e: Event): HTMLElement | null {
+    return (e.target as HTMLElement).closest?.<HTMLElement>('[data-imp-card]') ?? null;
+  }
+
   private onDrag(e: DragEvent): void {
     if (!this.dragging(e)) return;
     e.preventDefault();
     e.dataTransfer!.dropEffect = this.busy ? 'none' : 'copy';
-    this.root.querySelector('.imp-drop')?.classList.add('drop');
+    // 拖到某一格上就只放进那一格，别的时候是一次放很多
+    const card = this.cardAt(e);
+    for (const c of this.root.querySelectorAll('.imp-slot.drop')) if (c !== card) c.classList.remove('drop');
+    card?.classList.add('drop');
+    this.root.querySelector('.imp-drop')?.classList.toggle('drop', !card);
   }
 
   private onDragLeave(e: DragEvent): void {
     const zone = this.root.querySelector('.imp-screen');
-    if (zone && !zone.contains(e.relatedTarget as Node | null)) this.root.querySelector('.imp-drop')?.classList.remove('drop');
+    if (zone && !zone.contains(e.relatedTarget as Node | null)) {
+      this.root.querySelector('.imp-drop')?.classList.remove('drop');
+      for (const c of this.root.querySelectorAll('.imp-slot.drop')) c.classList.remove('drop');
+    }
   }
 
-  // 整页哪里都能放：文件夹也认（一层层找下去）
+  // 整页哪里都能放：文件夹也认（一层层找下去）。放在某一格上就直接放进那一格
   private async onDrop(e: DragEvent): Promise<void> {
     if (!this.dragging(e)) return;
     e.preventDefault();
     this.root.querySelector('.imp-drop')?.classList.remove('drop');
+    for (const c of this.root.querySelectorAll('.imp-slot.drop')) c.classList.remove('drop');
     if (this.busy) return;
+    const card = this.cardAt(e);
+    const files = [...(e.dataTransfer?.files ?? [])];
+    if (card?.dataset.impCard && files.length) {
+      const [owner, slot] = card.dataset.impCard.split(':');
+      if (files.length > 1) this.say('一格只放一个文件，用了第一个。');
+      await this.putOne(owner, slot, files[0]);
+      return;
+    }
     const items = [...(e.dataTransfer?.items ?? [])];
     const entries = items.map((i) => i.webkitGetAsEntry?.() ?? null);
     const out: Picked[] = [];
     if (entries.length && entries.every(Boolean)) {
       for (const en of entries) await walk(en!, out);
     } else {
-      for (const file of [...(e.dataTransfer?.files ?? [])]) out.push({ path: file.name, file });
+      for (const file of files) out.push({ path: file.name, file });
     }
     await this.addFiles(out);
   }

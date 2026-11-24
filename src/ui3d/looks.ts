@@ -192,7 +192,8 @@ export type Face = (typeof FACES)[number];
 // 没有默认图的是空字符串：<img src=""> 会马上触发 onerror 被拿掉，露出名字的最后一个字。
 // 借模型占位的角色没有默认图；咲也空着（她原来的立绘像动画截图，公开发布前拿掉了），想用自己的图在“素材”页里换
 const NO_ART: ReadonlySet<string> = new Set(['saki']);
-const hasArt = (id: string): boolean => !LOOKS[id]?.borrowed && !NO_ART.has(id);
+// 不在 LOOKS 里的（新加的角色，借咲的模型）也没有默认图，不去要不存在的文件
+const hasArt = (id: string): boolean => !!LOOKS[id] && !LOOKS[id].borrowed && !NO_ART.has(id);
 export const defaultPortraitUrl = (id: string, face: Face): string => (hasArt(id) ? `portraits/${id}-${face}.webp` : '');
 export const cutinUrl = (id: string): string => (hasArt(id) ? `portraits/${id}-cutin.webp` : '');
 
@@ -238,15 +239,17 @@ export function skinOf(id: string, slot: SkinSlot): SkinArt | undefined {
   return undefined;
 }
 
+// 别的表情（开心、难过、吃惊）没单独换时：换过“头像”就一直用换上的头像，不在自带的渲染图和换上的图之间来回跳，
+// 没有自带图的角色也不会一吃惊就变回名字的字。所以只换一张“头像”就够了
 export function portraitUrl(id: string, face: Face): string {
-  const own = face === 'neutral' ? skinOf(id, 'face') : face === 'surprised' ? skinOf(id, 'blank') : undefined;
+  const own = face === 'neutral' ? skinOf(id, 'face') : face === 'surprised' ? (skinOf(id, 'blank') ?? skinOf(id, 'face')) : skinOf(id, 'face');
   return own?.url ?? defaultPortraitUrl(id, face);
 }
 
-// 能力发动时的头像：没换图就用“认真”的表情（头像框另外发光）
+// 能力发动时的头像：没换图就用“认真”的表情（头像框另外发光）；换过“头像”就用换上的头像
 export const defaultPowerPortraitUrl = (id: string): string => defaultPortraitUrl(id, 'serious');
 export function powerPortraitUrl(id: string): string {
-  return skinOf(id, 'power')?.url ?? defaultPowerPortraitUrl(id);
+  return (skinOf(id, 'power') ?? skinOf(id, 'face'))?.url ?? defaultPowerPortraitUrl(id);
 }
 
 // 单个技能的动画，没换就是 undefined（发动时照常放“能力发动切入”）

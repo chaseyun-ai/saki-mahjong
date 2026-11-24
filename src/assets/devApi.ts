@@ -31,3 +31,14 @@ export async function devDelete(owner: string, slot: string): Promise<void> {
   const q = new URLSearchParams({ owner, slot });
   await reply(await fetch(`/__custom/file?${q}`, { method: 'DELETE', headers: HEAD }));
 }
+
+// 项目的 public/music 里有哪几首（背景音乐写进项目时放那里）
+export async function devMusic(): Promise<string[]> {
+  try {
+    const r = await fetch('/__custom/music', { headers: HEAD });
+    const j = r.ok ? await r.json() : null;
+    return Array.isArray(j?.slots) ? j.slots.filter((s: unknown) => typeof s === 'string') : [];
+  } catch {
+    return [];
+  }
+}
