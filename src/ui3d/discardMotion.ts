@@ -370,6 +370,27 @@ export function phaseAt(p: DiscardMotion, t: number, hold = 0, style: DiscardSty
   return 'done';
 }
 
+// 手型：-1 张开，0 放松，1 捏着牌。伸手的前一半边伸边张开，后一半合拢、到牌上正好捏住；
+// 一直捏到松手那一刻（落桌；半路抛出去的是抛的那一刻；落桌后还按着牌转、推的是按完），很快张开；收手的路上回到放松
+const GRIP_OPEN = -0.7;
+const GRIP_RELEASE = 0.12;
+export function gripAt(p: DiscardMotion, t: number, hold = 0, style: DiscardStyle = 'place'): number {
+  if (t <= 0) return 0;
+  if (t < p.reach) {
+    const u = t / p.reach;
+    return u < 0.5 ? GRIP_OPEN * smooth(u / 0.5) : GRIP_OPEN + (1 - GRIP_OPEN) * smooth((u - 0.5) / 0.5);
+  }
+  const spec = specOf(style, p);
+  const letGo = p.reach + (spec.grip <= 1 ? spec.grip * p.carry : p.carry + (spec.grip - 1));
+  if (t < letGo) return 1;
+  const u = (t - letGo) / GRIP_RELEASE;
+  if (u < 1) return 1 + (GRIP_OPEN - 1) * smooth(u);
+  const end = totalTime(p, hold, style);
+  if (t >= end) return 0;
+  const from = Math.max(letGo + GRIP_RELEASE, end - p.back);
+  return t < from ? GRIP_OPEN : GRIP_OPEN * (1 - smooth((t - from) / Math.max(1e-3, end - from)));
+}
+
 // 手腕在接触点的后上方，手指正好捏住牌
 function grip(p: DiscardMotion, path: DiscardPath, at: THREE.Vector3, raise: number): THREE.Vector3 {
   return at

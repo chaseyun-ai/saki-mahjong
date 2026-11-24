@@ -102,6 +102,51 @@ const HAIR_GRAVITY = 0.8;
 const HAIR_SHORT = 0.16;
 const HAIR_LONG = 0.28;
 
+// 手心朝下要前臂拧多少：拧在前臂这根骨头上的只占这么多，其余的拧在手腕上。
+// 整根前臂一起拧的话，肘关节的皮肤会拧成一道褶（真人的前臂也是肘不转、越靠手腕转得越多）
+const FOREARM_TWIST = 0.35;
+// 手型往想要的样子靠拢有多快（每秒）
+const GRIP_RATE = 24;
+// 肘部偏离肩腕连线的方向：往外侧、往下、往身后各占多少
+const ELBOW_OUT = 0.45;
+const ELBOW_DOWN = 0.8;
+const ELBOW_BACK = 0.6;
+// 手腕：左右最多摆多少、和前臂最多夹多大的角（弧度）；捏着牌时手放平一些（往下压的角度减掉这么多成），靠手指弯下去够牌
+const WRIST_YAW = 0.6;
+const WRIST_MAX = 1.0;
+const PINCH_LEVEL = 0.5;
+// 肘在桌框上方时至少比桌面高多少（米）
+const FRAME_CLEAR = 0.03;
+// 捏牌用的是拇指和食指、中指，这个捏点在手掌中线的拇指一侧：手腕往小指那边让这么多（米），捏点才对着牌的正中
+const PINCH_SIDE = 0.022;
+
+// 手型：四根手指（食指到小指）每一节往手心弯多少（弧度：近节、中节、远节），
+// 拇指往手心底下转多少、往食指那边收多少、后两节弯多少
+interface HandShape {
+  curl: [number, number, number][];
+  thumbDown: number;
+  thumbIn: number;
+  thumbCurl: number;
+}
+// 张开（伸手去拿、刚松手）、放松（平时，手搭在腿上）、捏着牌（拇指在牌朝自己的一面，食指中指在另一面，无名指小指收着）
+const HAND_OPEN: HandShape = { curl: [[0.1, 0.12, 0.08], [0.1, 0.14, 0.08], [0.14, 0.18, 0.1], [0.2, 0.24, 0.12]], thumbDown: 0.2, thumbIn: -0.12, thumbCurl: 0.05 };
+const HAND_RELAX: HandShape = { curl: [[0.28, 0.38, 0.22], [0.34, 0.45, 0.26], [0.42, 0.52, 0.3], [0.5, 0.6, 0.34]], thumbDown: 0.35, thumbIn: 0.12, thumbCurl: 0.18 };
+const HAND_PINCH: HandShape = { curl: [[0.52, 0.7, 0.3], [0.56, 0.72, 0.32], [0.95, 1.0, 0.5], [1.05, 1.1, 0.55]], thumbDown: 0.3, thumbIn: 0.32, thumbCurl: 0.22 };
+const FINGERS = ['Index', 'Middle', 'Ring', 'Little'] as const;
+const DOWN = new THREE.Vector3(0, -1, 0);
+
+// 一只手的手指骨头，和它们各自往手心弯的转轴（骨头自己的坐标；按模型静止时手指的朝向算，左右手、VRM 0.x 和 1.0 都通用）
+interface HandRig {
+  fingers: { joints: THREE.Object3D[]; axis: THREE.Vector3 }[];
+  thumb: { joints: THREE.Object3D[]; down: THREE.Vector3; inSign: number } | null;
+}
+// 手臂在规范骨架静止姿势（T 字）里的朝向（骨头自己的坐标）：上臂、前臂各指向哪，肘往前弯时绕哪根轴转
+interface ArmRest {
+  upper: THREE.Vector3;
+  lower: THREE.Vector3;
+  hinge: THREE.Vector3;
+}
+
 // 弹簧骨骼（头发、裙摆）每一节的运动状态。three-vrm 没有公开存取的接口，调试场景要原样存下来再放回去
 interface SpringState {
   bone: THREE.Object3D;
@@ -138,8 +183,8 @@ export class Avatar {
   // 双手休息的位置（模型自身坐标，右手 +x）：桌沿上，或者放在腿上
   private rest: { left: THREE.Vector3; right: THREE.Vector3 } | null = null;
   private restPose: RestPose = 'edge';
-  // 桌面在哪（模型自身坐标）：高度、桌沿、胳膊肘在桌子上方时至少比桌面高多少
-  private table: { y: number; edgeZ: number; clear: number } | null = null;
+  // 桌面在哪（模型自身坐标）：高度、桌沿（桌布的边）、胳膊肘在桌布上方时至少比桌面高多少、桌框多宽
+  private table: { y: number; edgeZ: number; clear: number; frame: number } | null = null;
   private fpReady = false;
   // 站立时髋部离脚底的高度（模型自身单位），用来把角色放到椅子高度
   readonly hipHeight: number;
@@ -152,6 +197,15 @@ export class Avatar {
   private armLength = 0.43;
   // 这一帧身体从髋部往前倾了多少（弧度），头要往回抬一些
   private leanNow = 0;
+  // 手腕的目标比手指要捏的那个点靠后、靠上多少（世界坐标），牌桌每帧给；有了它手才能按自己实际的朝向把捏点对准（见 update）
+  reachHold: THREE.Vector3 | null = null;
+  // 右手的朝向比正前方还偏着多少没掰回来（弧度，解手臂时记下）
+  private wristOff = 0;
+  // 右手的手型：-1 张开，0 放松，1 捏着牌。牌桌按动作的进度每帧给（出牌见 discardMotion 的 gripAt），手指慢慢跟过去
+  grip = 0;
+  private gripNow = 0;
+  private arms: Record<'left' | 'right', ArmRest | null> = { left: null, right: null };
+  private hands: Record<'left' | 'right', HandRig | null> = { left: null, right: null };
   // 弹簧骨骼（头发、裙摆）每一节原来的硬度、重力、碰撞半径，和现在是按放大多少倍算的（见 fitSprings）
   private springBase: { settings: VRMSpringBoneJointSettings; stiffness: number; gravityPower: number; hitRadius: number }[] = [];
   private springScale = 1;
@@ -193,6 +247,10 @@ export class Avatar {
     if (sh && el && wr) {
       this.shoulderRest = sh;
       this.armLength = sh.distanceTo(el) + el.distanceTo(wr);
+    }
+    for (const side of ['left', 'right'] as const) {
+      this.arms[side] = this.armRig(side);
+      this.hands[side] = this.handRig(side);
     }
     // 头发：VRoid 导出的发束几乎没有重力（多数是 0），全靠硬度撑着站立时相对头的形状。
     // 牌桌上人是低着头看牌、俯身出牌的，照那样长头发会整片翘在脑后。长的发束改成以下垂为主：硬度减到三成，重力加够。
@@ -245,9 +303,9 @@ export class Avatar {
   }
 
   // 没事做时手放哪。tableY、edgeZ 是桌面高度和桌沿位置（模型自身坐标，-z 朝桌子）；
-  // clear 是伸到桌子上方的胳膊肘至少比桌面高多少（要越过立着的手牌和牌山）
-  setRestPose(tableY: number, edgeZ: number, pose: RestPose, clear = 0): void {
-    this.table = { y: tableY, edgeZ, clear };
+  // clear 是伸到桌布上方的胳膊肘至少比桌面高多少（要越过立着的手牌和牌山），frame 是桌框多宽（桌沿往外到桌框外沿）
+  setRestPose(tableY: number, edgeZ: number, pose: RestPose, clear = 0, frame = 0): void {
+    this.table = { y: tableY, edgeZ, clear, frame };
     this.restPose = pose;
     const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
     const hip = this.hipHeight;
@@ -430,44 +488,134 @@ export class Avatar {
     const toT = target.clone().sub(s);
     const d = THREE.MathUtils.clamp(toT.length(), Math.abs(a - b) + 1e-4, (a + b) * 0.999);
     const dir = toT.normalize();
-    // 用坐姿里肘部的方向当参考，再往下压一点，避免手臂翻转
-    // 肘部往外侧、往下：外侧是从身体中线指向这只手的方向
+    // 肘部往哪边偏：往下、往身后收，再往外侧一点（外侧是从身体中线指向这只手的方向，身后是模型自己的 +z）。
+    // 肘收在身侧靠后，前臂才是朝前伸的、手正对着要拿的牌；只往外撇的话前臂横着过去，手是斜搭在牌上的
     const out = s.clone().sub(this.root.getWorldPosition(new THREE.Vector3())).setY(0).normalize();
-    const hint = out.multiplyScalar(a).add(new THREE.Vector3(0, -a * 0.8, 0));
+    const back = new THREE.Vector3(0, 0, 1).transformDirection(this.root.matrixWorld);
+    const hint = out.multiplyScalar(a * ELBOW_OUT).add(new THREE.Vector3(0, -a * ELBOW_DOWN, 0)).addScaledVector(back, a * ELBOW_BACK);
     const perp = hint.sub(dir.clone().multiplyScalar(hint.dot(dir))).normalize();
     const cosA = THREE.MathUtils.clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1);
     const sinA = Math.sqrt(1 - cosA * cosA);
     this.liftElbow(perp, s, dir, cosA * a, sinA * a);
     const elbow = s.clone().addScaledVector(dir, cosA * a).addScaledVector(perp, sinA * a);
-    this.aim(upper, lower, elbow);
-    this.aim(lower, hand, s.clone().addScaledVector(dir, d));
-    // 前臂绕自身转，让手心朝下；手腕再往下弯一点，手指搭在桌上
-    const handPos = hand.getWorldPosition(new THREE.Vector3());
-    const axis = handPos.clone().sub(lower.getWorldPosition(new THREE.Vector3())).normalize();
+    const wrist = s.clone().addScaledVector(dir, d);
+    const bend = side === 'right' ? this.tuning.wristBend * (1 - PINCH_LEVEL * Math.max(0, this.gripNow)) : DEFAULT_DISCARD.wristBend;
+    const rest = this.arms[side];
+    if (!rest) {
+      // 量不出手臂朝向的模型：只管指向，前臂整根拧到手心朝下，手腕往下弯一点
+      this.aim(upper, lower, elbow);
+      this.aim(lower, hand, wrist);
+      const along = wrist.clone().sub(elbow).normalize();
+      const flatten = (v: THREE.Vector3) => v.sub(along.clone().multiplyScalar(v.dot(along))).normalize();
+      const palm = flatten(DOWN.clone().applyQuaternion(hand.getWorldQuaternion(new THREE.Quaternion())));
+      const want = flatten(DOWN.clone());
+      this.rotateWorld(lower, axisQ(along, Math.atan2(new THREE.Vector3().crossVectors(palm, want).dot(along), palm.dot(want))));
+      this.rotateWorld(hand, axisQ(new THREE.Vector3().crossVectors(along, DOWN).normalize(), bend));
+      if (side === 'right') this.wristOff = 0;
+      return;
+    }
+    // 上臂、前臂的朝向整个定下来（不只是指向哪）：肘只绕它天生的那根轴弯，轴垂直于肩、肘、腕三点的平面。
+    // 只管指向的话，骨头绕自己转了多少是碰巧的，肘会往别扭的方向折，上臂和前臂之间还带着一截拧劲
+    const hinge = new THREE.Vector3().crossVectors(perp, dir).normalize();
+    const axis = wrist.clone().sub(elbow).normalize();
+    this.orient(upper, rest.upper, rest.hinge, elbow.clone().sub(s).normalize(), hinge);
+    this.orient(lower, rest.lower, rest.hinge, axis, hinge);
+    // 手：手指朝前臂在水平面里的那个方向（再往正前方掰回一点，是手腕左右能摆的余量），往下压一点；手心朝下。
+    // 直接定手在世界里的朝向，不跟着前臂的俯仰走：前臂抬着、压着，手都是平着搭向桌面的，指尖落在哪才算得准
+    const ahead = new THREE.Vector3(0, 0, -1).transformDirection(this.root.matrixWorld);
+    const heading = axis.clone().setY(0);
+    if (heading.lengthSq() < 1e-6) heading.copy(ahead);
+    heading.normalize();
+    const yaw = Math.atan2(new THREE.Vector3().crossVectors(heading, ahead).y, heading.dot(ahead));
+    const turned = THREE.MathUtils.clamp(yaw, -WRIST_YAW, WRIST_YAW);
+    heading.applyAxisAngle(Y, turned);
+    if (side === 'right') this.wristOff = yaw - turned;
+    const fingers = heading.multiplyScalar(Math.cos(bend)).addScaledVector(DOWN, Math.sin(bend));
+    // 手腕弯不了太多：手和前臂的夹角超了就往前臂那边收
+    const off = fingers.angleTo(axis);
+    if (off > WRIST_MAX) fingers.lerp(axis, 1 - WRIST_MAX / off).normalize();
+    const palmWant = DOWN.clone().addScaledVector(fingers, -DOWN.dot(fingers)).normalize();
+    // 手心朝下要绕前臂拧的那一下：前臂只拧一小半，其余的在手腕上
     const flat = (v: THREE.Vector3) => v.sub(axis.clone().multiplyScalar(v.dot(axis))).normalize();
-    const palm = flat(new THREE.Vector3(0, -1, 0).applyQuaternion(hand.getWorldQuaternion(new THREE.Quaternion())));
-    const down = flat(new THREE.Vector3(0, -1, 0));
-    const twist = Math.atan2(new THREE.Vector3().crossVectors(palm, down).dot(axis), palm.dot(down));
-    this.rotateWorld(lower, axisQ(axis, twist));
-    const bendAxis = new THREE.Vector3().crossVectors(axis, new THREE.Vector3(0, -1, 0)).normalize();
-    this.rotateWorld(hand, axisQ(bendAxis, side === 'right' ? this.tuning.wristBend : DEFAULT_DISCARD.wristBend));
+    const palm = flat(DOWN.clone().applyQuaternion(lower.getWorldQuaternion(new THREE.Quaternion())));
+    const want = flat(palmWant.clone());
+    const twist = Math.atan2(new THREE.Vector3().crossVectors(palm, want).dot(axis), palm.dot(want));
+    this.rotateWorld(lower, axisQ(axis, twist * FOREARM_TWIST));
+    this.orient(hand, rest.lower, DOWN, fingers, palmWant);
   }
 
-  // 胳膊伸到桌子上方时肘部别沉到牌山以下：上身俯得低的时候，肘往外撑起来，不往下掉。
+  // 让骨头转到：它静止时指向 restDir 的那根轴指向 dir，静止时的 restHinge 那根轴指向 hinge（都是世界坐标的方向）
+  private orient(bone: THREE.Object3D, restDir: THREE.Vector3, restHinge: THREE.Vector3, dir: THREE.Vector3, hinge: THREE.Vector3): void {
+    const basis = (x: THREE.Vector3, h: THREE.Vector3) => {
+      const y = h.clone().addScaledVector(x, -h.dot(x)).normalize();
+      return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, new THREE.Vector3().crossVectors(x, y)));
+    };
+    const world = basis(dir, hinge).multiply(basis(restDir, restHinge).invert());
+    const parent = bone.parent!.getWorldQuaternion(new THREE.Quaternion()).invert();
+    bone.quaternion.copy(parent.multiply(world));
+    bone.updateMatrixWorld(true);
+  }
+
+  // 量这条手臂静止时的朝向。规范骨架里每根骨头静止时都没有旋转，子骨头的位置就是它在父骨头坐标里的方向
+  private armRig(side: 'left' | 'right'): ArmRest | null {
+    const lower = this.bone(`${side}LowerArm`);
+    const hand = this.bone(`${side}Hand`);
+    if (!lower || !hand || lower.position.lengthSq() < 1e-8 || hand.position.lengthSq() < 1e-8) return null;
+    // 肘往前弯（前臂朝身体前方折）是绕竖直的轴转：右臂是 +y，左臂是 -y（VRM 0.x 脸朝 -z、1.0 脸朝 +z，算下来都一样）
+    return { upper: lower.position.clone().normalize(), lower: hand.position.clone().normalize(), hinge: new THREE.Vector3(0, side === 'right' ? 1 : -1, 0) };
+  }
+
+  // 找这只手的手指骨头，量每根手指往手心弯的转轴（手心朝下，手指的方向叉乘“下”）
+  private handRig(side: 'left' | 'right'): HandRig | null {
+    const fingers: HandRig['fingers'] = [];
+    for (const f of FINGERS) {
+      const joints = (['Proximal', 'Intermediate', 'Distal'] as const).map((j) => this.bone(`${side}${f}${j}` as VRMHumanBoneName)).filter((b): b is THREE.Object3D => !!b);
+      if (joints.length < 2 || joints[1].position.lengthSq() < 1e-10) return null;
+      fingers.push({ joints, axis: new THREE.Vector3().crossVectors(joints[1].position.clone().normalize(), DOWN).normalize() });
+    }
+    const tj = (['Metacarpal', 'Proximal', 'Distal'] as const).map((j) => this.bone(`${side}Thumb${j}` as VRMHumanBoneName)).filter((b): b is THREE.Object3D => !!b);
+    let thumb: HandRig['thumb'] = null;
+    if (tj.length >= 2 && tj[1].position.lengthSq() > 1e-10) {
+      const dir = tj[1].position.clone().normalize();
+      const along = fingers[1].joints[1].position.clone().normalize();
+      // 往食指那边收是绕竖直的轴转，往哪边转看拇指在手指的哪一侧
+      thumb = { joints: tj, down: new THREE.Vector3().crossVectors(dir, DOWN).normalize(), inSign: Math.sign(new THREE.Vector3().crossVectors(dir, along).y) || 1 };
+    }
+    return { fingers, thumb };
+  }
+
+  // 摆手型：g 是 -1 张开、0 放松、1 捏着牌，中间的平滑过渡
+  private poseHand(side: 'left' | 'right', g: number): void {
+    const rig = this.hands[side];
+    if (!rig) return;
+    const to = g < 0 ? HAND_OPEN : HAND_PINCH;
+    const k = Math.min(1, Math.abs(g));
+    const mix = (a: number, b: number) => a + (b - a) * k;
+    rig.fingers.forEach((f, i) => f.joints.forEach((b, j) => b.quaternion.setFromAxisAngle(f.axis, mix(HAND_RELAX.curl[i][j], to.curl[i][j]))));
+    const t = rig.thumb;
+    if (!t) return;
+    t.joints[0].quaternion.setFromAxisAngle(Y, t.inSign * mix(HAND_RELAX.thumbIn, to.thumbIn)).multiply(axisQ(t.down, mix(HAND_RELAX.thumbDown, to.thumbDown)));
+    for (const b of t.joints.slice(1)) b.quaternion.setFromAxisAngle(t.down, mix(HAND_RELAX.thumbCurl, to.thumbCurl));
+  }
+
+  // 胳膊伸到桌子上方时肘部别沉下去：桌布上方要越过立着的手牌和牌山，桌框上方别蹭着桌框；
+  // 肘还在桌子外面（收在身侧）就不管，随它比桌面低。上身俯得低的时候，肘是往外撑起来，不是往下掉。
   // perp 是肘部偏离肩腕连线的方向（垂直于 dir，直接改它）；肩在 s，肘在连线上 along 处、偏出去 off 那么远（世界单位）
   private liftElbow(perp: THREE.Vector3, s: THREE.Vector3, dir: THREE.Vector3, along: number, off: number): void {
     const t = this.table;
     if (!t || t.clear <= 0 || off < 1e-5) return;
     const base = s.clone().addScaledVector(dir, along);
-    // 肘在桌子上方才管：从桌沿外一拃的地方开始慢慢管起来，免得手一过桌沿肘突然一跳
-    const z = this.root.worldToLocal(base.clone()).z;
-    const over = THREE.MathUtils.smoothstep(t.edgeZ + 0.14 - z, 0, 0.1);
+    // 照原来的方向肘会落在哪（模型自身坐标，-z 朝桌子）：过了桌框外沿才开始管，免得手一过桌沿肘突然一跳
+    const z = this.root.worldToLocal(base.clone().addScaledVector(perp, off)).z;
+    const over = THREE.MathUtils.smoothstep(t.edgeZ + t.frame + 0.03 - z, 0, 0.06);
     if (over <= 0) return;
     // 垂直于 dir 的“上”
     const up = new THREE.Vector3(0, 1, 0).addScaledVector(dir, -dir.y);
     if (up.length() < 0.2) return;
     up.normalize();
-    const floor = this.root.localToWorld(new THREE.Vector3(0, t.y + t.clear, z)).y;
+    // 至少要多高：桌框上方留一点缝，进了桌布往里几厘米（手牌那一排）起要越过牌
+    const clear = THREE.MathUtils.lerp(FRAME_CLEAR, t.clear, THREE.MathUtils.smoothstep(t.edgeZ - z, -0.02, 0.06));
+    const floor = this.root.localToWorld(new THREE.Vector3(0, t.y + clear, z)).y;
     const now = perp.dot(up);
     const need = THREE.MathUtils.clamp((floor - base.y) / (off * up.y), -1, 1);
     if (need <= now) return;
@@ -585,6 +733,12 @@ export class Avatar {
     if (shoulder) shoulder.quaternion.copy(this.local(axisQ(Z, this.reachWeight * 0.12)));
     this.updateGaze(dt);
 
+    // 手型：左手一直是放松的；右手照牌桌给的走，手没伸出去就是放松
+    const gripWant = this.reachTarget && this.reachWeight > 0 ? this.grip : 0;
+    this.gripNow += (gripWant - this.gripNow) * (dt > 0 ? 1 - Math.exp(-dt * GRIP_RATE) : 1);
+    this.poseHand('left', 0);
+    this.poseHand('right', this.gripNow);
+
     // 双手：先回到坐姿，再用 IK 放到休息位置；右手按权重移向目标
     for (const n of ['leftUpperArm', 'leftLowerArm', 'rightUpperArm', 'rightLowerArm'] as VRMHumanBoneName[]) {
       const b = this.bone(n);
@@ -608,9 +762,20 @@ export class Avatar {
         right.lerp(this.reachTarget, w).setY(y);
         right.y += Math.sin(w * Math.PI) * Math.min(dist * 0.3, this.tuning.arcMax * this.root.scale.x);
       }
-      this.rightGoal.copy(right);
       this.solveArm('left', left);
-      this.solveArm('right', right);
+      if (this.reachTarget && this.reachWeight > 0) {
+        // 手腕的目标是照“手正对着前方”算的：捏点在手腕前下方 reachHold 那么远，再往拇指一侧偏一点（右手小指在模型自己的 +x 那边）。
+        // 前臂其实是斜着伸过来的，手腕掰不回那么多；手的朝向偏了多少，手腕就绕着捏点转多少，捏点照样落在牌上
+        const w = this.reachWeight;
+        const hold = this.reachHold ? this.reachHold.clone().multiplyScalar(w) : new THREE.Vector3();
+        const pinch = right.clone().sub(hold);
+        hold.addScaledVector(new THREE.Vector3(1, 0, 0).transformDirection(this.root.matrixWorld), PINCH_SIDE * this.root.scale.x * w);
+        this.solveArm('right', right.copy(pinch).add(hold));
+        if (Math.abs(this.wristOff) > 0.01) this.solveArm('right', right.copy(pinch).add(hold.applyAxisAngle(Y, -this.wristOff)));
+      } else {
+        this.solveArm('right', right);
+      }
+      this.rightGoal.copy(right);
       if (this.restPose === 'crossed') {
         // 抱胸时手掌往回收，抓住另一边的胳膊，而不是伸在外面
         const curl = 1.3;

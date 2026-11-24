@@ -35,7 +35,7 @@ import { winCounts } from '../ui/winTally';
 import { WallSlot, dealIndex, drawSlot, wallSlots } from './wallLayout';
 import { BASE_AVATAR_SCALE, CONSOLE_HALF, DEFAULT_LAYOUT, POND_COLS, POND_ROWS, TILE_H, TILE_T, TILE_W, REF_SIT_HEIGHT, TableDims, TableLayout, WALL_Z, clampLayout, fitScale, tableDims } from './tableLayout';
 import { TableMaterials, buildTableModel, chamferShape, roundedRectShape } from './tableModel';
-import { CueKind, DEFAULT_DISCARD, DiscardMotion, DiscardParams, DiscardPath, DiscardPose, DiscardStyle, MarkerName, RIICHI_DISCARD, SLIDE_DISCARD, SLIDE_RIICHI, afterTime, declareDelay, dueCues, dueMarkers, isPush, pushDistFor, sampleDiscard, scrapeTime, styleParams, totalTime } from './discardMotion';
+import { CueKind, DEFAULT_DISCARD, DiscardMotion, DiscardParams, DiscardPath, DiscardPose, DiscardStyle, MarkerName, RIICHI_DISCARD, SLIDE_DISCARD, SLIDE_RIICHI, afterTime, declareDelay, dueCues, dueMarkers, gripAt, isPush, pushDistFor, sampleDiscard, scrapeTime, styleParams, totalTime } from './discardMotion';
 import { CONSOLE_SCALE, type FeltPattern, TableColors, tableColors } from '../ui/theme';
 import { CONSOLE_CUSHION_BEVEL, CONSOLE_CUSHION_R, CONSOLE_CUT, CONSOLE_TOP, TOP_CUSHION_R, TOP_CUT, diffText, drawConsoleLook, outline, sealSpot, skinSignColors } from './consoleLooks';
 import { type DiscardFx, POND_LOOKS, type PondFx, type PondStyle, type RiichiFx, hash01, pickDiscardStyle, pondStyleOf, varyDiscard, vary } from '../ui/vary';
@@ -1188,7 +1188,7 @@ export class Table3D {
     const seatY = d.seatY - (s === me && this.firstPerson ? OWN_SINK * k : 0);
     av.root.position.y = seatY - av.hipHeight * k;
     // 桌面和桌沿换算到模型自身坐标
-    av.setRestPose(av.hipHeight - seatY / k, (d.tableHalf - d.seatZ) / k, ch.pose, ELBOW_CLEAR / k);
+    av.setRestPose(av.hipHeight - seatY / k, (d.tableHalf - d.seatZ) / k, ch.pose, ELBOW_CLEAR / k, d.frame / k);
     av.home = this.seatPoint(s, 0, 0, d.handZ);
     // 偶尔瞟一眼别家的脸或者桌子中间
     av.glances = [0, 1, 2, 3]
@@ -5397,6 +5397,9 @@ export class Table3D {
       if (av) {
         av.reachTarget = wrist;
         av.reachWeight = weight;
+        av.reachHold = a.kind === 'gesture' ? null : grip(new THREE.Vector3(), 0);
+        // 手型：拿立直棒的那一段捏着，伸手去拿和放下以后张开；举手示意是张开的
+        av.grip = a.kind === 'stick' && a.t >= reach * 0.6 && a.t < reach + carry + 0.06 ? 1 : -0.6;
       }
       return true;
     });
@@ -5459,6 +5462,8 @@ export class Table3D {
       av.reachTarget = pose.wrist;
       av.reachWeight = pose.weight;
       av.tuning = p;
+      av.grip = gripAt(p, a.t, a.hold, a.style);
+      av.reachHold = pose.wrist.clone().sub(pose.contact);
     }
     // 试用的手模：跟着手指捏住牌的点走；人物的手臂就不伸了
     if (this.testHand?.ready && !a.lost) {
