@@ -157,6 +157,9 @@ export interface Ability {
   powered?(g: Game, seat: number): boolean;
   // 现在是第二形态（天使和）：返回素材页里这个形态的动画 id。头像框换成能力发动头像，和牌放 `${id}-win` 的动画
   form?(g: Game, seat: number): string | null;
+  // 变出第二形态（form）以前算没有能力（平常的原村和、还没治水的透华）：真子认得出她的局面，恭子没东西可打断。
+  // 美穗子没睁眼时也有 form 但不是 latent，照样算有能力的人
+  latent?: boolean;
   // 隐身（东横桃子）：她打满几张牌起 viewer 就看不见她，null 是 viewer 看得见她。
   // 看不见她的整条牌河和手牌，荣和不了、鸣不了她打的牌，不知道她立没立直（Game.stealthed、Game.seesRiichi）
   stealth?(g: Game, seat: number, viewer: number): number | null;

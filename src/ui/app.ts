@@ -93,7 +93,7 @@ import { meldLayout } from './meldLayout';
 import { WaitInfo, drawWaits, hanLabel, waitInfo, waitStatus } from './waitInfo';
 import { AbilityTrace, traceLine } from './abilityTrace';
 import { CutinKind, Cutins } from './cutin';
-import { EyeShots } from './eyeShot';
+import { EyeShots, eyePortraitUrl } from './eyeShot';
 import { SkinEditor, canEditSkins, onSkinsChange } from './skins';
 import { AssetImporter } from '../assets/importer';
 import { onCustomAssets } from '../assets/layers';
@@ -3646,7 +3646,8 @@ export class App {
     const power = (s === this.me && !!this.vision) || !!g.active(s)?.form?.(g, s);
     // 智叶鞘里听着牌的样子只有操作她的玩家看得见，别人看到的始终是平常头像
     const powered = !!g.active(s)?.powered?.(g, s) && (c.id !== 'satoha' || s === this.me);
-    const src = power || powered ? powerPortraitUrl(c.id) : portraitUrl(c.id, this.faceOf(s));
+    // 没有能力发动头像可用的人（美穗子）：用现画的睁眼裁的竖图
+    const src = power || powered ? powerPortraitUrl(c.id) || eyePortraitUrl(c.id, c.color) : portraitUrl(c.id, this.faceOf(s));
     return `
       <div class="seat-frame ${POS[s]} ${active} ${g.seesRiichi(s, this.me) ? 'riichi' : ''}${power ? ' power' : ''}" data-seat="${s}" style="--c:${c.color}">
         <div class="portrait"><span class="face">${c.name.slice(-1)}</span><img src="${src}" alt="" onerror="this.remove()" />${this.badgeHtml(s)}${this.bulbHtml(s)}${this.fjHtml(s)}${this.mgHtml(s)}${this.distHtml(s)}${this.mirrorHtml(s)}${this.lensMark(s)}${this.riiLockHtml(s, 'seat')}</div>
