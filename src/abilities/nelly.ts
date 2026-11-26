@@ -1338,6 +1338,14 @@ export const nellyAbility: Ability = {
     return big(g, seat);
   },
 
+  // 重做：立直以后到该和的那一次摸牌之间（一般就是一巡），谁都鸣不了牌：
+  // 一发不会被吃碰打断；叠着押要等她最后一次摸牌的，也不会被别人碰牌跳过她那一巡（以前这样会荒牌流局）
+  freezesCalls(g, seat, caller) {
+    if (caller === seat || between(g) || !nellyRemade(g, seat) || !big(g, seat)) return false;
+    const p = g.players[seat];
+    return (p.riichi || p.riichiPending) && nellyDrawsToWin(g, seat) === 1;
+  },
+
   dealRules(g, seat) {
     tierOf(g, seat);
   },
