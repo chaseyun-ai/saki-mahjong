@@ -56,6 +56,7 @@ import { saeCanAim, saeAim, snipedBy } from '../abilities/sae';
 import { initLensDrag, lensMarkHtml, lensSlotsHtml, playLensShot } from './lensDrag';
 import type { PreDealOption } from '../abilities/types';
 import { chooseAction } from '../ai/ai';
+import { dealerStops } from '../ai/dealerStop';
 import { Action, Game, GameEvent, RoundResult, Stage, WinInfo } from '../engine/game';
 import { riichiSideIndex } from '../engine/pond';
 import { Rng } from '../engine/rng';
@@ -100,7 +101,7 @@ import { TeamFlow } from './teamFlow';
 import { CONSOLE_SHAPES, type ConsoleShapeId, TABLE_STYLES, THEMES, type TableStyleId, ThemeId, currentConsoleShape, currentTableStyle, currentTheme, setConsoleShape, setTableStyle, setTheme, tableColors } from './theme';
 import { lastDeltas, lastWinners, winCounts } from './winTally';
 import { SCHOOLS, membersOf, saveSchool, savedSchool } from './schools';
-import { POSITIONS, TEAM_START, TeamRun } from '../team/team';
+import { POSITIONS, TEAM_START, TeamRun, dealerStopAt } from '../team/team';
 import { CanRon, SeenStep, canRonNow, cloneGame, readSteps, rehearsalOver } from './foresee';
 import { DEFAULT_SETTINGS, MatchSettings, TABLE_MODES, TOP_HAND_ALPHA, TOP_HAND_SCALE, TOP_HAND_TILT, TableMode, loadSettings, loadTableMode, matchPanelHtml, panelHtml, parseTarget, pickOpponents, rowHtml, rulesOf, saveSettings, saveTableMode, setOption, settingRows, visualPanelHtml } from './matchSetup';
 import { ForecastCache } from '../ai/forecast';
@@ -242,6 +243,8 @@ export class App {
   private toastSeq = 0;
   private timer: number | null = null;
   private showResult = false;
+  // 团体赛南 4 局自己坐庄和了，结算看完正在问：到此结束还是连庄（见 stopAskHtml）
+  private stopAsk = false;
   // 刚打出的牌只在第一次画出来时播放落桌动画，之后重绘不再重播
   // 2D 牌桌刚打出来的那一张：哪一张（座位-第几张）、怎么放下去的、什么时候打的（动画没播完又重画时接着播）
   // （push：横推的那一张横着放在落点右边多远再推过来，牌宽）
@@ -886,7 +889,8 @@ export class App {
     const allies = seats.map((t) => run.teams[t].lineup.map((c) => c.id));
     // 同队的哩在之前的位置拿到的钥匙
     const keys = seats.map((t) => run.keys[t]);
-    const game = new Game({ seed, format: 'team', firstDealer: Math.floor(Math.random() * 4), startScore: TEAM_START, scores: start, riichiSticks: run.riichiSticks, allies, keys, players: chars.map((c, i) => ({ name: c.name, ability: c.ability, manual: i === this.me && !auto })) });
+    // 先锋到副将：南 4 局庄家和了以后可以宣布到此结束（大将战照常连庄）
+    const game = new Game({ seed, format: 'team', dealerStop: dealerStopAt(run.pos), firstDealer: Math.floor(Math.random() * 4), startScore: TEAM_START, scores: start, riichiSticks: run.riichiSticks, allies, keys, players: chars.map((c, i) => ({ name: c.name, ability: c.ability, manual: i === this.me && !auto })) });
     this.beginGame(chars, game);
   }
 
@@ -923,6 +927,7 @@ export class App {
     // 头像先下好，第一次换表情时不会空一下
     for (const c of this.chars) for (const f of FACES) if (portraitUrl(c.id, f)) new Image().src = portraitUrl(c.id, f);
     this.showResult = false;
+    this.stopAsk = false;
     this.pdPicks = null;
     this.pdValues = null;
     this.handOrder = null;
@@ -1076,6 +1081,11 @@ export class App {
       return;
     }
     if (g.phase === 'postdeal') {
+      this.render();
+      return;
+    }
+    // 结算看完了，正等玩家（庄家）选到此结束还是连庄：停在弹窗上，不再弹一遍结算
+    if (this.stopAsk && g.phase === 'roundEnd') {
       this.render();
       return;
     }
@@ -1341,6 +1351,12 @@ export class App {
     g.manual[this.me] = !this.auto;
     this.riichiMode = false;
     if (this.auto && (g.phase === 'predeal' || g.phase === 'postdeal')) g.deal();
+    // 正在问要不要到此结束时托管：交给电脑决定
+    if (this.auto && this.stopAsk) {
+      this.stopAsk = false;
+      this.advance();
+      return;
+    }
     this.step();
   }
 
@@ -1356,7 +1372,34 @@ export class App {
     this.showResult = false;
     // 照的照魔镜：第一局打完、第二局开始之前发动。先把演出放完，再发下一局的牌
     if (this.mirrorCut(g)) return;
-    g.nextRound();
+    // 团体赛先锋到副将的南 4 局，庄家和了：庄家宣布到此结束还是连庄。
+    // 玩家坐庄（没托管）弹窗问（见 stopAskHtml）；电脑庄家照 ai/dealerStop.ts 自己定，在他座位上喊一声
+    if (g.mayStop()) {
+      const d = g.dealer;
+      if (d === this.me && !this.auto) {
+        this.stopAsk = true;
+        this.render();
+        return;
+      }
+      const stop = dealerStops(g, d, this.chars[d].ai);
+      this.toast(d, stop ? '到此结束' : '连庄', true);
+      this.nextRound(stop);
+      return;
+    }
+    this.nextRound(false);
+  }
+
+  // 庄家（玩家）在弹窗里选好了：stop 是到此结束，不然连庄
+  private answerStop(stop: boolean): void {
+    if (!this.game || !this.stopAsk) return;
+    this.stopAsk = false;
+    this.nextRound(stop);
+  }
+
+  // 进下一局或终局（stop：庄家宣布到此结束，见 Game.nextRound）
+  private nextRound(stop: boolean): void {
+    const g = this.game!;
+    g.nextRound(stop);
     // 下一局发牌前要选技能（爽的五色云等）：引擎已经把上一局的牌收走了，桌上的倒牌、锁链这些也收掉，停在空牌桌上选
     if ((g.phase as string) === 'predeal') {
       this.clearRoundFx();
@@ -3211,6 +3254,10 @@ export class App {
       this.advance();
       return;
     }
+    if (el.dataset.ui === 'stop-go' || el.dataset.ui === 'stop-end') {
+      this.answerStop(el.dataset.ui === 'stop-end');
+      return;
+    }
     if (el.dataset.ui === 'restart') {
       transition(() => this.renderSelect());
       return;
@@ -3444,7 +3491,7 @@ export class App {
       ${this.myAreaHtml(true, false)}
       ${this.abilityPanelHtml()}
       <div class="hiroe-say" data-r="say">${this.sayText()}</div>
-      ${this.showResult ? this.resultHtml() : ''}${g.phase === 'predeal' || g.phase === 'postdeal' ? this.predealHtml() : ''}`;
+      ${this.showResult ? this.resultHtml() : ''}${g.phase === 'predeal' || g.phase === 'postdeal' ? this.predealHtml() : ''}${this.stopAskHtml()}`;
     this.himekoFx2d(g, table.parentElement ?? table);
     document.querySelector('.stage')?.classList.toggle('deep', !!this.vision);
     table.dataset.mist = String(this.mistLevel());
@@ -3479,7 +3526,7 @@ export class App {
       ${this.myAreaHtml(false, !flat)}
       ${flat ? this.foresightHtml() : this.abilityPanelHtml()}
       <div class="hiroe-say" data-r="say">${this.sayText()}</div>
-      ${this.showResult && !(g.phase === 'roundEnd' && this.staged()) ? this.resultHtml() : ''}${g.phase === 'predeal' || g.phase === 'postdeal' ? this.predealHtml() : ''}`;
+      ${this.showResult && !(g.phase === 'roundEnd' && this.staged()) ? this.resultHtml() : ''}${g.phase === 'predeal' || g.phase === 'postdeal' ? this.predealHtml() : ''}${this.stopAskHtml()}`;
     // 看下一巡时视野变绿
     hud.parentElement?.classList.toggle('deep', !!this.vision);
     this.renderToasts();
@@ -5210,6 +5257,33 @@ export class App {
         <button class="primary" data-ui="solo-done">回到积分榜</button>
       </div></div>`;
   }
+  // 团体赛先锋到副将的南 4 局，自己坐庄和了（Game.mayStop）：宣布到此结束，还是连庄接着打。
+  // 列出现在桌上的名次（每家带着自己队伍的点数）和这一场的得失，帮着拿主意
+  private stopAskHtml(): string {
+    const g = this.game;
+    if (!this.stopAsk || !g || !g.mayStop()) return '';
+    const team = this.team;
+    const rows = g
+      .ranking()
+      .map((s, i) => {
+        const d = team ? g.players[s].score - team.start[s] : 0;
+        const cls = d > 0 ? 'plus' : d < 0 ? 'minus' : '';
+        const delta = team ? `${d > 0 ? '+' : d < 0 ? '' : '±'}${d}` : '';
+        return `<div class="rank-row ${s === this.me ? 'mine' : ''}" style="--c:${this.teamOf(s)?.color ?? this.chars[s].color}"><span class="rank">${i + 1} 位</span><span>${this.nameHtml(s)}</span><span>${g.players[s].score}</span><span class="${cls}">${delta}</span></div>`;
+      })
+      .join('');
+    const pos = team ? `${POSITIONS[team.run.pos]}战` : '团体赛';
+    return `<div class="modal"><div class="result stop-ask">
+        <h2>${g.roundLabel()} · 庄家和了</h2>
+        <p class="pd-sub">${pos}你坐庄和了：可以宣布到此结束（按现在的点数算完），也可以连庄接着打 ${g.honba + 1} 本场</p>
+        ${rows}
+        <div class="stop-btns">
+          <button class="primary" data-ui="stop-go">连庄，接着打</button>
+          <button class="primary alt" data-ui="stop-end">到此结束</button>
+        </div>
+      </div></div>`;
+  }
+
   // 团体赛一场打完：每队这一场得失，点“继续”回到点数板
   private teamEndHtml(): string {
     const g = this.game!;
@@ -5224,10 +5298,11 @@ export class App {
       })
       .join('');
     const sticks = g.riichiSticks ? `<p class="pd-sub">剩下的立直棒 ${g.riichiSticks} 根留给下一个位置</p>` : '';
+    const stopped = g.stopped ? `<p class="pd-sub">南 4 局庄家${g.dealer === this.me ? '（你）' : ` ${this.chars[g.dealer].name} `}和了以后宣布到此结束</p>` : '';
     return `
       <div class="modal"><div class="result">
         <h2>${POSITIONS[run.pos]}战结束</h2>
-        ${rows}${sticks}
+        ${stopped}${rows}${sticks}
         <button class="primary" data-ui="team-next">继续</button>
       </div></div>`;
   }
