@@ -1376,9 +1376,9 @@ export class Game {
     this.emit({ type: 'roundEnd', result });
   }
 
-  // 结算画面之后调用：进入下一局或结束对局
-  nextRound(): void {
-    if (this.phase !== 'roundEnd' || !this.roundResult) return;
+  // 这一局结算完以后怎么走：这场打完了没有、是不是连庄（nextRound 和 continues 都按它）
+  private verdict(): { end: boolean; renchan: boolean } | null {
+    if (this.phase !== 'roundEnd' || !this.roundResult) return null;
     const r = this.roundResult;
     let renchan: boolean;
     if (r.kind === 'win') renchan = r.wins.some((w) => w.seat === this.dealer);
@@ -1406,11 +1406,26 @@ export class Game {
       if (top >= target) end = true;
       if (isLast && !renchan) end = true;
     }
-    if (end) {
+    return { end, renchan };
+  }
+
+  // 结算完了：后面还有下一局（nextRound 会接着发牌，不是终局）
+  continues(): boolean {
+    return this.verdict()?.end === false;
+  }
+
+  // 结算画面之后调用：进入下一局或结束对局
+  nextRound(): void {
+    const v = this.verdict();
+    if (!v) return;
+    const r = this.roundResult!;
+    if (v.end) {
       this.finishGame();
       return;
     }
-    if (renchan) {
+    // 两局之间：上一局打完、下一局还没开始（照的照魔镜在这里发动）
+    for (let s = 0; s < 4; s++) this.abilities[s]?.betweenRounds?.(this, s);
+    if (v.renchan) {
       this.honba++;
     } else {
       this.honba = r.kind === 'win' ? 0 : this.honba + 1;

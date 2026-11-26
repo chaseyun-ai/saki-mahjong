@@ -3,8 +3,8 @@ import { bulbLevel, dangerKinds, readTenpai } from '../abilities/hiroe';
 import { makoDanger, makoKnows } from '../abilities/mako';
 import { akoDistance, akoSense } from '../abilities/ako';
 import { HIROKO_NOTES } from '../abilities/hiroko';
-import { TERU, TERU_TIERS, TERU_TOP, teruDanger, teruLadder, teruMirrored, teruNote, teruPoints, teruTwister, teruWallCounts, teruWinValue } from '../abilities/teru';
-import { teruMirrors } from './teruFx';
+import { TERU, TERU_TIERS, TERU_TOP, teruDanger, teruLadder, teruMirrorDue, teruMirrored, teruNote, teruPoints, teruTwister, teruWallCounts, teruWinValue } from '../abilities/teru';
+import { playMirrorCut } from './mirrorCut';
 import { tornado2d } from './tornado2d';
 import { flapPages } from '../ui3d/flapBoard';
 import { DARK, FLICK, FLICKER } from '../ui3d/lamp';
@@ -61,7 +61,7 @@ import { riichiSideIndex } from '../engine/pond';
 import { Rng } from '../engine/rng';
 import { Meld } from '../engine/score';
 import { Kind, TileId, WIND_CN, isRed, kindLabel, kindOf } from '../engine/tiles';
-import { playCall, playChime, playClick, playCrackle, playFlapTicks, playFlip, playGust, playBreeze, playDuelMiss, playDuelStart, playDuelStep, playGunshot, playIaiDraw, playIaiPush, playIaiSheath, playSong, playLamp, playLily, playMachine, playRiichi, playScrape, playShift, playShuffle, playSlam, playStamp, playSplash, playTide, playWhirl, playWin, playWindow } from './sound';
+import { playCall, playChime, playClick, playCrackle, playFlapTicks, playFlip, playGust, playBreeze, playDuelMiss, playDuelStart, playDuelStep, playGunshot, playIaiDraw, playIaiPush, playIaiSheath, playSong, playLamp, playLily, playMachine, playMirror, playRiichi, playScrape, playShift, playShuffle, playSlam, playStamp, playSplash, playTide, playWhirl, playWin, playWindow } from './sound';
 import { lilyGrand } from '../ui3d/lilyFx';
 import { playLockSlam, playRiiLock, playRiiOutcome, preloadRiiSound, previewRiiSound } from './riiSound';
 import { closeSoundPanel, onSoundTab, openSoundPanel, soundButtonHtml, soundPanelOpen } from './soundPanel';
@@ -418,6 +418,8 @@ export class App {
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
     this.closeFlow();
+    this.mirrorStop?.();
+    this.mirrorStop = null;
     this.game = null;
     stopVoices();
     this.cutins?.clear();
@@ -1041,9 +1043,6 @@ export class App {
       const g = this.game!;
       const chisui = g.events.find((e) => e.type === 'ability' && e.ability === 'toka' && e.text === '治水');
       if (chisui && g.round === 1) window.setTimeout(() => this.game === g && this.onGameEvent(chisui), Math.max(600, this.busyMs()));
-      // 照魔镜也是：第一局在牌桌建好之前就开始了，补放一次（切入、语音、对手头像上的镜子）
-      const mirror = g.events.find((e) => e.type === 'ability' && e.ability === 'teru' && e.text === '照魔镜');
-      if (mirror && g.round === 1) window.setTimeout(() => this.game === g && this.onGameEvent(mirror), Math.max(900, this.busyMs()));
     }
     this.step();
   }
@@ -1349,10 +1348,14 @@ export class App {
   private advance(): void {
     const g = this.game;
     if (!g || g.phase !== 'roundEnd') return;
+    // 照魔镜正在放：放完它自己会接着走
+    if (this.mirrorStop) return;
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
     this.closeFlow();
     this.showResult = false;
+    // 照的照魔镜：第一局打完、第二局开始之前发动。先把演出放完，再发下一局的牌
+    if (this.mirrorCut(g)) return;
     g.nextRound();
     // 下一局发牌前要选技能（爽的五色云等）：引擎已经把上一局的牌收走了，桌上的倒牌、锁链这些也收掉，停在空牌桌上选
     if ((g.phase as string) === 'predeal') {
@@ -1494,6 +1497,8 @@ export class App {
         if (e.ability === 'awai' && !this.table3d) this.awaiDeny2d(e.text, e.target);
         return;
       }
+      // 照的照魔镜：演出在两局之间已经放过了（见 advance 里的 mirrorCut），这里不再出字
+      if (e.ability === 'teru' && e.text === '照魔镜') return;
       // 姬子破碎的钥匙那一局换走自己摸到的宝牌：悄悄换
       if (e.ability === 'himeko' && e.text === '没有宝牌') return;
       // 爱丽丝自己的手绘板：画好、重画时放重组特效，碎了放破碎特效
@@ -1591,8 +1596,6 @@ export class App {
       playChime(this.sayAbility(e.seat, e.text) ? VOICED_CUE : 1);
       // 大星淡的技能：平行宇宙换牌桌时画面错开一下（三种视角都有）；2D 牌桌上的光圈、流星、北斗七星（3D、2.5D 画在牌桌里）
       if (e.ability === 'awai') this.awaiSkillFx2d(e.seat, e.text);
-      // 照魔镜：另外三家的头像上各罩一面镜子（等这一下重画完再找头像）
-      if (e.ability === 'teru' && e.text === '照魔镜') requestAnimationFrame(() => this.teruMirrorFx(e.seat));
       // 臼泽塞的镜片：狙击镜落到被盯上的人的头像上（等这一下重画完再找头像）
       if (e.ability === 'sae') {
         const t = this.game!.abilityState[e.seat].target as number | undefined;
@@ -2630,16 +2633,36 @@ export class App {
   // ---------- 辻垣内智叶的居合 ----------
 
   // 刀光、「斬」挂在哪一层：提示层的上一层，不跟着牌局重画
-  // 照魔镜：另外三家的头像上各罩一面镜子。隐身的桃子看不见她的人，镜子也不往她头上罩
-  private teruMirrorFx(seat: number): void {
-    const g = this.game;
-    if (!g) return;
-    const spots = [1, 2, 3]
+  // 照魔镜的演出（mirrorCut.ts）正在放：收掉它的函数。放的是哪一局记在 mirrorShown，放过了就不再放
+  private mirrorStop: (() => void) | null = null;
+  private mirrorShown = '';
+
+  // 照魔镜：第一局打完、第二局开始之前，全屏放一段（地面裂开露出镜子、碎裂、另外三家各站在一面镜子前）。
+  // 放了返回 true：等它放到淡出（或者被点掉）再回 advance 发下一局的牌，下一局的牌桌在它底下露出来。
+  // 隐身的桃子镜子照不到，不出现在镜子前
+  private mirrorCut(g: Game): boolean {
+    const seat = [0, 1, 2, 3].find((s) => teruMirrorDue(g, s));
+    const key = `${g.seed}-${g.round}`;
+    if (seat === undefined || this.vision || this.mirrorShown === key) return false;
+    this.mirrorShown = key;
+    this.render();
+    // 从左到右：她的上家、对家、下家（玩家操作她时正好是画面上的左、上、右）
+    const targets = [3, 2, 1]
       .map((d) => (seat + d) % 4)
       .filter((s) => !g.stealthed(s, this.me))
-      .map((s) => (document.querySelector(`[data-seat="${s}"] .portrait, [data-seat="${s}"] .avatar`) ?? document.querySelector(`[data-seat="${s}"]`))?.getBoundingClientRect())
-      .filter((r): r is DOMRect => !!r && r.width > 0);
-    teruMirrors(spots);
+      .map((s) => ({ name: this.chars[s].name, url: portraitUrl(this.chars[s].id, 'surprised'), glyph: this.chars[s].name.slice(-1) }));
+    if (!targets.length) return false;
+    // 配乐压一下、说一句台词（和别的能力发动时一样）
+    soundtrackEvent({ type: 'ability', seat, ability: 'teru', text: '照魔镜' }, g, this.scene());
+    this.sayAbility(seat, '照魔镜');
+    this.mirrorStop = playMirrorCut(targets, {
+      onBeat: (beat) => beat !== 'fade' && beat !== 'done' && playMirror(beat),
+      onDone: () => {
+        this.mirrorStop = null;
+        if (this.game === g) this.advance();
+      },
+    });
+    return true;
   }
 
   // 照的旋风自摸是不是这一手（自摸 12000 点以上）：是就给风多大（0–1，点数越大越大），不是 null

@@ -93,6 +93,8 @@ export interface Ability {
   onCall?(g: Game, seat: number, caller: number, call: string): void;
   // 一局结算完、点数已经算进去，roundEnd 事件发出之前（白水哩的番缚在这里结算成钥匙）。被封印也照样调用
   onRoundEnd?(g: Game, seat: number, result: RoundResult): void;
+  // 两局之间：上一局结算完、确定后面还有下一局，下一局发牌（和发牌前选技能）之前（照的照魔镜）。终局不调用；被封印也照样调用
+  betweenRounds?(g: Game, seat: number): void;
   // 头像框上的小标签（比如衣的月相、霞绝掉的花色），没有就是 null
   badge?(g: Game, seat: number): string | null;
   // 鼠标指着头像框上的小标签时弹出来的说明：标题、一排牌（种类）、几行字（尧深种下的牌）。没写就不弹
