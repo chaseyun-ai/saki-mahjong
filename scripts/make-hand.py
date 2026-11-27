@@ -7,6 +7,8 @@
 - Loop 细分一次（位置按细分规则抹圆，贴图坐标、骨骼权重取两头的平均），法线重新算。原模型一只手一千来个三角形，
   凑近了看指节是折的；细分以后四千多个，轮廓是圆的。
 - 贴图只留用到的那一块，缩到 512 以内，存成 JPEG / PNG 嵌在文件里。
+- 拇指改一下比例（见 THUMB_LEN / THUMB_FAT）：VRoid 的拇指并拢时指尖够到食指第二个关节，指尖那节和别的手指一样细，
+  看着又长又尖；缩短一点、加粗一点。
 
 用法：python3 scripts/make-hand.py public/models/vroid-g.glb public/models/hand-awai.glb
 """
@@ -27,6 +29,14 @@ for finger in ('Thumb', 'Index', 'Middle', 'Ring', 'Little'):
         BONES.append((f'{finger}{k}', 1 if k == 1 else len(BONES) - 1))
 # 前臂只留靠手腕的这一段（占前臂长度的几成），再往上在镜头外面
 FOREARM_KEEP = 0.8
+# 拇指的比例。VRoid 的手掌短，拇指掌骨却和真人一样长：拇指并拢时指尖够到食指第二个关节（真手只到第一节中间）；
+# 指尖那节又和别的手指一样细（真手的拇指指尖比食指指尖粗三成多）。看着又长又尖，所以三节（掌骨、第一节、第二节）
+# 各自缩短（THUMB_LEN）、绕这一节的中线加粗（THUMB_FAT 是每节正中间的倍数，节和节之间顺着过渡，关节那里不起台阶）。
+# 都是 1 就是原样
+THUMB_LEN = (0.8, 0.93, 0.93)
+THUMB_FAT = (1.0, 1.12, 1.3)
+# 拇指最后一节骨头的根到指尖：是上一节的几成（只用来找这一节的中段）
+THUMB_TIP = 0.75
 
 
 def read_glb(path):
@@ -117,8 +127,43 @@ def loop_subdivide(P, tris):
     return np.vstack([even, np.array(odd)]), mid
 
 
-def build(js, binc, prim_ids, image_index, keep_vertex):
-    """把几个 primitive（共用一份顶点）里留下的三角形合起来细分。返回顶点属性和三角形"""
+def thumb_deform(J):
+    """拇指三节按 THUMB_LEN 缩短、按 THUMB_FAT 加粗。J：Thumb1、2、3 的根（绑定姿势）。
+    返回 (deform, moved)：deform(位置, 17 根骨头的权重) 给出新位置——每一节自己的变形按权重混起来（和蒙皮一个算法），
+    所以拇指根、虎口这些几根骨头一起带的地方也是顺的，不归拇指管的顶点不动；moved 是挪过的关节 {骨头下标: 新的根}。"""
+    u1 = (J[1] - J[0]) / np.linalg.norm(J[1] - J[0])
+    u2 = (J[2] - J[1]) / np.linalg.norm(J[2] - J[1])
+    axis = [u1, u2, u2]
+    length = [np.linalg.norm(J[1] - J[0]), np.linalg.norm(J[2] - J[1]), np.linalg.norm(J[2] - J[1]) * THUMB_TIP]
+    new1 = J[0] + THUMB_LEN[0] * (J[1] - J[0])
+    new2 = new1 + THUMB_LEN[1] * (J[2] - J[1])
+    new = [J[0], new1, new2]
+    # 加粗的倍数沿着拇指从根往指尖算：每节正中间是 THUMB_FAT，中间连成直线
+    start = np.cumsum([0] + length[:2])
+    knots = start + 0.5 * np.array(length)
+
+    def deform(pos, wt):
+        out = pos.copy()
+        for k in range(3):
+            w = wt[:, 2 + k]
+            if not (w > 0).any():
+                continue
+            d = pos - J[k]
+            t = d @ axis[k]
+            perp = d - np.outer(t, axis[k])
+            # 这一节的中线：中段主要跟这一节走的顶点，横截面的中心（骨头不一定在正中间）
+            mid = (w > 0.6) & (t > 0.3 * length[k]) & (t < 0.7 * length[k])
+            c = perp[mid].mean(0) if mid.sum() >= 4 else np.zeros(3)
+            fat = np.interp(start[k] + t, knots, THUMB_FAT)[:, None]
+            moved = new[k] + np.outer(THUMB_LEN[k] * t, axis[k]) + c + fat * (perp - c)
+            out += w[:, None] * (moved - pos)
+        return out
+
+    return deform, {2 + k: new[k] for k in range(3)}
+
+
+def build(js, binc, prim_ids, image_index, keep_vertex, deform=None):
+    """把几个 primitive（共用一份顶点）里留下的三角形合起来细分。返回顶点属性和三角形。deform：细分以后再改形状（拇指）"""
     mesh = js['meshes'][MESH]
     p0 = mesh['primitives'][prim_ids[0]]
     P = accessor(js, binc, p0['attributes']['POSITION']).astype(float)
@@ -166,6 +211,8 @@ def build(js, binc, prim_ids, image_index, keep_vertex):
             m.append(corner(mid[(min(w[a], w[b]), max(w[a], w[b]))], lo, hi))
         out += [[c[0], m[0], m[2]], [c[1], m[1], m[0]], [c[2], m[2], m[1]], [m[0], m[1], m[2]]]
     pos, uv, wt, out = np.array(pos), np.array(uv), np.array(wt), np.array(out)
+    if deform:
+        pos = deform(pos, wt)
     # 法线：按焊接后的位置算（接缝两边一样），面积加权
     wid = np.array([k[0] for k in verts])
     nrm = np.zeros((len(SP), 3))
@@ -227,11 +274,12 @@ def main(src, dst):
     JOINT_MAP = np.where(JOINT_MAP < 0, 0, JOINT_MAP)
     mat_name = lambda p: js['materials'][p['material']]['name']
     image_of = lambda p: js['textures'][js['materials'][p['material']]['pbrMetallicRoughness']['baseColorTexture']['index']]['source']
+    deform, moved = thumb_deform([world[bone_node[i]] for i in (2, 3, 4)])
     parts = []
     for tag in ('SKIN', 'Onepice'):
         ids = [i for i, p in enumerate(mesh['primitives']) if tag in mat_name(p)]
         if ids:
-            part = build(js, binc, ids, image_of(mesh['primitives'][ids[0]]), keep)
+            part = build(js, binc, ids, image_of(mesh['primitives'][ids[0]]), keep, deform)
             part['name'] = 'skin' if tag == 'SKIN' else 'sleeve'
             if len(part['tris']):
                 parts.append(part)
@@ -256,6 +304,8 @@ def main(src, dst):
         return len(accessors) - 1
 
     bone_pos = [world[n] - wrist for n in bone_node]
+    for i, p in moved.items():
+        bone_pos[i] = p - wrist
     nodes = []
     for i, (name, parent) in enumerate(BONES):
         t = bone_pos[i] - (bone_pos[parent] if parent >= 0 else 0)

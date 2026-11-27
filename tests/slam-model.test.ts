@@ -58,6 +58,15 @@ describe('自摸的手换成手模', () => {
     expect(fit.scale).toBeLessThan(37);
   });
 
+  it('手模的大拇指不比手掌长：掌骨加第一节短过手腕到中指根（VRoid 原来的长一截，见 scripts/make-hand.py 的 THUMB_LEN）', () => {
+    const { root, bones } = loadBones();
+    root.updateMatrixWorld(true);
+    const at = (b: string) => bones[b].getWorldPosition(new THREE.Vector3());
+    const thumb = at('Thumb1').distanceTo(at('Thumb2')) + at('Thumb2').distanceTo(at('Thumb3'));
+    // 改之前是 1.12 倍，改之后 0.96 倍
+    expect(thumb / at('Hand').distanceTo(at('Middle1'))).toBeLessThan(1);
+  });
+
   for (const [name, pose] of [
     ['张开', OPEN],
     ['夹牌', GRIP],

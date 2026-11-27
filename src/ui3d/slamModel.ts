@@ -30,7 +30,7 @@ const SLEEVE_R = 0.036;
 const THUMB_NAIL_REST = new THREE.Vector3(-0.41, 0.57, -0.71).normalize();
 // 指甲盖正中间：在最后一节从根往指尖多远（占这一节到指尖的几成）、高出骨头多少（米）。照网格量的
 const THUMB_NAIL_T = 0.62;
-const THUMB_NAIL_H = 0.0053;
+const THUMB_NAIL_H = 0.0058;
 
 // 手模的 X、Y、Z 在 slamHand 手里坐标里是哪个方向
 const AXES = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0));
