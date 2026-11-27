@@ -3,7 +3,7 @@ import { TILE_T } from './tableLayout';
 
 // 全自动麻将机（牌桌风格「自动麻将机」）的机械动作，照真的全自动麻将桌（比如大洋 AMOS）做。
 //
-// 桌面上每家牌山底下是一块升降板：平时和桌布齐平、铺着一样的桌布，四周一道细缝。一局打完：
+// 桌面上每家牌山底下是一块升降板：平时和桌布齐平、铺着一样的桌布。一局打完：
 // 中间的仪表盘抬起来，桌上的牌滑到中间、从仪表盘底下的洞掉进机器里；四块升降板沉下去，露出底下的黑洞；仪表盘落回去。
 // 机器在底下洗好、码好另一副牌（两副牌牌背颜色不一样，轮流用），升降板托着新的牌山升上来，到顶“咔”一下卡住，然后才掷骰子发牌。
 // 第一局（还有发牌前选技能那一段：那时桌上的牌已经收走）升降板一开始就是沉下去的，开局直接升上来。
@@ -31,6 +31,9 @@ const SEAM = 0.03;
 // 升降板沉多深：整墩两层牌都藏在桌面下面，再留一点
 const DROP = TILE_T * 2 + 0.14;
 const PLATE_T = 0.12;
+// 缝的盖子往两边多盖多少、比桌布高多少（牌厚 0.78，高这一点看不出来；再低远处深度分不清，洞壁的上沿会从盖子底下闪出来）
+const SEAM_LAP = 0.02;
+const SEAM_LIFT = 0.012;
 const PIT_D = DROP + 0.5;
 // 时间（秒）：旧牌开始滑、升降板什么时候沉、沉多久、升多久，升到顶以后过冲多少、多久回来
 const DROP_AT = 0.36;
@@ -128,6 +131,10 @@ export class Machine {
   // 洞比牌山脚下那块大多少（build 里按桌角的缝算）
   private pad = HOLE_PAD;
   private plates: THREE.Group[] = [];
+  // 升降板四周那道缝的盖子（一圈桌布）：升降板停在上面时盖住缝，不然缝里露出黑洞，
+  // 牌山被摸走以后桌上就剩几道黑线（左边那条牌山顺着镜头的方向最显眼）。升降板一往下沉就收起来
+  private seams: THREE.Mesh[] = [];
+  private pits: THREE.Mesh[] = [];
   private hole: THREE.Mesh | null = null;
   private pitMat = new THREE.MeshStandardMaterial({ color: '#0d0e0f', roughness: 0.95, side: THREE.BackSide, shadowSide: THREE.DoubleSide });
   private plateSide = new THREE.MeshStandardMaterial({ color: '#2a2c2f', roughness: 0.6, metalness: 0.4 });
@@ -142,6 +149,8 @@ export class Machine {
     }
     this.rects = rects;
     this.plates = [];
+    this.seams = [];
+    this.pits = [];
     // 相邻两家的牌山在桌角只隔一道窄缝：四个洞各往外扩的量加起来要小于这道缝，洞才不会在桌角连到一起
     // （连上了桌布的三角化会出错，有的洞就挖不出来）
     let gap = Infinity;
@@ -162,6 +171,7 @@ export class Machine {
       pit.castShadow = true;
       pit.receiveShadow = true;
       this.group.add(pit);
+      this.pits.push(pit);
       // 升降板：顶面铺桌布（贴图坐标照整张桌布算，齐平的时候和四周接得上），侧面是深灰的金属
       const plate = new THREE.Group();
       const w = r.hx + pad - SEAM;
@@ -173,6 +183,13 @@ export class Machine {
       plate.add(top, side);
       this.group.add(plate);
       this.plates.push(plate);
+      // 缝：比缝宽一点，两边各盖住桌布、升降板的边一点，高出一丝，洞壁、升降板侧面的边上不会漏出一个个黑点；
+      // 和桌布是同一张贴图、同样的贴图坐标，叠着的地方看不出来
+      const seam = new THREE.Mesh(feltRing(r.x, r.z, r.hx + pad + SEAM_LAP, r.hz + pad + SEAM_LAP, w - SEAM_LAP, d - SEAM_LAP, half), felt);
+      seam.position.y = SEAM_LIFT;
+      seam.receiveShadow = true;
+      this.group.add(seam);
+      this.seams.push(seam);
     }
     // 中间仪表盘底下的洞（仪表盘抬起来才看得到）：比仪表盘小一圈，落回去以后整个盖住
     const hs = consoleHalf - 0.3;
@@ -309,6 +326,11 @@ export class Machine {
   private apply(now: number): void {
     const y = this.plateY;
     for (const p of this.plates) p.position.y = y;
+    // 升降板沉下去一点就把缝打开（升上来回到齐平再盖上；到顶往上顶那一下缝也盖着，看不出来）
+    // 齐平时洞整个盖着，洞壁也不用投影子（不然上沿贴着桌面，影子的边可能描出细线）
+    const flush = y > -0.01;
+    for (const s of this.seams) s.visible = flush;
+    for (const p of this.pits) p.castShadow = !flush;
     if (this.hole) this.hole.visible = this.lift > 0.01;
     for (const g of [...this.ghosts]) {
       const k = (now - g.at) / g.dur;
@@ -359,6 +381,13 @@ function flatUV(g: THREE.BufferGeometry, half: number): THREE.BufferGeometry {
   for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / (half * 2) + 0.5, p.getY(i) / (half * 2) + 0.5);
   g.rotateX(-Math.PI / 2);
   return g;
+}
+
+// 升降板四周那道缝：中心 (x, z)，外圈半宽 ox、oz，里圈半宽 ix、iz 的一圈桌布
+function feltRing(x: number, z: number, ox: number, oz: number, ix: number, iz: number, half: number): THREE.BufferGeometry {
+  const shape = roundRect(x - ox, -(z + oz), x + ox, -(z - oz), 0);
+  shape.holes.push(roundRect(x - ix, -(z + iz), x + ix, -(z - iz), 0));
+  return flatUV(new THREE.ShapeGeometry(shape), half);
 }
 
 // 升降板顶面那一块桌布（世界坐标 x0..x1、z0..z1）
