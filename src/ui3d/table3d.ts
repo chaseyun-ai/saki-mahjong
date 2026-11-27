@@ -183,6 +183,7 @@ const DEAL_BATCH = 0.07;
 const DEAL_SORT = DEAL_START + 16 * DEAL_BATCH + 0.2;
 const SORT_TILT = 0.24;
 const DEAL_END = DEAL_SORT + SORT_TILT + 0.15;
+const DEAL_ARRIVE = 0.12;
 
 // 倒牌：宣言后停一下，手牌依次（或一起）往前倒，倒完再放和牌特效
 const REVEAL_DELAY = 0.7;
@@ -648,6 +649,8 @@ export class Table3D {
   private flights: Flight[] = [];
   // 别人打出的牌还在半空时摸到的牌：先留在牌山原处，落桌后再飞进手里
   private heldDraw: { seat: number; tile: TileId; at: number; from: Placement } | null = null;
+  // 发牌动画里还在牌山上（或者姬子的还在天上）、没进手里的牌：美穗子睁眼也先不上色
+  private dealHeld = new Set<TileId>();
   private effects: Effects;
   // 自摸砸牌的手（tileSlam.ts）和光效（slamFx.ts）、咲的岭上开花的旋风、花瓣、星光（lilyFx.ts）
   private slam = new TileSlam();
@@ -1869,8 +1872,9 @@ export class Table3D {
     const h = this.heldDraw;
     if (!h) return;
     this.heldDraw = null;
-    if (this.lastSync) this.sync(this.lastSync.g, this.lastSync.view);
+    // 先起飞再 sync：不然 sync 那一下这张牌还算在牌山上、却已经不算“等着摸”，美穗子睁眼会在牌山上给它上色
     this.startFlight(h.tile, h.seat);
+    if (this.lastSync) this.sync(this.lastSync.g, this.lastSync.view);
   }
 
   // 出牌：手牌在牌落进牌河之前保持原样，出牌的人看着牌河，手把牌搬过去。
@@ -2331,7 +2335,7 @@ export class Table3D {
       t.target = target;
       const moon = this.scoop?.tile === id ? this.moonGlow() : null;
       const ron = rons.has(id) ? this.ronMat() : null;
-      const back = moon ? moon.back : view.waveBacks?.has(id) && this.waveReached(id, target) ? this.waveMat : view.akaBacks?.has(id) ? this.akaMat : view.tintBacks?.has(id) ? this.tintMats[Math.min(3, Math.floor(kindOf(id) / 9))] : this.backMat;
+      const back = moon ? moon.back : view.waveBacks?.has(id) && this.waveReached(id, target) ? this.waveMat : view.akaBacks?.has(id) ? this.akaMat : view.tintBacks?.has(id) && this.inHand(id) ? this.tintMats[Math.min(3, Math.floor(kindOf(id) / 9))] : this.backMat;
       if (back && t.back.material !== back) t.back.material = back;
       const body = moon ? moon.body : ron ? ron.body : view.deadly?.has(id) ? this.deadlyMat : this.bodyMat;
       if (body && t.body.material !== body) t.body.material = body;
@@ -4616,8 +4620,14 @@ export class Table3D {
     this.himeko.burn(foot(row[0], 1), foot(row[row.length - 1], -1), this.seatPoint(hk.seat, 0, 0, 1).normalize(), sc, this.now);
   }
 
+  // 这张牌已经到了手里：还在牌山上等着发、等着摸，或者正从牌山往手里飞的都不算（美穗子睁眼只给到了别人手里的牌上色）
+  private inHand(id: TileId): boolean {
+    return !this.dealHeld.has(id) && this.heldDraw?.tile !== id && !this.flights.some((f) => f.tile === id);
+  }
+
   // 发牌动画：还没轮到发的牌先留在牌山里
   private applyDeal(g: Game, me: number, out: Map<TileId, Placement>): void {
+    this.dealHeld.clear();
     const deal = this.deal;
     if (!deal) return;
     const now = this.now;
@@ -4633,6 +4643,8 @@ export class Table3D {
     const hk = this.himekoDeal;
     for (const [t, o] of deal.order) {
       if (!out.has(t)) continue;
+      // 离开牌山以后还要一小会儿才滑到手里
+      if (now < o.time + DEAL_ARRIVE || hk?.pending.has(t)) this.dealHeld.add(t);
       if (now < o.time) out.set(t, this.wallPlacement(drawSlot(deal.dealer, deal.sum, o.d), me));
       else if (hk?.pending.has(t) && now < (hk.land.get(t)?.at ?? -Infinity) - HIMEKO_FX.drop) {
         // 姬子的牌：从牌山里往天上飞走，变成流星砸下来之前看不见
@@ -5316,6 +5328,7 @@ export class Table3D {
 
   // 摸牌：沿弧线从牌山飞到手里
   private animateFlights(dt: number): void {
+    const before = this.flights.length;
     this.flights = this.flights.filter((f) => {
       f.t += dt;
       const tile = this.tiles[f.tile];
@@ -5355,6 +5368,8 @@ export class Table3D {
       this.held.add(f.tile);
       return true;
     });
+    // 美穗子睁眼：摸的牌落进手里这才上色（材质是 sync 换的）
+    if (this.flights.length < before && this.lastSync?.view.tintBacks?.size) this.sync(this.lastSync.g, this.lastSync.view);
   }
 
   // 镜头：特效时轻微震动；有人和牌时往那边推近一点再回来
