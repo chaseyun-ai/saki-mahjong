@@ -59,6 +59,7 @@ import { SpaceWarp } from './warpFx';
 import { MAYOIGA_FX, MayoigaFx } from './mayoigaFx';
 import { type AwaiFieldView, type AwaiStarView, awaiCornerKan, awaiKanUra, awaiKanUraHit } from '../abilities/awai';
 import { AwaiFx } from './awaiFx';
+import { VoidDark } from './voidDark';
 import { DORA_FLIP_TIME, DORA_TURN_TIME, doraFlipPose } from './doraFlip';
 import { WHIRL_TIME, whirlPose } from './whirlFlip';
 import { TEST_HAND_SCALE, TestHand } from './testHand';
@@ -328,6 +329,9 @@ const AIR_POSE_V2: AirPose = { dx: 0, lift: 0.7, inward: 0, tilt: 0, yaw: 0, rol
 const FX_GOLD = '#ffd36b';
 // 初美的风聚起来时四周压成的颜色：带一点紫的夜空
 const GALE_VOID = new THREE.Color('#07040e');
+// 淡的高维领域：四周全黑；没有场地时黑暗吞到多远（米，再远的地面本来就在雾里）
+const VOID_BLACK = new THREE.Color('#000000');
+const VOID_FAR = 6;
 const FX_RED = '#ff5a4f';
 // 淡的杠里：和牌特效放完以后，四颗流星飞完、亮一会儿要多久（秒）
 const STAR_URA_TIME = 2.1;
@@ -511,7 +515,7 @@ export interface SyncView {
   rinshanSeen?: Set<TileId>; // 鼠标移到岭上牌上时，岭上牌也这样
   gravity?: boolean; // 淡的巨引力源：黑色的引力圆罩住整个牌山
   stars?: AwaiStarView | null; // 淡双立直的星空：桌布变成夜空，转角上悬着一颗星（starFx.ts）
-  awai?: AwaiFieldView | null; // 淡开着的高维领域、引力波、加速驱动（awaiFx.ts）
+  awai?: AwaiFieldView | null; // 淡开着的高维领域（voidDark.ts）、引力波、加速驱动（awaiFx.ts）
   handOrder?: TileId[]; // 自己手牌（不含刚摸的那张）从左到右的摆法；不给就照顺序排
   openHands?: boolean; // 公开手牌：别人的手牌摊开亮着
   drawPath?: 'on' | 'off' | 'self'; // 摸牌路径：on 都沿弧线飞，off 都是淡出淡入，self 只有自己飞
@@ -564,8 +568,12 @@ export class Table3D {
   private gravityA = 0;
   private gravityKick = 0;
   private shiftAt = -1;
-  // 淡的高维领域、加速驱动挂在桌上的东西（用到时才建）
+  // 淡的高维领域挡掉摸牌时闪的封印、加速驱动挂在桌上的准星（用到时才建）
   private awaiFx: AwaiFx | null = null;
+  // 淡的高维领域：黑暗从牌桌脚下涨上来，把场地吞掉（voidDark.ts）。voidSky：背景和雾已经黑了多少；voidFull：涨满了、场地不画了
+  private voidDark = new VoidDark();
+  private voidSky = 0;
+  private voidFull = false;
   // 引力波：正在荡的几道波（at 是放出来的时刻，a 是强弱）；牌山里的和了牌各在什么时刻被波扫到、亮起来；下一道淡淡的波什么时候放
   private waves: { at: number; origin: THREE.Vector3; a: number }[] = [];
   private waveSeen = new Map<TileId, number>();
@@ -934,7 +942,7 @@ export class Table3D {
       frame: frameMat,
       trim: trimMat,
       body: new THREE.MeshStandardMaterial({ color: '#1e2227', roughness: 0.36, metalness: 0.1 }),
-      floor: new THREE.MeshStandardMaterial({ color: this.colors.room, roughness: 1 }),
+      floor: this.voidDark.patch(new THREE.MeshStandardMaterial({ color: this.colors.room, roughness: 1 })),
     };
     // 机身在桌框下面的阴影里，只靠灯光几乎全黑；给它一点房间的反光，弧面才看得出来
     const pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -1117,19 +1125,22 @@ export class Table3D {
     this.venue?.dispose();
     this.venue = null;
     const spec = this.venueSpec;
+    const floorY = tableShape(this.dim, FRAME_TOP).floorY;
     if (spec) {
-      const floorY = tableShape(this.dim, FRAME_TOP).floorY;
-      this.venue = new Venue(spec, { scale: this.dim.scale, floorY }, Math.min(4, this.renderer.capabilities.getMaxAnisotropy()));
+      this.venue = new Venue(spec, { scale: this.dim.scale, floorY }, Math.min(4, this.renderer.capabilities.getMaxAnisotropy()), (m) => this.voidDark.patch(m));
       this.scene.add(this.venue.group);
     }
+    // 淡的黑暗要吞到多远：有场地吞到场地最远处，没有就吞到雾里看不见的地方
+    this.voidDark.place(this.dim.scale, floorY, this.venue?.far ?? VOID_FAR * this.dim.scale);
     this.showVenue();
   }
 
-  // 有场地时收起原来那块无边的地面，背景、雾换成场地远处的颜色；手绘板开着时场地收起来，照样是一张白纸
+  // 有场地时收起原来那块无边的地面，背景、雾换成场地远处的颜色；手绘板开着时场地收起来，照样是一张白纸；
+  // 淡的黑暗涨满了也不画（反正全黑）
   private showVenue(): void {
     const sketch = this.sketch?.on ?? false;
     const v = this.venue;
-    if (v) v.group.visible = !sketch;
+    if (v) v.group.visible = !sketch && !this.voidFull;
     const floor = this.tableGroup?.getObjectByName('floor');
     if (floor) floor.visible = !v || sketch;
     if (!sketch) {
@@ -1467,6 +1478,7 @@ export class Table3D {
       this.starHold = 0;
       this.starUraWin = false;
       this.awaiFx?.clear();
+      this.voidDark.clear();
       this.waves.length = 0;
       this.waveSeen.clear();
       this.waveLit.clear();
@@ -1791,7 +1803,8 @@ export class Table3D {
       sp.update(dt);
     }
     const lvl = sp?.level ?? 0;
-    const night = 1 - SEA_NIGHT * (this.water?.night ?? 0) - SCOOP_NIGHT * this.scoopDim;
+    // 淡的黑暗涨上来以后牌桌上的灯也暗一点
+    const night = (1 - SEA_NIGHT * (this.water?.night ?? 0) - SCOOP_NIGHT * this.scoopDim) * this.voidDark.light;
     if (this.hemi) this.hemi.intensity = HEMI_BASE * (1 - STAGE_DIM * lvl) * night;
     if (this.keyLight) this.keyLight.intensity = KEY_BASE * (1 - STAGE_DIM * 1.15 * lvl) * night;
     // 场地不受灯光，跟着一起暗：和牌聚光灯、衣的夜里；初美的风、淡的星空让四周暗成一片
@@ -2912,7 +2925,7 @@ export class Table3D {
 
   // 大星淡的技能发动那一下（谁都看得见）：
   // 时间迟滞——另外三家的手牌上（2.5D 是牌河前面）落一圈冷蓝的光，星屑慢慢往下沉；星符汇聚——她面前的天上北斗七星一颗颗亮起来，挂到这一局结束；
-  // 高维领域——暗紫的波从她那边推过整张桌子；退相干——三团错开的光在她摸牌的地方合成一颗；引力波——一圈圈涟漪从她那边荡开；
+  // 高维领域——黑暗从牌桌脚下涨上来，把四周的场地吞掉（voidDark.ts），牌桌上不放别的；退相干——三团错开的光在她摸牌的地方合成一颗；引力波——一圈圈涟漪从她那边荡开；
   // 平行宇宙——桌心炸开白光，一圈波扫到桌边（画面的错位在 app 里用 CSS 做）；加速驱动——三颗紫色的流星扎到另外三家手上；
   // 巨引力源——星屑往桌心的引力圆里落
   private awaiSkillFx(g: Game, seat: number, text: string): void {
@@ -2947,19 +2960,14 @@ export class Table3D {
       // 七颗星各落一颗流星进她的手牌（七种字牌各来一张）
       pts.forEach((p, i) => this.effects.later(7 * 0.16 + 0.15 + i * 0.07, () => sky.comet(p, this.seatPoint(seat, (i - 3) * 1.3, 0.9, d.handZ), 0.45, 1.2, 1.5)));
     } else if (text === '高维领域') {
-      sky.flare(home.clone().setY(1.5), 9, 1, '#8a5cff', 0.8, 0.8);
-      this.effects.ring(home, '#6a3cff', half * 2.4, 1.3, 0.9);
-      this.effects.later(0.2, () => this.effects.ring(home, '#2a1466', half * 2.4, 1.5, 0.8));
-      this.shake = Math.max(this.shake, 0.4);
-      // 穹顶和网格从她那边罩过去；罩到谁、谁控牌山的能力被压住了，他面前闪一个封印
-      const fx = this.awai3();
-      fx.domainSweep(home);
-      for (const s of others) {
+      // 黑暗从牌桌脚下涨上来；谁控牌山的能力被压住了，黑暗漫过他那边时他面前闪一个封印
+      this.voidDark.rise();
+      others.forEach((s, i) => {
         const a = g.active(s);
-        if (!a || !(a.beforeAnyDraw || a.dealRules) || !g.quelled(s)) continue;
+        if (!a || !(a.beforeAnyDraw || a.dealRules) || !g.quelled(s)) return;
         const at = this.seatPoint(s, 0, 1.6, this.style === '25d' ? d.pondZ + 2.6 : d.handZ);
-        fx.seal(at, 2.6, 0.35 + home.distanceTo(at) / (half * 1.7));
-      }
+        this.awai3().seal(at, 2.6, 0.9 + i * 0.25);
+      });
     } else if (text === '退相干' || text === '退相干·自摸') {
       const tsumo = text !== '退相干';
       const drawn = g.players[seat].drawn;
@@ -3056,7 +3064,7 @@ export class Table3D {
 
   private awai3(): AwaiFx {
     if (!this.awaiFx) {
-      this.awaiFx = new AwaiFx(this.dim.tableHalf, this.style === '25d' ? 1 : 0.8);
+      this.awaiFx = new AwaiFx(this.style === '25d' ? 1 : 0.8);
       this.scene.add(this.awaiFx.group);
     }
     return this.awaiFx;
@@ -3122,24 +3130,40 @@ export class Table3D {
     return this.dim.tableHalf * 1.25;
   }
 
-  // 高维领域的网格和四维立方体、加速驱动的准星：开着就挂上
+  // 高维领域的黑暗、加速驱动的准星：开着就挂上
   private syncAwai(g: Game, view: SyncView): void {
     const v = view.awai;
     const playing = g.phase === 'turn' || g.phase === 'calls';
-    if (!v || !playing || (v.domain === null && v.accel === null)) {
-      this.awaiFx?.setDomain(false);
+    this.voidDark.set(!!v && playing && v.domain !== null);
+    if (!v || !playing || v.accel === null) {
       this.awaiFx?.setReticles(null);
       return;
     }
     const fx = this.awai3();
-    fx.setDomain(v.domain !== null);
     const accel = v.accel;
     fx.setReticles(accel === null ? null : [0, 1, 2, 3].filter((s) => s !== accel).map((s) => this.seatPoint(s, 0, 0.7, this.dim.pondZ + 2.6)));
   }
 
+  // 淡的黑暗：球涨到哪了；背景和雾跟着黑下去；涨满以后场地不画，退的时候再画回来
+  private updateVoid(dt: number): void {
+    const vd = this.voidDark;
+    if (!vd.active && this.voidSky === 0 && !this.voidFull) return;
+    vd.update(dt);
+    if (vd.full !== this.voidFull) {
+      this.voidFull = vd.full;
+      this.showVenue();
+    }
+    const sky = vd.sky;
+    if (Math.abs(sky - this.voidSky) > 0.002 || (sky === 0) !== (this.voidSky === 0) || (sky === 1) !== (this.voidSky === 1)) {
+      this.voidSky = sky;
+      this.applyRoom();
+    }
+  }
+
   // 每帧：引力波隔一阵再荡一道淡的，亮着的和了牌跟着闪；波扫到下一张和了牌时重摆一次；加速驱动留的那张牌上的星一闪一闪
   private updateAwai(dt: number): void {
-    this.awaiFx?.update(dt, this.renderer);
+    this.awaiFx?.update(dt);
+    this.updateVoid(dt);
     this.waves = this.waves.filter((w) => this.now - w.at < WAVE_LIFE);
     const sync = this.lastSync;
     if (!sync) return;
@@ -4155,9 +4179,11 @@ export class Table3D {
     return el;
   }
 
-  // 房间的颜色：本来的颜色往星空的深紫黑里压（初美的风越浓压得越暗），地板跟着一起
+  // 房间的颜色：本来的颜色往星空的深紫黑里压（初美的风越浓压得越暗），地板跟着一起；
+  // 淡的黑暗涨上来时再往全黑里压（手绘板开着时不压，照样是一张白纸）
   private applyRoom(): void {
     const c = this.roomBase.clone().lerp(GALE_VOID, this.roomDark);
+    if (this.voidSky > 0 && !this.sketch?.on) c.lerp(VOID_BLACK, this.voidSky);
     this.scene.background = c;
     if (this.scene.fog) (this.scene.fog as THREE.Fog).color.copy(c);
     (this.tableMats?.floor as THREE.MeshStandardMaterial | undefined)?.color.copy(c);

@@ -2180,6 +2180,8 @@ export class Venue {
     readonly spec: VenueSpec,
     frame: VenueFrame,
     aniso: number,
+    // 每个材质建好以后过一遍（牌桌拿它加「淡的黑暗涨上来」那几行，voidDark.ts）
+    patch?: (m: THREE.Material) => void,
   ) {
     const M = frame.scale;
     const FY = frame.floorY;
@@ -2260,6 +2262,7 @@ export class Venue {
     this.textures.push(atlasTex, floorTex);
     const basic = (map: THREE.Texture, extra: THREE.MeshBasicMaterialParameters = {}) => {
       const mat = new THREE.MeshBasicMaterial({ map, vertexColors: true, fog: false, ...extra });
+      patch?.(mat);
       this.mats.push(mat);
       return mat;
     };

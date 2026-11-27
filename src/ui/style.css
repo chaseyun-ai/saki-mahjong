@@ -646,22 +646,31 @@ button {
   animation: eye-in 0.6s ease-out both;
 }
 
-/* 淡的高维领域：黑暗笼罩牌桌。四周压暗、带一点星光，中间留亮，牌桌还看得清 */
+/* 淡的高维领域（2D 牌桌）：黑暗从下面慢慢涨上来，把牌桌四周吞掉，中间留亮，牌还看得清。牌桌上不铺别的。
+   3D、2.5D、俯视是牌桌里真的把场地吞掉（ui3d/voidDark.ts），不用这一层 */
+@property --awai-rise {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 130%;
+}
 .awai-dark::before {
   content: '';
   position: fixed;
   inset: 0;
   pointer-events: none;
   z-index: 29;
-  background:
-    radial-gradient(1.5px 1.5px at 12% 18%, rgba(255, 255, 255, 0.7), transparent),
-    radial-gradient(1px 1px at 82% 12%, rgba(255, 255, 255, 0.6), transparent),
-    radial-gradient(1.5px 1.5px at 90% 72%, rgba(200, 180, 255, 0.7), transparent),
-    radial-gradient(1px 1px at 6% 80%, rgba(255, 255, 255, 0.5), transparent),
-    radial-gradient(1px 1px at 30% 92%, rgba(200, 180, 255, 0.5), transparent),
-    radial-gradient(1px 1px at 70% 6%, rgba(255, 255, 255, 0.5), transparent),
-    radial-gradient(ellipse at 50% 52%, rgba(10, 4, 30, 0.12) 25%, rgba(8, 2, 24, 0.42) 62%, rgba(4, 0, 14, 0.72) 100%);
-  animation: eye-in 0.8s ease-out both;
+  background: radial-gradient(ellipse at 50% 52%, rgba(6, 2, 16, 0.1) 25%, rgba(4, 1, 12, 0.38) 62%, rgba(0, 0, 0, 0.86) 100%);
+  -webkit-mask-image: linear-gradient(to top, #000 calc(var(--awai-rise) - 30%), transparent var(--awai-rise));
+  mask-image: linear-gradient(to top, #000 calc(var(--awai-rise) - 30%), transparent var(--awai-rise));
+  animation: awai-rise 3.2s cubic-bezier(0.3, 0.2, 0.6, 1) both;
+}
+@keyframes awai-rise {
+  from {
+    --awai-rise: 0%;
+  }
+  to {
+    --awai-rise: 130%;
+  }
 }
 
 /* 淡的巨引力源（2D）：引力圆像一块透镜压在桌子中间。隔着它看，圆里的东西发暗、偏紫；几道旋臂慢慢转，
@@ -10297,81 +10306,7 @@ canvas.rii-sky {
   15% { opacity: 1; }
   100% { translate: var(--dx, 200px) var(--dy, 80px); opacity: 0; }
 }
-/* 高维领域（2D）：桌面压暗，两层发光的网格慢慢扭动，桌心一个转着的八角阵。按下时从她那边（--x、--y）铺开 */
-.awai2d-field {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  overflow: hidden;
-  z-index: 0;
-  opacity: 0;
-  background: radial-gradient(ellipse at 50% 50%, rgba(46, 20, 104, 0.24) 0%, rgba(18, 8, 54, 0.44) 60%, rgba(6, 2, 24, 0.62) 100%);
-  clip-path: circle(0% at var(--x, 50%) var(--y, 50%));
-  transition: opacity 0.9s ease;
-}
-.awai2d-field.on {
-  opacity: 1;
-  clip-path: circle(150% at var(--x, 50%) var(--y, 50%));
-  transition: clip-path 1.4s cubic-bezier(0.2, 0.7, 0.3, 1), opacity 0.3s ease;
-}
-.awai2d-field.on.instant {
-  transition: opacity 0.8s ease;
-}
-.awai2d-field i {
-  position: absolute;
-  inset: -30%;
-  background:
-    repeating-linear-gradient(0deg, rgba(160, 120, 255, 0.5) 0 1.5px, transparent 1.5px 56px),
-    repeating-linear-gradient(90deg, rgba(160, 120, 255, 0.5) 0 1.5px, transparent 1.5px 56px);
-  -webkit-mask-image: radial-gradient(ellipse at 50% 50%, #000 20%, transparent 62%);
-  mask-image: radial-gradient(ellipse at 50% 50%, #000 20%, transparent 62%);
-  animation: awai2d-grid-a 23s ease-in-out infinite alternate;
-}
-.awai2d-field i + i {
-  background:
-    repeating-linear-gradient(0deg, rgba(110, 200, 255, 0.3) 0 1px, transparent 1px 84px),
-    repeating-linear-gradient(90deg, rgba(110, 200, 255, 0.3) 0 1px, transparent 1px 84px);
-  animation: awai2d-grid-b 31s ease-in-out infinite alternate;
-}
-@keyframes awai2d-grid-a {
-  from { transform: rotate(-7deg) skew(7deg, -3deg) scale(1.02); }
-  50% { transform: rotate(3deg) skew(-5deg, 5deg) scale(1.12); }
-  to { transform: rotate(9deg) skew(4deg, -6deg) scale(1.04); }
-}
-@keyframes awai2d-grid-b {
-  from { transform: rotate(18deg) skew(-8deg, 4deg) scale(1.1); }
-  50% { transform: rotate(8deg) skew(6deg, -4deg) scale(1); }
-  to { transform: rotate(-4deg) skew(-3deg, 7deg) scale(1.14); }
-}
-.awai2d-field b,
-.awai2d-field b::before,
-.awai2d-field b::after {
-  position: absolute;
-  box-sizing: border-box;
-  border: 1.5px solid rgba(190, 160, 255, 0.5);
-  box-shadow: 0 0 14px rgba(140, 100, 255, 0.45), inset 0 0 14px rgba(140, 100, 255, 0.3);
-}
-.awai2d-field b {
-  left: 50%;
-  top: 50%;
-  width: 430px;
-  height: 430px;
-  margin: -215px 0 0 -215px;
-  animation: awai2d-cube 48s linear infinite;
-}
-.awai2d-field b::before,
-.awai2d-field b::after {
-  content: '';
-  inset: -1.5px;
-}
-.awai2d-field b::before {
-  transform: rotate(45deg);
-}
-.awai2d-field b::after {
-  inset: 62px;
-  border-color: rgba(120, 210, 255, 0.4);
-  animation: awai2d-cube 19s linear infinite reverse;
-}
+/* 准星转圈用的 */
 @keyframes awai2d-cube {
   to { transform: rotate(360deg); }
 }
@@ -10535,9 +10470,7 @@ canvas.rii-sky {
   .stars2d-neb,
   .stars2d-layer,
   .stars2d-beacon .star,
-  .awai2d-field i,
-  .awai2d-field b,
-  .awai2d-field b::after {
+  .awai-dark::before {
     animation: none;
   }
   .awai2d-reticle {

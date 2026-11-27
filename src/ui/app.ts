@@ -3468,9 +3468,10 @@ export class App {
     this.syncNet(NET_CATCHUP);
     // 美穗子睁开右眼：画面罩一层蓝色
     this.root.classList.toggle('mihoko-eye', !!this.game && this.eyeOpen() && !this.vision);
-    // 淡的高维领域：黑暗笼罩牌桌（所有人都看得到）；巨引力源：2D 牌桌中间一个黑色引力圆（3D 画在桌面上）
+    // 淡的高维领域：黑暗从下面涨上来，把牌桌四周吞掉（所有人都看得到；3D、2.5D 是牌桌里真的把场地吞掉，见 ui3d/voidDark.ts）；
+    // 巨引力源：2D 牌桌中间一个黑色引力圆（3D 画在桌面上）
     const playing = !!this.game && (this.game.phase === 'turn' || this.game.phase === 'calls');
-    this.root.classList.toggle('awai-dark', playing && awaiDomainOn(this.game!));
+    this.root.classList.toggle('awai-dark', playing && !this.table3d && awaiDomainOn(this.game!));
     this.root.classList.toggle('awai-source', playing && !this.table3d && awaiSourceOn(this.game!));
     if (this.table3d) {
       this.render3d();
@@ -4197,7 +4198,6 @@ export class App {
     if (!this.stars2dFx || !this.stars2dFx.fx.isConnected) {
       this.stars2dFx = new Stars2D();
       host.prepend(this.stars2dFx.sky);
-      this.stars2dFx.sky.after(this.stars2dFx.field);
       host.append(this.stars2dFx.fx);
     }
     return this.stars2dFx;
@@ -4234,7 +4234,8 @@ export class App {
     }
   }
 
-  // 每次重画：高维领域的网格铺着没有，加速驱动的准星挂在另外三家头像上没有；引力波开着时隔几秒再荡一圈淡的
+  // 每次重画：加速驱动的准星挂在另外三家头像上没有；引力波开着时隔几秒再荡一圈淡的
+  // （高维领域的黑暗是整个画面上的一层，见 render 里的 awai-dark）
   private awaiField2d(): void {
     const g = this.game;
     if (!g || this.table3d) return;
@@ -4245,10 +4246,9 @@ export class App {
       this.wave2dTimer = 0;
     }
     // 这一局没人开过这几个技能、也没铺过星空：不用为它建这一层
-    if (!this.stars2dFx && (!v || (v.domain === null && v.accel === null && wave === null))) return;
+    if (!this.stars2dFx && (!v || (v.accel === null && wave === null))) return;
     const fx = this.stars2dLayer();
     if (!fx) return;
-    fx.setField(!!v && v.domain !== null);
     const accel = v?.accel ?? null;
     fx.setReticles(accel === null ? null : [0, 1, 2, 3].filter((s) => s !== accel).map((s) => this.starSeat2d(fx, s)));
     if (wave !== null && !this.wave2dTimer) {
@@ -4328,7 +4328,7 @@ export class App {
   // 大星淡的技能发动那一下，只管 2D 牌桌（3D、2.5D 在牌桌里放，见 Table3D.awaiSkillFx）：
   // 平行宇宙——整张桌子晃着错开、白光一闪翻到左右颠倒的另一边，再翻回来（style.css 的 awai-parallel），这段时间牌局等着；
   // 时间迟滞——另外三家头像上落一圈冷蓝的光；星符汇聚——桌子上方北斗七星一颗颗亮起来，挂到这一局结束；
-  // 高维领域——暗紫的波从她那边推过整张桌子，桌面压暗、浮出两层慢慢扭动的网格（awaiField2d），被压住的人头像上盖封印；
+  // 高维领域——黑暗从下面涨上来把牌桌四周吞掉（style.css 的 awai-dark），牌桌上不放别的，只在被压住的人头像上盖封印；
   // 退相干——三团错开的光合成一颗；引力波——一圈圈涟漪从她那边荡开，之后隔几秒再荡一圈淡的；
   // 加速驱动——三颗流星扎到另外三家，之后他们头像上各挂一个转着的准星；巨引力源——整张桌子往中间拧一下（awai-kick），一圈圈光往桌心收
   private awaiSkillFx2d(seat: number, text: string): void {
@@ -4360,11 +4360,7 @@ export class App {
         fx.comet({ x: mid.x + x * span * 0.5, y: mid.y - span * 0.23 + y * span * 0.5 }, { x: home.x + (i - 3) * span * 0.03, y: home.y }, { delay: 7 * 0.16 + 0.15 + i * 0.07, dur: 0.45, lift: 20, size: 30 });
       });
     } else if (text === '高维领域') {
-      fx.flare(home, span * 0.3, 1, '#8a5cff', 0.8, 0.8);
-      fx.ring(home, far, 1.3, '#6a3cff');
-      fx.ring(home, far, 1.5, '#3a1e8a', 0.2);
-      // 网格从她那边铺开；管牌山的能力被压住的人，头像上各盖一个封印
-      fx.setField(true, home);
+      // 管牌山的能力被压住的人，头像上各盖一个封印
       const g = this.game!;
       others.forEach((s, i) => {
         const a = g.abilities[s];
