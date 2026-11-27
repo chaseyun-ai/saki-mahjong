@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AWAI } from '../src/abilities/awai';
 import { CHARACTERS } from '../src/abilities/characters';
-import { NELLY, NELLY_REMAKE, nellyDue, nellyPool, nellyRemade, nellyRemakePlan, nellyTier } from '../src/abilities/nelly';
+import { NELLY, NELLY_REMAKE, nellyBlindPlan, nellyDue, nellyPool, nellyRemade, nellyRemakePlan, nellyTier } from '../src/abilities/nelly';
 import { planBest, planRecipe } from '../src/abilities/nellyRecipe';
 import { chooseAction } from '../src/ai/ai';
 import { Game } from '../src/engine/game';
@@ -40,7 +40,7 @@ function play(seed: number, ids: string[], setup: (g: Game, me: number) => void,
 }
 
 describe('涅莉（重做）', () => {
-  it('电脑排运势：一局押 1 点，坐庄的局先，剩下的从最后一局往前，别人最强的局不排；局比点数少只押局数那么多', () => {
+  it('（以前的电脑排法，现在开局盲押不用了）一局押 1 点，坐庄的局先，剩下的从最后一局往前，别人最强的局不排；局比点数少只押局数那么多', () => {
     expect(nellyRemakePlan(8, [1, 5])).toEqual([0, 1, 0, 0, 0, 1, 0, 1]);
     expect(nellyRemakePlan(8, [1, 5], [6, 7])).toEqual([0, 1, 0, 0, 1, 1, 0, 0]);
     expect(nellyRemakePlan(4, [2])).toEqual([0, 0, 1, 1].map((v, i) => (i === 1 ? 1 : v)));
@@ -48,11 +48,17 @@ describe('涅莉（重做）', () => {
     expect(nellyRemakePlan(8, [0, 4]).reduce((a, b) => a + b, 0)).toBe(NELLY_REMAKE.total);
   });
 
-  it('开场 3 点；分运势要分完（一局战押 1 到 3 点都行），不能多分；电脑和没选初版的玩家都是重做，选了初版是原来的 10 点', () => {
+  it('开场 3 点，开局盲押在最后三局（玩家也不用分）；分运势的检查还在（一局战押 1 到 3 点都行），不能多分；电脑和没选初版的玩家都是重做，选了初版是原来的 10 点', () => {
     const g = new Game({ seed: 3, format: 'south', players: LINEUPS[0].map((id, i) => ({ name: id, ability: byId(id).ability, manual: i === 0 })) });
     const ab = g.abilities[0]!;
     expect(nellyRemade(g, 0)).toBe(true);
     expect(nellyPool(g, 0)).toBe(3);
+    // 开局盲押：玩家也不弹分配面板，3 点自动押最后三局
+    expect(ab.preDeal!(g, 0)).toEqual([]);
+    expect((g.abilityGameState[0] as { plan?: number[] }).plan).toEqual([0, 0, 0, 0, 0, 1, 1, 1]);
+    expect(nellyBlindPlan(8)).toEqual([0, 0, 0, 0, 0, 1, 1, 1]);
+    expect(nellyBlindPlan(4)).toEqual([0, 1, 1, 1]);
+    expect(nellyBlindPlan(1)).toEqual([1]);
     const vals = (xs: number[]) => Object.fromEntries(xs.map((v, i) => [`slot${i}`, v]));
     expect(ab.preDealCheck!(g, 0, vals([0, 1, 0, 0, 0, 1, 0, 1]))).toBeNull();
     expect(ab.preDealCheck!(g, 0, vals([0, 0, 0, 0, 0, 3, 0, 0]))).toBeNull();
@@ -121,7 +127,8 @@ describe('涅莉（重做）', () => {
     console.log(`重做押 1 点：${bets} 局，第 7 巡自摸三倍满 ${onTime} 局，没被先和却没准时 ${missed} 局，役种组合 ${combos.size} 种：${[...combos].join('，')}`);
     expect(bets).toBeGreaterThan(20);
     expect(missed).toBeLessThanOrEqual(1);
-    expect(onTime / bets).toBeGreaterThan(0.85);
+    // 开局盲押在最后三局：后面的局别人也拼（爽的最后两局、尧深的收获局……），准时的少一点
+    expect(onTime / bets).toBeGreaterThan(0.75);
     expect(combos.size).toBeGreaterThan(8);
   }, 240000);
 

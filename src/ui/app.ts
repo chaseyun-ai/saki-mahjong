@@ -759,7 +759,7 @@ export class App {
     // 大星淡：重做 / 初版（MatchSettings.awaiClassic），只管自己用的淡
     if (id === 'awai') return `<div class="sf-form">版本：${btn(false, '重做', '连招只算跳满（12000 / 18000），星符汇聚约一半做得成')}${btn(true, '初版', '重做之前的淡：连招不限点数，星符汇聚每次都凑得成')}</div>`;
     // 涅莉：重做 / 初版（MatchSettings.nellyClassic），只管自己用的涅莉
-    if (id === 'nelly') return `<div class="sf-form">版本：${btn(false, '重做', '开场 3 点运势，押了的局第 7 巡一发自摸三倍满（叠着押每点晚 6 巡），役种换着做')}${btn(true, '初版', '重做之前的涅莉：开场 10 点，押 1/2/3 点做 3 番–满贯/跳满/三倍满')}</div>`;
+    if (id === 'nelly') return `<div class="sf-form">版本：${btn(false, '重做', '开场盲押 3 点运势，自动押最后三局，每局第 7 巡一发自摸三倍满，役种换着做')}${btn(true, '初版', '重做之前的涅莉：开场 10 点，押 1/2/3 点做 3 番–满贯/跳满/三倍满')}</div>`;
     return `<div class="sf-form">开局：${btn(false, '常态', '点数变动 10 万后治水')}${btn(true, '治水', '开局就是治水')}</div>`;
   }
 

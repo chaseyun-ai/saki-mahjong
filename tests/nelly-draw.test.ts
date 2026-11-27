@@ -1,27 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { CHARACTERS } from '../src/abilities/characters';
-import { nellyTier } from '../src/abilities/nelly';
+import { nellyDrawsToWin, nellyPool, nellyTier } from '../src/abilities/nelly';
 import { chooseAction } from '../src/ai/ai';
 import { Game } from '../src/engine/game';
 import { Rng } from '../src/engine/rng';
 
 // 涅莉（重做）押了运势的局为什么会荒牌流局（scripts/nelly-remake.ts 那样：另外三家随机抽、座位随机，南风战）
-// 这几个种子改之前都是她押了的局荒牌流局
 const nelly = CHARACTERS.find((c) => c.id === 'nelly')!;
-interface Bet { round: number; slot: number; bet: number; kind: string; reason?: string; won: boolean }
-function play(seed: number, plan?: number[]) {
+function play(seed: number, plan: number[] | undefined, watch: (g: Game, me: number, s: number, a: ReturnType<typeof chooseAction>) => void, setup?: (g: Game, me: number) => void) {
   const rng = new Rng(seed * 977);
   const others = rng.shuffle(CHARACTERS.filter((c) => c.id !== 'nelly')).slice(0, 3);
   const order = rng.shuffle([nelly, ...others]);
   const me = order.indexOf(nelly);
   const g = new Game({ seed, format: 'south', players: order.map((c) => ({ name: c.name, ability: c.ability })) });
   if (plan) (g.abilityGameState[me] as { plan?: number[] }).plan = plan;
-  const bets: Bet[] = [];
-  g.onEvent((e) => {
-    if (e.type !== 'roundEnd') return;
-    const bet = nellyTier(g, me);
-    if (bet > 0) bets.push({ round: g.round, slot: g.roundWind * 4 + g.roundNumber, bet, kind: e.result.kind, reason: e.result.reason, won: e.result.wins.some((w) => w.seat === me) });
-  });
+  setup?.(g, me);
   let steps = 0;
   while (g.phase !== 'gameEnd' && ++steps < 40000) {
     if (g.phase === 'roundEnd') {
@@ -29,36 +22,61 @@ function play(seed: number, plan?: number[]) {
       continue;
     }
     const s = g.waitingSeats()[0];
-    g.act(s, chooseAction(g, s, order[s].ai));
+    const a = chooseAction(g, s, order[s].ai);
+    watch(g, me, s, a);
+    g.act(s, a);
   }
-  return bets;
 }
 
 describe('涅莉（重做）押了运势的局不再荒牌流局', () => {
-  it('一发被吃掉、里宝牌凑不到三倍满：立直以后照样自摸（以前不到三倍满不和，听的牌摸光了荒牌流局）', () => {
-    for (const [seed, round] of [
-      [69, 2],
-      [358, 6],
-      [392, 4],
-    ]) {
-      const b = play(seed).find((x) => x.round === round)!;
-      expect(b.bet, `种子 ${seed}`).toBe(1);
-      expect(b.won, `种子 ${seed}`).toBe(true);
-    }
-  });
+  it('立直以后过了该和的那一巡，摸到和了牌就自摸（以前不到三倍满不和，听的牌摸光了荒牌流局）', () => {
+    let chances = 0;
+    let skipped = 0;
+    for (let seed = 1; seed <= 12; seed++)
+      play(seed, [1, 1, 1, 1, 1, 1, 1, 1], (g, me, s, a) => {
+        if (s !== me || g.phase !== 'turn' || nellyTier(g, me) <= 0 || !g.players[me].riichi || nellyDrawsToWin(g, me) > 0) return;
+        if (!g.legalActions(s).some((x) => x.type === 'tsumo')) return;
+        chances++;
+        if (a.type !== 'tsumo') skipped++;
+      });
+    expect(chances).toBeGreaterThan(15);
+    expect(skipped).toBe(0);
+  }, 120000);
 
-  it('叠着押 3 点等最后一次摸牌：她立直以后到那一次摸牌之间谁都鸣不了，碰牌跳不过她那一巡', () => {
-    const b = play(91, [0, 0, 0, 3, 0, 0, 0, 0]).find((x) => x.bet === 3)!;
-    expect(b.kind).toBe('win');
-    expect(b.won).toBe(true);
-  });
+  it('她立直以后到该和的那一次摸牌之间谁都鸣不了（一发不被吃碰打断，叠着押等最后一次摸牌也不会被碰牌跳过）', () => {
+    let windows = 0;
+    let calls = 0;
+    for (let seed = 1; seed <= 12; seed++)
+      play(seed, seed % 2 ? [1, 1, 1, 1, 1, 1, 1, 1] : [0, 0, 0, 3, 0, 0, 0, 3], () => {}, (g, me) => {
+        const open = () => {
+          const p = g.players[me];
+          return nellyTier(g, me) > 0 && (p.riichi || p.riichiPending) && nellyDrawsToWin(g, me) === 1;
+        };
+        g.onEvent((e) => {
+          if (g.phase === 'roundEnd') return;
+          if (e.type === 'discard' && e.seat !== me && open()) {
+            windows++;
+            for (let o = 0; o < 4; o++) if (o !== me) expect(g.callsFrozen(o)).toBe(true);
+          }
+          if (e.type === 'call' && e.seat !== me && open()) calls++;
+        });
+      });
+    expect(windows).toBeGreaterThan(20);
+    expect(calls).toBe(0);
+  }, 120000);
 
-  it('别人九种九牌途中流局：押的运势退回来，本场重打的这一局照样押着', () => {
-    const bets = play(57);
-    const i = bets.findIndex((x) => x.reason === '九种九牌');
-    expect(i).toBeGreaterThanOrEqual(0);
-    const again = bets[i + 1];
-    expect(again.slot).toBe(bets[i].slot);
-    expect(again.bet).toBe(bets[i].bet);
+  it('途中流局（别人九种九牌之类）：押的运势退回来，本场重打的这一局照样押着；荒牌流局不退', () => {
+    // 一局战：盲押只有这一局，押 1 点
+    const g = new Game({ seed: 5, format: 'one', players: ['nelly', 'izumi', 'izumi', 'izumi'].map((id) => ({ name: id, ability: CHARACTERS.find((c) => c.id === id)!.ability })) });
+    expect(nellyTier(g, 0)).toBe(1);
+    expect(nellyPool(g, 0)).toBe(0);
+    const ab = g.abilities[0]!;
+    ab.onRoundEnd!(g, 0, { kind: 'abortive', reason: '九种九牌', wins: [], tenpai: [false, false, false, false], deltas: [0, 0, 0, 0] });
+    const gs = g.abilityGameState[0] as { used?: number[]; spent?: number };
+    expect(gs.used).not.toContain(0);
+    expect(gs.spent).toBe(0);
+    expect(nellyPool(g, 0)).toBe(1);
+    ab.onRoundEnd!(g, 0, { kind: 'exhaustive', wins: [], tenpai: [false, false, false, false], deltas: [0, 0, 0, 0] });
+    expect(gs.spent).toBe(0);
   });
 });

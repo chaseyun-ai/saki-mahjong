@@ -35,7 +35,8 @@ import { PRIORITY, type Ability, type PreDealOption } from './types';
 // 等自己坐庄的局押下去；别人能力最强的局（优希的东场、尧深的收获局、爽最后两局）不押；一样多就往后留。
 // 押了运势的局门清做大，到那一巡之前不和，牌不够大先不和。
 // （NELLY.charge 是 null 时照原来的 nellyAiBet：坐庄押 3 点，后面坐庄的局留着，多出来的落后或快结束时押）
-// 重做（试验，NELLY_REMAKE）：开场 3 点运势，东一局发牌前照样分到这一场的各局（每局 0–3 点），之后不能改。押了运势的局就是三倍满的局：
+// 重做（试验，NELLY_REMAKE）：开场 3 点运势，开局盲押：自动押在这一场的最后三局，每局 1 点（nellyBlindPlan，玩家电脑都一样，不弹分配面板）。
+// 下面叠着押的规矩还留着（脚本里 PLAN 能试），正常对局里用不到。押了运势的局就是三倍满的局：
 // - 押 1 点：第 7 巡（她第 7 次摸牌）自摸三倍满，前一巡立直、一发自摸。同一局叠着押，每多 1 点晚 6 巡：2 点第 13 巡，
 //   3 点第 19 巡（一局里摸不到那么多次，就是她最后一次摸牌，海底也算）；七姐妹押几点封几家，叠着押换来多封几家
 // - 三倍满照配牌挑做法（nellyRecipe）：所有 4 组面子加雀头、七对子的做法摸一遍，挑役多、役大、这一场前面没做过的役
@@ -234,7 +235,7 @@ export function nellyAiPlan(slots: number, dealers: number[], hot: number[] = []
 // 开场的运势（重做 3 点，初版 10 点）
 const planTotal = (g: Game, seat: number) => (nellyRemade(g, seat) ? NELLY_REMAKE.total : NELLY.plan!.total);
 
-// 重做的电脑排法：一局押 1 点（叠着押只会晚和），坐庄的局先（三倍满庄家 36000），剩下的从最后一局往前排，别人最强的局不排。
+// （以前）重做的电脑排法，现在开局盲押（nellyBlindPlan）不用了：一局押 1 点（叠着押只会晚和），坐庄的局先（三倍满庄家 36000），剩下的从最后一局往前排，别人最强的局不排。
 // 局比点数少（一局战）就只押局数那么多，剩下的不用
 export function nellyRemakePlan(slots: number, dealers: number[], hot: number[] = [], total = NELLY_REMAKE.total): number[] {
   const plan = Array.from({ length: slots }, () => 0);
@@ -251,8 +252,15 @@ export function nellyRemakePlan(slots: number, dealers: number[], hot: number[] 
   return plan;
 }
 
+// 重做：开局盲押，3 点自动押在最后三局，每局 1 点（半庄南二、南三、南四，东风战东二到东四；局比点数少就每局 1 点）。
+// 玩家和电脑都一样，不用分配，也不看配牌、坐不坐庄
+export function nellyBlindPlan(slots: number, total = NELLY_REMAKE.total): number[] {
+  return Array.from({ length: slots }, (_, i) => (i >= slots - total ? 1 : 0));
+}
+
 const planFor = (g: Game, seat: number) => {
   const slots = nellySlots(g);
+  if (nellyRemade(g, seat)) return nellyBlindPlan(slots);
   const all = Array.from({ length: slots }, (_, i) => i);
   return (nellyRemade(g, seat) ? nellyRemakePlan : nellyAiPlan)(
     slots,
@@ -325,7 +333,7 @@ function tierOf(g: Game, seat: number): number {
   const gs = gameStateOf(g, seat);
   if (NELLY.plan) {
     // 开局排好的：照这一局排的押；这一局用过了（连庄、流局重打的本场）就不再押。玩家没排就是一点都没排
-    gs.plan ??= g.manual[seat] ? [] : planFor(g, seat);
+    gs.plan ??= g.manual[seat] && !nellyRemade(g, seat) ? [] : planFor(g, seat);
     gs.used ??= [];
     const slot = g.roundWind * 4 + g.roundNumber;
     const bet = gs.used.includes(slot) ? 0 : Math.max(0, Math.min(NELLY.maxBet, gs.plan[slot] ?? 0));
@@ -1317,13 +1325,14 @@ const planText = (plan: number[]) =>
 
 // 开局分运势的界面上那段说明
 export function nellyPlanNote(g: Game, seat: number): string {
-  if (nellyRemade(g, seat))
-    return `把 ${NELLY_REMAKE.total} 点运势分到这一场的各局，开局排好就不能改：押了的局${dueText(1)}（前一巡立直）一发自摸三倍满，和牌挡不住；同一局叠着押，每多 1 点晚 ${NELLY_REMAKE.delay} 巡（2 点${dueText(2)}，3 点到她${dueText(3)}），七姐妹押几点封几家。连庄、荒牌流局重打的本场不再用（途中流局押的退回来，重打的本场照样押着）；比赛提前结束，排在后面的就浪费了。先按电脑的排法填好了，可以改。`;
+  if (nellyRemade(g, seat)) return BLIND_TEXT;
   return `把运势分到这一场的各局（每局最多 ${NELLY.maxBet} 点），开局排好就不能改：1 点朝 3 番到满贯，2 点朝跳满，3 点朝三倍满、和牌挡不住。连庄、荒牌流局重打的本场不再用（途中流局押的退回来，重打的本场照样押着）；比赛提前结束，排在后面的就浪费了。先按电脑的排法填好了，可以改。`;
 }
 
+const BLIND_TEXT = `开局盲押：${NELLY_REMAKE.total} 点运势自动押在这一场的最后三局，每局 1 点（半庄南二、南三、南四，东风战东二到东四），不用分配；连庄、荒牌流局重打的本场不再用（途中流局押的退回来，重打的本场照样押着），比赛提前结束就浪费了`;
+
 // 选人页照选的版本显示：重做的说明、初版的说明
-export const NELLY_REMAKE_TEXT = `开场 ${NELLY_REMAKE.total} 点运势，东一局发牌前分到这一场的各局（每局最多 ${NELLY.maxBet} 点），之后不能改；连庄、荒牌流局重打的本场不再用（途中流局押的退回来，重打的本场照样押着）。押了运势的局${dueText(1)}（前一巡立直）一发自摸三倍满，役种照配牌换着做（平和、断幺九、三色、一气通贯、全带幺九、三暗刻、役牌、七对子……），宝牌、里宝牌只补差的番数，这一局她的和牌别人挡不住；同一局叠着押，每多 1 点晚 ${NELLY_REMAKE.delay} 巡（2 点${dueText(2)}，3 点到她${dueText(3)}），七姐妹多封一家。手里还有运势就看得出别人听没听牌。七姐妹一场 ${NELLY.sisters} 次、不恢复：押了运势的局自动开着，每有一家听牌用掉一次给他上软封印，这一局他摸不到和了牌（自摸不了），别人打出来的照样能荣和；押几点最多封几家。押了运势的局别人一向听时也摸不到让她听牌的牌。`;
+export const NELLY_REMAKE_TEXT = `${BLIND_TEXT}。押了运势的局${dueText(1)}（前一巡立直）一发自摸三倍满，役种照配牌换着做（平和、断幺九、三色、一气通贯、全带幺九、三暗刻、役牌、七对子……），宝牌、里宝牌只补差的番数，这一局她的和牌别人挡不住，七姐妹封一家。手里还有运势就看得出别人听没听牌。七姐妹一场 ${NELLY.sisters} 次、不恢复：押了运势的局自动开着，每有一家听牌用掉一次给他上软封印，这一局他摸不到和了牌（自摸不了），别人打出来的照样能荣和。押了运势的局别人一向听时也摸不到让她听牌的牌。`;
 export const NELLY_CLASSIC_TEXT = `${NELLY.plan ? `开场 ${NELLY.plan.total} 点运势，东一局发牌前分到这一场的各局（每局最多 ${NELLY.maxBet} 点），之后不能改；连庄、荒牌流局重打的本场不再用（途中流局押的退回来，重打的本场照样押着），比赛提前结束后面的就浪费了` : NELLY.charge ? `运势是攒出来的：开场 ${NELLY.charge.start} 点，每忍一局（没押运势的局）打完攒 ${NELLY.charge.gain} 点，最多攒 ${NELLY.charge.cap} 点` : `开场 ${NELLY.start} 点运势，每打满 ${NELLY.every} 局恢复 1 点`}。押了运势的局（配牌照常发）：1 点进张朝 3 番到满贯发展，第 ${NELLY.turn[1]} 巡左右和；2 点朝跳满，第 ${NELLY.turn[2]} 巡左右和；3 点朝三倍满（混一色加宝牌刻子，玄在场做清一色），第 ${NELLY.turn[3]} 巡左右立直一发自摸，这一局她的和牌别人挡不住。手里还有运势就看得出别人听没听牌。七姐妹一场 ${NELLY.sisters} 次、不恢复：押了运势的局自动开着，每有一家听牌用掉一次给他上软封印，这一局他摸不到和了牌（自摸不了），别人打出来的照样能荣和；押几点最多封几家。押了运势的局别人一向听时也摸不到让她听牌的牌，听牌慢一些。`;
 
 export const nellyAbility: Ability = {
@@ -1576,6 +1585,11 @@ export const nellyAbility: Ability = {
   preDeal(g, seat): PreDealOption[] {
     const gs = gameStateOf(g, seat);
     if (NELLY.plan) {
+      // 重做：盲押，自动押最后三局，不用排
+      if (nellyRemade(g, seat)) {
+        gs.plan ??= planFor(g, seat);
+        return [];
+      }
       // 只在开局排一次
       if (gs.plan) return [];
       const base = planFor(g, seat);
