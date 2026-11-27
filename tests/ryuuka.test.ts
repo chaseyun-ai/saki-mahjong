@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { CHARACTERS } from '../src/abilities/characters';
 import { kyoukoBreaking } from '../src/abilities/kyouko';
-import { RYUUKA, ryuukaGuided, ryuukaMugoku, ryuukaMugokuHands, ryuukaMugokuLeft, ryuukaPillow, ryuukaPillowLeft, ryuukaRoute, ryuukaRouteStep, ryuukaSeeking, ryuukaSetRoute } from '../src/abilities/ryuuka';
+import { dangerKinds } from '../src/abilities/hiroe';
+import { RYUUKA, ryuukaGuided, ryuukaMugoku, ryuukaMugokuHands, ryuukaMugokuLeft, ryuukaPillow, ryuukaPillowLeft, ryuukaRoute, ryuukaRouteStep, ryuukaSeeking, ryuukaSensesTenpai, ryuukaSetRoute } from '../src/abilities/ryuuka';
 import { chooseAction } from '../src/ai/ai';
 import { PILLOW, PillowPending, findPillowRoute } from '../src/ai/pillow';
 import { HanchanSim } from '../src/story/hanchanSim';
 import { Game } from '../src/engine/game';
+import { shanten } from '../src/engine/shanten';
+import { kindOf, toCounts } from '../src/engine/tiles';
 
 const byId = (id: string) => CHARACTERS.find((c) => c.id === id)!;
 
@@ -369,6 +372,64 @@ describe('清水谷龙华：无极天', () => {
     expect(ryuukaMugoku(g, me)).toBe(true);
     expect(ryuukaMugokuLeft(g, me)).toBe(RYUUKA.mugokuTimes - 1);
   });
+
+  it('电脑的龙华开着无极天：看得出哪张会放铳，有人立直、听牌也不弃和拆手牌，不放铳的牌照样往前打', () => {
+    const keep = RYUUKA.mugokuHands;
+    // 整场都开着无极天，只为了多攒几次「有人听牌时轮到她打牌」
+    RYUUKA.mugokuHands = 999;
+    try {
+      let threat = 0;
+      let dodged = 0;
+      for (let seed = 1; seed <= 6; seed++) {
+        const ids = ['ryuuka', 'saki', 'kuro', 'hiroe'];
+        for (let i = 0; i < seed % 4; i++) ids.push(ids.shift()!);
+        const seats = ids.map(byId);
+        const me = ids.indexOf('ryuuka');
+        const g = new Game({ seed, format: 'east', players: seats.map((c) => ({ name: c.id, ability: c.ability })) });
+        Object.assign(g.abilityGameState[me], { mugokuAt: 0, mugokuUsed: RYUUKA.mugokuTimes });
+        let steps = 0;
+        while (g.phase !== 'gameEnd' && ++steps < 20000) {
+          if (g.phase === 'roundEnd') {
+            g.nextRound();
+            continue;
+          }
+          if (g.phase === 'postdeal') {
+            g.deal();
+            continue;
+          }
+          const s = g.waitingSeats()[0];
+          const a = chooseAction(g, s, seats[s].ai);
+          const p = g.players[me];
+          const sensed = [0, 1, 2, 3].some((o) => o !== me && (g.seesRiichi(o, me) || ryuukaSensesTenpai(g, o, me)));
+          if (s === me && g.phase === 'turn' && a.type === 'discard' && !p.riichi && ryuukaMugoku(g, me) && sensed) {
+            const danger = dangerKinds(g, me);
+            const counts = toCounts(p.hand);
+            const shOf = (t: number) => {
+              counts[kindOf(t)]--;
+              const sh = shanten(counts, p.melds.length);
+              counts[kindOf(t)]++;
+              return sh;
+            };
+            const safe = g.legalActions(me).flatMap((x) => (x.type === 'discard' && !x.riichi && !danger.has(kindOf(x.tile)) ? [x.tile] : []));
+            if (safe.length) {
+              threat++;
+              // 不打放铳的牌
+              expect(danger.has(kindOf(a.tile))).toBe(false);
+              // 也不拆手牌：不放铳的牌里挑向听最少的打，和没人听牌时一样往前打
+              expect(shOf(a.tile)).toBe(Math.min(...safe.map(shOf)));
+              if (danger.size) dodged++;
+            }
+          }
+          g.act(s, a);
+        }
+      }
+      expect(threat).toBeGreaterThan(30);
+      // 确实碰上了有放铳的牌要躲的时候
+      expect(dodged).toBeGreaterThan(10);
+    } finally {
+      RYUUKA.mugokuHands = keep;
+    }
+  }, 180000);
 
   it('全国大赛后台的别桌：电脑的龙华借了膝枕，一小段一小段地演算完再往下打；分几次算、什么时候算，结果都一样', () => {
     // 一小段一小段地算和一口气算（findPillowRoute）找到的路线一样

@@ -458,6 +458,9 @@ function chooseTurn(g: Game, seat: number, legal: Action[], style: AiStyle): Act
   const angel = style.angel && nodokaAngel(g, seat);
   // 龙华的无极天：读得出别人听什么
   const mugoku = style.mugoku && ryuukaMugoku(g, seat);
+  // 无极天读得准：哪张打出去会被谁荣和她都知道，不放铳的牌对她就是安全牌（不照一般人那样按筋、壁估），
+  // 有人立直、听牌也不弃和拆手牌，照样挑不放铳的牌往前打（见下面的 riskOf 和弃和那一段）
+  const mugokuRead = mugoku && !sealed;
   // 怜的一巡先见：看得到这一巡谁会荣和她打的牌（振听、没役的不算）。玩家操作的怜托管时不替玩家读
   const tokiRead = !sealed && style.foresightRead && !g.manual[seat] && foresees(g, seat);
   const reader = !sealed && (style.reads || style.memory || eyeReads || (style.mirror && teruMirrored(g, seat)) || angel || mugoku || tokiRead);
@@ -528,8 +531,8 @@ function chooseTurn(g: Game, seat: number, legal: Action[], style: AiStyle): Act
   const safeWinds = style.winds && !sealed && !g.quelled(seat) && hatsumiSafeWinds(g, seat);
   // 照：镜子照得进去的立直家，她知道他听什么。不是铳牌的牌对他绝对安全，不照一般人那样按筋、壁估
   const mirrorRead = mirrorOnly && reader && TERU.readFold ? teruReads(g, seat) : null;
-  // 怜：看得到这张这一巡不会放铳，就不按筋、壁估危险（别的牌都当安全牌，有人立直也照样往前打）
-  const riskOf = (t: number, k: Kind) => (tokiRead ? (readDanger!.has(k) ? 10 : 0) : mirrorRead?.has(t) ? (readDanger!.has(k) ? 10 : 0) : safeWinds && (k === WEST || k === SOUTH) && g.binds(seat, t) ? Math.min(1, eyeRisk(t, k)) : eyeRisk(t, k));
+  // 怜：看得到这张这一巡不会放铳，就不按筋、壁估危险（别的牌都当安全牌，有人立直也照样往前打）。龙华的无极天也一样
+  const riskOf = (t: number, k: Kind) => (tokiRead || mugokuRead ? (readDanger!.has(k) ? 10 : 0) : mirrorRead?.has(t) ? (readDanger!.has(k) ? 10 : 0) : safeWinds && (k === WEST || k === SOUTH) && g.binds(seat, t) ? Math.min(1, eyeRisk(t, k)) : eyeRisk(t, k));
   // 小莳的稻荷神：进张几乎都是手里最多的那一门。别的花色的搭子、单张的字牌等不来，
   // 向听只按这一门的进张算（别处现成的面子、雀头照用），进张也只数这一门的
   const harvest = style.gods ? komakiHarvestSuit(g, seat) : null;
@@ -854,7 +857,9 @@ function chooseTurn(g: Game, seat: number, legal: Action[], style: AiStyle): Act
   // 明华：要不要弃和看现在真的差几张（要来的场风还没到手）
   const foldSh = best.real;
   const thinTenpai = foldSh === 0 && riichiOn && best.risk >= 8 && best.uke <= 4 && !(style.badWait && !sealed && best.bad);
-  if (!declared && threats(g, seat).length && (foldSh >= 1 || !g.canWin(seat) || (careful && best.risk >= 6) || thinTenpai)) {
+  // 龙华的无极天：最想打的那张不放铳就照打，弃和只会白白拆掉手牌（打什么都放铳时才往下走，挑最安全的）
+  const sureSafe = mugokuRead && best.hit === 0;
+  if (!declared && !sureSafe && threats(g, seat).length && (foldSh >= 1 || !g.canWin(seat) || (careful && best.risk >= 6) || thinTenpai)) {
     // 玄弃和也不打宝牌（还有别的牌可打时）
     const dora = (x: Cand) => (style.keepDora && isDoraTile(g, x.a.tile) ? 1 : 0);
     const safest = [...cands].sort((x, y) => dora(x) - dora(y) || x.hit - y.hit || x.risk - y.risk || attackOrder(x, y));
