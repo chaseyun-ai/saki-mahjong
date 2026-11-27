@@ -19,7 +19,8 @@ import { PRIORITY, type Ability } from './types';
 // - 命运支配：天听，配牌就听牌，但永远不给天和（有时换成字牌手，见星符汇聚）。配牌里有一个暗刻，第四张放在开局后摸牌经过的第 2 个转角前、轮到她摸的位置（锁住）。
 //   不坐庄时第一张也不给地和。第一张就立直（双立直）的话：转角之前不让她提前和，摸到第四张暗杠，杠里指示牌指向她杠的牌（四张都是里宝牌），下一张就是和了牌。
 //   第一张没立直（或者别人先鸣了牌，双立直不成立）就不留转角暗杠，第四张解锁
-//   破法：有人鸣牌，摸牌顺序错开，第四张就轮不到她；被别人的能力挡住和了牌，也和不了
+//   有人鸣牌把摸牌顺序错开了，第四张跟着她挪到转角前最后 AWAI.cornerWindow 张里轮到她摸的那一张（不过转角）
+//   破法：鸣牌错开以后那几张里轮不到她（或者已经摸过去了、挪过去离海底太近），第四张就落到别人手里；被别人的能力挡住和了牌，也和不了
 //
 // 主动（能量）
 // - 星符汇聚（30）：原作里她是看完配牌才发动的，所以配牌里字牌有多有少。能量够按一次时，约二十分之一的局（AWAI.starsDeal）
@@ -84,6 +85,9 @@ export const AWAI = {
   domainSlow: 0.5,
   // 电脑：最后两局落后第一这么多就拿字牌手、开星符汇聚
   aiStarsBehind: 24000,
+  // 转角暗杠被鸣牌错开以后：第四张跟着她挪到转角前最后这么多张里轮到她摸的那一张（不过转角）。
+  // 最后这几张里没有她的摸牌就断（0 是不跟，第四张一直待在开局放的位置上）
+  cornerWindow: 3,
   // 巨引力源罩住每边正中那墩左右各几墩（圆和牌山外沿相切，墩的中心在圆里的：17 墩里的第 6–12 墩）
   sourceSpan: 3,
   // 电脑按不按主动技能（测试别的角色时关掉，免得平行宇宙把他们的标记清掉）
@@ -115,6 +119,7 @@ interface AwaiState {
   starDeal?: boolean; // 这一局是字牌手（配牌偏字牌，等她按星符汇聚）
   kanKind?: Kind; // 暗刻是哪种牌（转角暗杠还有戏时才有）
   corner?: TileId; // 放在转角的第四张
+  cornerAt?: number; // 第 2 个转角（或者退到的第 1 个）是第几张摸牌（从摸牌起点数，包括配牌）：一排牌山的最后一张
   kanned?: boolean; // 已经暗杠了
   dbl?: boolean; // 这一局双立直了（画面上铺星空）
   kanUra?: number; // 杠里那张里宝指示牌是第几张（稳乃的雾会把它改走，见 doraControl.mistUra）
@@ -187,7 +192,34 @@ function dropCorner(g: Game, seat: number): void {
   if (st.winKeep !== undefined) g.wall.locked.delete(st.winKeep, 'awai');
   st.winKeep = undefined;
   st.corner = undefined;
+  st.cornerAt = undefined;
   st.kanKind = undefined;
+}
+
+// 鸣牌把摸牌顺序错开以后，第四张跟着她走：挪到转角前最后 AWAI.cornerWindow 张里轮到她摸的那一张，杠完要摸的和了牌也跟着挪。
+// 不过转角；那几张里没有她的摸牌（错开太多、已经摸过去了），或者那个位置被别人锁着，就不挪，第四张落到别人手里，连招断了。
+// next：live[0] 是谁摸（g.drawerOf 在鸣牌那一刻还没换到鸣牌的人，所以由调用的地方给）
+function followCorner(g: Game, seat: number, next: number): void {
+  const st = stateOf(g, seat);
+  const w = g.wall;
+  if (AWAI.cornerWindow <= 0 || !st.dbl || st.kanned || st.corner === undefined || st.cornerAt === undefined) return;
+  const cur = w.live.indexOf(st.corner);
+  if (cur < 0) return;
+  const drawer = (k: number) => (next + k) % 4;
+  if (drawer(cur) === seat) return;
+  const end = st.cornerAt - w.frontDrawn; // 转角那一张在 live 里的位置
+  const spare = capped(g, seat) ? 1 : 0;
+  for (let k = Math.max(0, end - AWAI.cornerWindow + 1); k <= end; k++) {
+    if (drawer(k) !== seat) continue;
+    // 和开局一样：杠完还得再摸一次（转角后面第 4 张），后面还要留 spare 张。
+    // 挪的时候再多留一圈（4 张）：错开以后往往别人也开过杠，王牌、牌山都快空了，和牌时里宝牌（玄挡、连招只算跳满）没牌可换
+    if (k + 9 + spare >= w.live.length || w.locked.has(w.live[k])) return;
+    [w.live[cur], w.live[k]] = [w.live[k], w.live[cur]];
+    const keep = st.winKeep;
+    const j = keep !== undefined ? w.live.indexOf(keep) : -1;
+    if (j >= 0 && j !== k + 4 && !w.locked.has(w.live[k + 4])) [w.live[j], w.live[k + 4]] = [w.live[k + 4], w.live[j]];
+    return;
+  }
 }
 
 // 她听的牌：轮到她、手里 14 张时按摸进来之前的 13 张算
@@ -626,7 +658,7 @@ function idleDraws(g: Game, hand: number[]): boolean[] {
 // 要在她立直之后（她至少摸过三次），杠完还得再摸一次；第 2 个转角来不及（太靠近海底）时退到第 1 个转角
 // spare：杠完下一张（转角后面第 4 张）后面还要留几张牌山。连招只算跳满时留 1 张：
 // 开杠以后牌山尾巴补进王牌一张，不留的话她那张和了牌正好成了海底牌（多一番海底捞月）
-function cornerSlot(g: Game, seat: number, spare = 0): number | null {
+function cornerSlot(g: Game, seat: number, spare = 0): { slot: number; corner: number } | null {
   const sum = g.dice[0] + g.dice[1];
   const rel = (seat - g.dealer + 4) % 4;
   const corners: number[] = [];
@@ -638,7 +670,7 @@ function cornerSlot(g: Game, seat: number, spare = 0): number | null {
   for (const d of [corners[1], corners[0]]) {
     if (d === undefined) continue;
     const h = near(d);
-    if (h !== null) return h;
+    if (h !== null) return { slot: h, corner: d };
   }
   return null;
 }
@@ -880,7 +912,7 @@ function aiPress(g: Game, seat: number): void {
 export const awaiAbility: Ability = {
   id: 'awai',
   name: '星空',
-  description: `星空能量开局 ${AWAI.energyStart[0]}–${AWAI.energyStart[1]} 点（随机整十），${AWAI.regen ? `每局回复 ${AWAI.regen} 点` : '用掉不回复'}。被动：时间迟滞（别人配牌 5–6 向听，挡得住或会支配牌山的人减弱）、命运支配（天听但永远不天和；双立直的话在第 2 个转角前暗杠，杠里四张都是里宝牌，下一张自摸）。这一套连招只算跳满（闲家 12000、庄家 18000），初版不限。主动：星符汇聚 30（打出第一张牌前按，之后摸牌凑大七星，约一半的时候摸到中途星符消散；少数局配牌偏字牌，字牌越多越快）、高维领域 20、退相干 10、引力波 10、平行宇宙 50、加速驱动 10、巨引力源 10（罩住每边牌山中间 7 墩）。`,
+  description: `星空能量开局 ${AWAI.energyStart[0]}–${AWAI.energyStart[1]} 点（随机整十），${AWAI.regen ? `每局回复 ${AWAI.regen} 点` : '用掉不回复'}。被动：时间迟滞（别人配牌 5–6 向听，挡得住或会支配牌山的人减弱）、命运支配（天听但永远不天和；双立直的话在第 2 个转角前暗杠，杠里四张都是里宝牌，下一张自摸；有人鸣牌错开了，只要转角前最后 ${AWAI.cornerWindow} 张里还轮得到她摸，第四张就跟过去）。这一套连招只算跳满（闲家 12000、庄家 18000），初版不限。主动：星符汇聚 30（打出第一张牌前按，之后摸牌凑大七星，约一半的时候摸到中途星符消散；少数局配牌偏字牌，字牌越多越快）、高维领域 20、退相干 10、引力波 10、平行宇宙 50、加速驱动 10、巨引力源 10（罩住每边牌山中间 7 墩）。`,
   priority: PRIORITY.awai,
 
   // 时间迟滞定规矩：另外三家的配牌至少 5–6 向听（减弱的人 3 向听）
@@ -1001,11 +1033,13 @@ export const awaiAbility: Ability = {
         const want = [...plan.kinds].sort((a, b) => a - b).join();
         g.addDealRule({ seat, ability: 'awai', text: '天听配牌', target: seat, bad: (hand) => ([...hand].map(kindOf).sort((a, b) => a - b).join() === want ? 0 : 1) });
         // 第四张放在第 2 个转角前她摸的位置，锁住
-        const slot = cornerSlot(g, seat, cap ? 1 : 0);
+        const at = cornerSlot(g, seat, cap ? 1 : 0);
+        const slot = at?.slot ?? null;
         const kan = plan.kan;
         const isKan = (t: TileId) => kindOf(t) === kan;
         if (slot !== null && (w.bringToLive(slot, isKan, g.rng, (j) => j >= 52) || w.bringToLive(slot, isKan, g.rng, (j) => !mineSet.has(j)))) {
           s.corner = w.live[slot];
+          s.cornerAt = at!.corner;
           w.locked.add(s.corner, 'awai');
           // 连招只算跳满：杠完她下一张摸的位置（转角后面第 4 张）先放一张不带赤的和了牌锁住，到时候不用现找
           const hand = toCounts(plan.kinds.map((k) => k * 4));
@@ -1047,6 +1081,8 @@ export const awaiAbility: Ability = {
 
   // 别人摸牌：加速驱动让他们摸进她的铳牌；高维领域让他们摸不到进张
   beforeAnyDraw(g, seat, drawer, rinshan) {
+    // 转角暗杠：摸牌顺序被错开了的话第四张跟着她走（岭上牌摸完、打出去以后是下家摸 live[0]）
+    followCorner(g, seat, rinshan ? (drawer + 1) % 4 : drawer);
     if (drawer !== seat && !rinshan) guardStars(g, seat);
     const accel = on(g, seat, 'accel') && g.waits(seat).length > 0 && g.canWin(seat);
     if (accel && !rinshan) keepLast(g, seat, drawer);
@@ -1168,8 +1204,16 @@ export const awaiAbility: Ability = {
     const mine = toCounts([...p.hand, ...p.melds.flatMap((m) => m.tiles), ...(winTile !== undefined ? [winTile] : [])]);
     for (let i = 0; i < w.doraRevealed; i++) {
       if (i === s.kanUra) kanUraIndicator(g, i, kindOf(kan.tiles[0]), true);
-      else steerAway(w.uraIndicators[i], mine, null, (pred) => w.bringToUra(i, pred, g.rng));
+      // 和牌时这一局已经打完：牌山快摸光（转角暗杠被鸣牌错开、挪到很后面）时也从没翻的宝牌指示牌、岭上牌里换
+      else steerAway(w.uraIndicators[i], mine, null, (pred) => w.bringToUra(i, pred, g.rng, undefined, true));
     }
+  },
+
+  // 别人碰、吃、明杠：摸牌顺序错开了，第四张马上跟过去（不等到下一次摸牌，牌桌上的星空也就不会闪一下「轮不到她」）
+  onCall(g, seat, caller, call) {
+    if (caller === seat || (call !== '碰' && call !== '吃' && call !== '杠')) return;
+    if (g.quelled(seat) || g.damped(seat) || (g.fieldVoid() && !g.isAbsolute(seat))) return;
+    followCorner(g, seat, (caller + 1) % 4);
   },
 
   // 第一张打出去：不是双立直就不留转角暗杠

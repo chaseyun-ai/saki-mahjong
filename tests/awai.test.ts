@@ -183,6 +183,83 @@ describe('大星淡：被动', () => {
     expect(awaiWaitingForCorner(g, 0)).toBeNull();
     expect(g.wall.locked.ownersOf(corner)).not.toContain('awai');
   });
+
+  // 淡和三个没有能力的人打（他们常常碰、吃）。看双立直、第四张留好了的局里，第四张最后被谁摸到、摸的是第几张
+  const cornerFates = (n: number) => {
+    const out = { mine: 0, stolen: 0, calledMine: 0, moved: 0 };
+    for (let seed = 1; seed <= n; seed++) {
+      const awai = seed % 4;
+      const seats = [0, 1, 2, 3].map((i) => byId(i === awai ? 'awai' : 'izumi'));
+      const g = new Game({ seed, players: seats.map((c) => ({ name: c.id, ability: c.ability })) });
+      const st = () => g.abilityState[awai] as { corner?: number; cornerAt?: number; dbl?: boolean };
+      let corner: number | null = null;
+      let start = -1;
+      let at = -1;
+      let called = false;
+      let checked = false;
+      g.onEvent((e) => {
+        if (e.type === 'roundStart') {
+          corner = null;
+          checked = false;
+          called = false;
+        }
+        // 第一张打出去以后才知道是不是双立直（afterDiscard 在 discard 事件之后）
+        if (!checked && e.type !== 'roundStart' && e.type !== 'discard' && g.players[awai].discards.length >= 1) {
+          checked = true;
+          const s = st();
+          if (s.dbl && s.corner !== undefined && g.wall.live.includes(s.corner)) {
+            corner = s.corner;
+            start = g.wall.frontDrawn + g.wall.live.indexOf(corner);
+            at = s.cornerAt!;
+            // 开局放在转角前最后 4 张里
+            expect(at - start).toBeGreaterThanOrEqual(0);
+            expect(at - start).toBeLessThan(4);
+          }
+        }
+        if (corner === null) return;
+        if (e.type === 'call' && e.seat !== awai && ['碰', '吃', '杠'].includes(e.call)) called = true;
+        if (e.type === 'draw' && g.players[e.seat].drawn === corner) {
+          const pos = g.wall.frontDrawn - 1;
+          if (e.seat === awai) {
+            out.mine++;
+            if (called) out.calledMine++;
+            // 从不挪过转角
+            expect(pos).toBeLessThanOrEqual(at);
+            if (pos !== start) {
+              out.moved++;
+              // 挪过的话一定落在转角前最后 cornerWindow 张里
+              expect(at - pos).toBeLessThan(AWAI.cornerWindow);
+            }
+          } else out.stolen++;
+          corner = null;
+        }
+      });
+      let steps = 0;
+      while (g.phase !== 'gameEnd' && ++steps < 20000) {
+        if (g.phase === 'roundEnd') {
+          g.nextRound();
+          continue;
+        }
+        const s = g.waitingSeats()[0];
+        g.act(s, chooseAction(g, s, seats[s].ai));
+      }
+    }
+    return out;
+  };
+
+  it('转角暗杠被鸣牌错开：第四张跟着她挪到转角前最后 cornerWindow 张里她摸的那一张，从不挪过转角；cornerWindow 0 是不跟', () => {
+    const follow = cornerFates(24);
+    AWAI.cornerWindow = 0;
+    const fixed = cornerFates(24);
+    console.log({ follow, fixed });
+    // 不跟：第四张一直待在开局的位置，鸣牌一错开就被别人摸走
+    expect(fixed.moved).toBe(0);
+    expect(fixed.stolen).toBeGreaterThan(5);
+    // 跟：错开以后大多还是她摸到
+    expect(follow.moved).toBeGreaterThan(3);
+    expect(follow.calledMine).toBeGreaterThan(fixed.calledMine);
+    expect(follow.stolen).toBeLessThan(fixed.stolen * 0.6);
+  }, 300000);
 });
 
 describe('大星淡：重做版和初版', () => {

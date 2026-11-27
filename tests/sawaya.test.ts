@@ -310,7 +310,8 @@ describe('狮子原爽', () => {
     let draws = 0;
     let hits = 0;
     let used = 0;
-    for (let seed = 1; seed <= 24; seed++) {
+    // 淡在的桌上局数少（她的转角暗杠被鸣牌错开以后照样跟得上，一局结束得早），多打几场才凑得够指定的人摸牌
+    for (let seed = 1; seed <= 36; seed++) {
       play(
         seed,
         LINEUPS[seed % 4],
