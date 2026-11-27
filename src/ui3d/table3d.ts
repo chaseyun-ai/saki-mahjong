@@ -149,6 +149,11 @@ const DARK_WALL_H = 300;
 const WALL_PITCH = TILE_W + 0.02;
 // 2.5D 时别家的第一组副露至少能摆到这里（座位本地 x，牌山末端附近），镜头取景按这个算
 const MELD_MIN_25D = 8 * (TILE_W + GAP) + 0.5;
+// 2.5D 别家的副露往桌边推（见 meldZ），最外沿离桌布边至少留多少；镜头取景时副露中线往外算多远（外沿再留三分之一张）；
+// 牌山末端附近压到头像框时，第一组最多再往里挪多少
+const MELD_EDGE_25D = 0.1;
+const MELD_FIT = TILE_H / 2 + 0.32;
+const MELD_SLIDE_25D = 4;
 // 2.5D 时上家、下家的手牌比别的座位多往外推多少（牌宽）
 const SIDE_HAND_PUSH_25D = 0.7;
 // 2.5D 时对家的手牌在牌山后面，镜头斜着看过去会被牌山挡住：对家那一边的牌山往中间收一点、手牌往后挪一点，
@@ -1648,6 +1653,15 @@ export class Table3D {
     if (rel % 2 === 1) return SIDE_HAND_PUSH_25D + (this.v2 ? V2_SIDE_OUT : 0);
     if (rel === 2) return this.v2 ? V2_TOP_HAND_PUSH : TOP_HAND_PUSH_25D;
     return 0;
+  }
+
+  // 这一边（相对座位）的副露那一排离中心多远（中线）。2.5D 别家的牌山、手牌往外挪过，副露跟着手牌一起往桌边推，
+  // 不然就躲在牌山后面：镜头斜着看过去牌面下半截被牌山压住，改良布局两边的牌山还直接压在副露上。
+  // 横着的牌外沿不出桌布（改良布局推得多，到桌边为止）
+  private meldZ(rel: number): number {
+    const d = this.dim;
+    const push = this.handPush(rel);
+    return push ? Math.min(d.meldZ + push, d.tableHalf - TILE_H / 2 - MELD_EDGE_25D) : d.meldZ;
   }
 
   // 自己的手牌离桌子中心多远（中线）：放大了往外让一点；改良布局再往外挪
@@ -4386,6 +4400,7 @@ export class Table3D {
 
     // 副露：一组一组从右边往左摆，每组里的顺序见 meldLayout（横着的那张按来源放左、中、右）
     let mx = this.meldStart(s, me);
+    const mz = this.meldZ((s - me + 4) % 4);
     for (const m of p.melds) {
       const slots = meldLayout(m, s);
       mx -= slots.reduce((sum, sl) => sum + (sl.sideways ? TILE_H : TILE_W) + GAP, 0);
@@ -4393,7 +4408,7 @@ export class Table3D {
       for (const sl of slots) {
         const w = sl.sideways ? TILE_H : TILE_W;
         // 横着的牌往外挪，外沿和竖着的牌对齐
-        const z = sl.sideways ? this.dim.meldZ + (TILE_H - TILE_W) / 2 : this.dim.meldZ;
+        const z = sl.sideways ? mz + (TILE_H - TILE_W) / 2 : mz;
         out.set(sl.tile, this.toWorld(s, me, x + w / 2, lyingY, z, sl.hidden ? FACE_DOWN : FACE_UP, (sl.sideways ? Math.PI / 2 : 0) + flip));
         // 加杠的那张叠放在横着的牌上方（靠桌子中心一侧）
         if (sl.stacked !== undefined) {
@@ -5120,10 +5135,10 @@ export class Table3D {
       }),
       // 自己的副露（摆在手牌右边，横着的牌伸得最远）
       new THREE.Vector3(myHalf, 0, d.meldZ + TILE_H),
-      // 别家的副露：左右两家的在桌子两侧靠前靠后，对家的在上面
-      new THREE.Vector3(-(d.meldZ + TILE_H), 0, MELD_MIN_25D),
-      new THREE.Vector3(d.meldZ + TILE_H, 0, -MELD_MIN_25D),
-      new THREE.Vector3(-MELD_MIN_25D, 0, -(d.meldZ + TILE_H)),
+      // 别家的副露：左右两家的在桌子两侧靠前靠后，对家的在上面（都往桌边推过，见 meldZ）
+      new THREE.Vector3(-(this.meldZ(3) + MELD_FIT), 0, MELD_MIN_25D),
+      new THREE.Vector3(this.meldZ(1) + MELD_FIT, 0, -MELD_MIN_25D),
+      new THREE.Vector3(-MELD_MIN_25D, 0, -(this.meldZ(2) + MELD_FIT)),
     ];
     const look = new THREE.Vector3(0, 0, v.lookZ);
     // 镜头离 look 多远时所有点都在画面里（两边各留一点边）
@@ -5184,7 +5199,7 @@ export class Table3D {
   }
 
   // 每家第一组副露最远摆到哪：这组副露（往里约 3.5 宽，前后两条边）都在画面里，又不压着头像框和能力说明。
-  // 自己的至少摆在手牌右边，别家的至少摆到牌山末端附近
+  // 自己的至少摆在手牌右边，别家的一般至少摆到牌山末端附近（那里压到头像框时再往里挪）
   private meldLimits(): number[] {
     if (this.meldLimit) return this.meldLimit;
     const d = this.dim;
@@ -5206,11 +5221,17 @@ export class Table3D {
       return !rects.some((r) => px > r.left - pad && px < r.right + pad && py > r.top - pad && py < r.bottom + pad);
     };
     const ok = (rel: number, x: number) =>
-      [0, 1.75, 3.5].every((dx) => clear(rel, x - dx, d.meldZ - TILE_H / 2) && clear(rel, x - dx, d.meldZ + TILE_H / 2));
+      [0, 1.75, 3.5].every((dx) => clear(rel, x - dx, this.meldZ(rel) - TILE_H / 2) && clear(rel, x - dx, this.meldZ(rel) + TILE_H / 2));
     const limits = [0, 1, 2, 3].map((rel) => {
       let a = rel === 0 ? this.myHandHalf() : MELD_MIN_25D;
       let b = d.tableHalf - 1.2;
       if (ok(rel, b)) return b;
+      // 别家的副露往桌边推过（meldZ），牌山末端附近也可能压到头像框（改良布局上家的第一组挨着自己的头像框）：
+      // 再往里一点点挪，挪到放得下为止，最多挪 MELD_SLIDE_25D
+      if (rel !== 0 && !ok(rel, a)) {
+        for (let x = a - 0.25; x >= a - MELD_SLIDE_25D; x -= 0.25) if (ok(rel, x)) return x;
+        return a;
+      }
       for (let i = 0; i < 24; i++) {
         const m = (a + b) / 2;
         if (ok(rel, m)) a = m;
