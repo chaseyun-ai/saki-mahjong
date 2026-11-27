@@ -4,8 +4,9 @@ import { tileHtml } from './tile';
 
 // 怜的膝枕的演出（盖在牌桌上面的一层，三种视角共用）：
 // - seek：枕神怜在后台演算，画面暗下来，写着演算到第几遍
-// - show：找到了。牌桌换成和牌那一刻的画面、罩成灰白（这一层的 backdrop-filter），地面从龙华脚下裂开一道带分支的裂缝，
-//   每根枝头挂着她这一巡要打的牌（从下往上是第一巡到最后一巡），裂缝的尽头是和了牌；点「确认」以后这一局照着打
+// - show：找到了。牌桌换成和牌那一刻的画面、罩成灰白（这一层的 backdrop-filter），地面从龙华脚下裂开一棵粉色的树（带分支的裂缝），
+//   下粗上细，每根枝头挂着她这一巡要打的牌（从下往上是第一巡到最后一巡，下面的枝长、往上一根比一根短），树梢是和了牌；
+//   点「确认」以后这一局照着打
 // - none：没找到。枕神怜摆摆手（现在是占位的小人，之后换成人偶的动画：换掉 mascotSvg 就行）
 // 牌局怎么演算在 src/ai/pillow.ts，这里只管画
 
@@ -41,12 +42,13 @@ interface Seg {
   cls: string; // trunk、branch、twig
   t: number; // 几秒后开始裂
   dur: number;
+  w?: number; // 粗细（这一类标准粗细的几倍）：主干下粗上细，枝靠主干的一头粗
 }
 
 const path = (pts: Pt[]) => pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join('');
 
-// 从 a 裂到 b 的一条折线：中间的点左右错开（越靠近两头错得越少）
-function jag(a: Pt, b: Pt, n: number, amp: number, rnd: () => number): Pt[] {
+// 从 a 裂到 b 的一条折线：中间的点左右错开（越靠近两头错得越少）；bow 是往上拱多少（枝条从主干长出来先往上拱）
+function jag(a: Pt, b: Pt, n: number, amp: number, rnd: () => number, bow = 0): Pt[] {
   const out: Pt[] = [a];
   const dx = b.x - a.x;
   const dy = b.y - a.y;
@@ -54,22 +56,37 @@ function jag(a: Pt, b: Pt, n: number, amp: number, rnd: () => number): Pt[] {
   for (let i = 1; i < n; i++) {
     const f = i / n;
     const off = (rnd() - 0.5) * 2 * amp * Math.sin(Math.PI * f) ** 0.6;
-    out.push({ x: a.x + dx * f + (-dy / len) * off, y: a.y + dy * f + (dx / len) * off });
+    out.push({ x: a.x + dx * f + (-dy / len) * off, y: a.y + dy * f + (dx / len) * off - bow * Math.sin(Math.PI * f) });
   }
   out.push(b);
   return out;
 }
 
-// 折线上岔出去的小裂纹
-function twigs(pts: Pt[], count: number, len: number, t0: number, dur: number, rnd: () => number, out: Seg[]): void {
+// 一条折线一小段一小段地画：粗细从 w0 渐渐变到 w1；裂开的时间按长度分（ease 把整条的快慢变一变）
+function taper(pts: Pt[], cls: string, w0: number, w1: number, t0: number, dur: number, out: Seg[], ease = (f: number) => f): void {
+  const lens = pts.slice(1).map((p, i) => Math.hypot(p.x - pts[i].x, p.y - pts[i].y));
+  const total = lens.reduce((a, b) => a + b, 0) || 1;
+  let at = 0;
+  for (let i = 0; i < lens.length; i++) {
+    const f0 = at / total;
+    at += lens[i];
+    const f1 = at / total;
+    const a = ease(f0);
+    const b = ease(f1);
+    out.push({ d: path([pts[i], pts[i + 1]]), cls, t: t0 + dur * a, dur: Math.max(0.01, dur * (b - a)), w: w0 + (w1 - w0) * ((f0 + f1) / 2) });
+  }
+}
+
+// 折线上岔出去的小裂纹：只在第 from 到 to 个点之间岔；when(i) 是裂到第 i 个点的时候
+function twigs(pts: Pt[], count: number, len: number, when: (i: number) => number, rnd: () => number, out: Seg[], from = 1, to = pts.length - 2): void {
   for (let k = 0; k < count; k++) {
-    const i = 1 + Math.floor(rnd() * Math.max(1, pts.length - 2));
+    const i = Math.min(pts.length - 2, from + Math.floor(rnd() * Math.max(1, to - from + 1)));
     const a = pts[i];
-    const b = pts[Math.min(pts.length - 1, i + 1)];
+    const b = pts[i + 1];
     const dir = Math.atan2(b.y - a.y, b.x - a.x) + (rnd() < 0.5 ? -1 : 1) * (0.5 + rnd() * 0.7);
     const l = len * (0.5 + rnd() * 0.8);
     const end = { x: a.x + Math.cos(dir) * l, y: a.y + Math.sin(dir) * l };
-    out.push({ d: path(jag(a, end, 3, l * 0.16, rnd)), cls: 'twig', t: t0 + dur * (i / pts.length), dur: 0.22 });
+    out.push({ d: path(jag(a, end, 3, l * 0.16, rnd)), cls: 'twig', t: when(i), dur: 0.22 });
   }
 }
 
@@ -78,31 +95,41 @@ interface Layout {
   tips: (Pt & { t: number })[];
   top: Pt & { t: number };
   scale: number;
+  tipScale: number; // 枝头的牌缩多少（牌多、挤的时候缩一点）
 }
 
-// 裂缝长什么样：主干从画面底部正中（龙华脚下）往上裂，左右交替岔出枝，一枝挂一张牌；枝头分远近两列，上下不挤
+// 树长什么样：主干从画面底部正中（龙华脚下）往上长，下粗上细，树梢挂和了牌。
+// 一巡一根枝，左右交替往上：第一巡在最下面、枝最长，往上一根比一根短（像一棵树）
 function layoutOf(w: number, h: number, n: number, seed: number): Layout {
   const rnd = rng(seed);
   const scale = Math.max(0.62, Math.min(1.5, Math.min(w / 1040, h / 800)));
   const cx = w / 2;
   const y0 = h * 0.985;
-  const rows = Math.max(1, Math.ceil(n / 2));
   // 矮的画面（手机横屏）：标题占得多，牌往中间收一点
   const small = h < 560;
-  const first = h * (small ? 0.76 : 0.8); // 第一巡的牌挂多高
-  const topMin = h * (small ? 0.4 : h < 700 ? 0.35 : 0.3); // 裂缝的尽头（挂和了牌）最高到哪：让开上面的标题
-  const dy = rows > 1 ? Math.min(h * 0.12, (first - topMin - h * 0.1) / (rows - 1)) : 0;
-  const topY = Math.max(topMin, first - (rows - 1) * dy - h * 0.14);
-  // 枝头左右各分几列：一行一行往上排，上下挤了就多分几列错开（同一列的两张牌隔着列数那么多行）
-  const tileH = 38 * 1.28 * scale * 1.25;
-  const cols = dy <= 0 ? 2 : Math.max(2, Math.min(4, Math.ceil(tileH / dy)));
-  const reach = cols === 2 ? [0.3, 0.165] : cols === 3 ? [0.38, 0.14, 0.26] : [0.41, 0.13, 0.32, 0.225];
+  // 枝头挂的牌（pond 牌 28×38 连底边，放大 1.28 倍）
+  const tileW = 28 * 1.28 * scale;
+  const tileH = 40 * 1.28 * scale;
+  const first = h * (small ? 0.78 : 0.8); // 第一巡的牌（最下面、最长的那根枝）挂多高
+  const topMin = h * (small ? 0.4 : h < 700 ? 0.35 : 0.3); // 树梢（挂和了牌）最高到哪：让开上面的标题
+  const gapWin = Math.max(h * 0.085, 74 * scale); // 最上面一张牌和树梢的和了牌隔多远
+  const m = Math.max(1, n - 1);
+  // 一巡往上一级：牌少时不拉太开，牌多时挤一点
+  const step = n > 1 ? Math.max(0, Math.min(h * 0.095, (first - topMin - gapWin) / m)) : 0;
+  const topY = Math.max(topMin, first - step * m - gapWin);
+  // 枝长：最下面最长，往上一根比一根短。树矮（牌少）的时候也不铺太宽，看着还是一棵树
+  const lMax = Math.max(tileW, Math.min(w * 0.42, w / 2 - tileW * 0.65 - 10, (first - topY) * 1.1 + w * 0.06));
+  const lMin = Math.min(lMax * 0.45, Math.max(w * 0.06, tileW * 0.5 + 30 * scale));
+  const drop = (lMax - lMin) / m; // 往上一级短多少
+  // 同一边上下两张牌隔两级：上下、左右都挤了就把牌缩小一点（最多缩到 0.72）
+  const fit = n > 2 ? Math.max((2 * step) / (tileH * 1.08), (2 * drop) / (tileW * 1.12)) : 1;
+  const tipScale = Math.max(0.72, Math.min(1, fit));
   // 主干
   const trunk: Pt[] = [];
-  const steps = Math.max(8, Math.round((y0 - topY) / (h * 0.045)));
+  const steps = Math.max(10, Math.round((y0 - topY) / (h * 0.032)));
   for (let i = 0; i <= steps; i++) {
     const f = i / steps;
-    trunk.push({ x: cx + (i === 0 || i === steps ? 0 : (rnd() - 0.5) * w * 0.022), y: y0 + (topY - y0) * f });
+    trunk.push({ x: cx + (i === 0 || i === steps ? 0 : (rnd() - 0.5) * w * 0.018 * (1 - 0.5 * f)), y: y0 + (topY - y0) * f });
   }
   const xAt = (y: number) => {
     for (let i = 1; i < trunk.length; i++) {
@@ -115,30 +142,33 @@ function layoutOf(w: number, h: number, n: number, seed: number): Layout {
     }
     return cx;
   };
-  const grow = 1.15; // 主干裂到头要几秒
-  const when = (y: number) => 0.1 + grow * ((y0 - y) / (y0 - topY));
-  const segs: Seg[] = [{ d: path(trunk), cls: 'trunk', t: 0.1, dur: grow }];
-  twigs(trunk, 5, 46 * scale, 0.1, grow, rnd, segs);
+  const grow = 1.25; // 主干长到头要几秒：开头快，越往上越慢
+  const ease = (f: number) => 1 - (1 - f) ** 1.6;
+  const when = (y: number) => 0.1 + grow * ease(Math.min(1, Math.max(0, (y0 - y) / (y0 - topY))));
+  const segs: Seg[] = [];
+  // 主干下粗上细：底下比原来粗一点，到树梢只剩一半不到
+  taper(trunk, 'trunk', 1.4, 0.42, 0.1, grow, segs, ease);
+  twigs(trunk, 4, 40 * scale, (i) => when(trunk[i].y), rnd, segs, 1, Math.max(1, Math.floor(steps * 0.55)));
   const tips: Layout['tips'] = [];
   for (let i = 0; i < n; i++) {
     const side = i % 2 === 0 ? -1 : 1;
-    const row = i >> 1;
-    const out = reach[row % cols];
-    const far = out > 0.2;
-    const tip = {
-      x: cx + side * w * out + (rnd() - 0.5) * w * 0.02,
-      y: first - row * dy + (rnd() - 0.5) * h * 0.012,
-    };
-    const ry = Math.min(y0 - h * 0.02, tip.y + h * (far ? 0.085 : 0.06));
+    const f = i / m;
+    const len = lMax - drop * i + (rnd() - 0.5) * Math.min(drop * 0.5, w * 0.012);
+    const tip = { x: cx + side * len, y: first - step * i + (rnd() - 0.5) * Math.min(step * 0.3, h * 0.01) };
+    // 枝从主干上比牌低一点的地方长出来，往外往上拱着伸到牌那里：越长的枝，根越低
+    const ry = Math.min(y0 - h * 0.035, tip.y + Math.max(h * 0.025, len * 0.26));
     const root = { x: xAt(ry), y: ry };
-    const pts = jag(root, tip, far ? 6 : 4, (far ? 15 : 10) * scale, rnd);
+    const long = len > lMax * 0.55;
+    const pts = jag(root, tip, long ? 6 : 4, (long ? 13 : 8) * scale, rnd, len * 0.07);
     const t = when(ry);
-    const dur = far ? 0.42 : 0.3;
-    segs.push({ d: path(pts), cls: 'branch', t, dur });
-    twigs(pts, far ? 2 : 1, 26 * scale, t, dur, rnd, segs);
+    const dur = 0.2 + 0.3 * (len / lMax);
+    // 下面的枝粗一点，往上细；每根枝靠主干的一头粗、枝头细
+    const w0 = 1.15 - 0.4 * f;
+    taper(pts, 'branch', w0, w0 * 0.5, t, dur, segs);
+    twigs(pts, len > lMax * 0.6 ? 2 : len > lMax * 0.3 ? 1 : 0, 24 * scale, (k) => t + dur * (k / (pts.length - 1)), rnd, segs);
     tips.push({ ...tip, t: t + dur - 0.05 });
   }
-  return { segs, tips, top: { x: cx, y: topY, t: 0.1 + grow }, scale };
+  return { segs, tips, top: { x: cx, y: topY, t: 0.1 + grow }, scale, tipScale };
 }
 
 // 占位的吉祥物：小小的枕神怜坐在枕头上摆手。之后换成人偶的动画
@@ -205,7 +235,7 @@ export class PillowFx {
       const h = el.clientHeight || window.innerHeight;
       const lay = layoutOf(w, h, data.cuts.length, seed);
       const layer = (cls: string) =>
-        `<g class="${cls}">${lay.segs.map((s) => `<path class="${s.cls}" d="${s.d}" pathLength="1" style="--t:${s.t.toFixed(2)}s;--d:${s.dur.toFixed(2)}s"/>`).join('')}</g>`;
+        `<g class="${cls}">${lay.segs.map((s) => `<path class="${s.cls}" d="${s.d}" pathLength="1" style="--t:${s.t.toFixed(3)}s;--d:${s.dur.toFixed(3)}s${s.w ? `;--w:${s.w.toFixed(2)}` : ''}"/>`).join('')}</g>`;
       const tips = data.cuts
         .map((c, i) => {
           const p = lay.tips[i];
@@ -215,6 +245,7 @@ export class PillowFx {
         .join('');
       el.classList.toggle('still', !animate);
       el.style.setProperty('--ps', lay.scale.toFixed(3));
+      el.style.setProperty('--ts', lay.tipScale.toFixed(3));
       el.innerHTML = `
         <svg class="pl-crack" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true">${layer('pl-rim')}${layer('pl-dark')}${layer('pl-glow')}${layer('pl-core')}</svg>
         ${tips}

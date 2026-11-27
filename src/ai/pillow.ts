@@ -1,5 +1,5 @@
 import type { AiStyle } from '../abilities/characters';
-import { type PillowStep, heldKey, ryuukaGuided, ryuukaRouteLost, ryuukaRouteStep } from '../abilities/ryuuka';
+import { type PillowStep, heldKey, ryuukaGuided, ryuukaRouteLost, ryuukaRouteStep, ryuukaSeeking, ryuukaSetRoute, ryuukaSkipSeek } from '../abilities/ryuuka';
 import { cloneGame } from '../engine/clone';
 import type { Action, Game } from '../engine/game';
 import type { Meld } from '../engine/score';
@@ -20,6 +20,10 @@ export const PILLOW = {
   acts: 36000, // 演算里所有人合计最多做几次决定（一整局大约 80 次）
   rounds: 3, // 从头打的那一遍没和到时，照这一遍实际摸到的牌再从头打，最多再打几遍
 };
+
+// 电脑的龙华借了膝枕，又没有人替她先演算（测试、脚本）：她第一次要做决定时一口气算完，次数比玩家少。
+// 界面上（App）和团体赛、个人赛后台的别桌（PillowPending）都是一小段一小段地照 PILLOW 算完再往下打
+export const PILLOW_AI = { tries: 60, acts: 9000 };
 
 // ---------- 凑不凑得出和牌形 ----------
 // 问的是「这一堆牌（手牌加上之后摸的牌）里挑得出 need 组面子加一对雀头吗」，不是「这一手和了没有」：多出来的牌是要打掉的
@@ -380,6 +384,11 @@ function oracle(g: Game, seat: number, style: AiStyle, seen?: readonly Kind[]): 
 // 电脑打牌时先问这里（chooseAction）：这一局照膝枕的路线打就给路线上的这一步；
 // 电脑的龙华（和路线被打乱以后）照「先见」打法；别的时候是 null，照平常的打
 export function pillowAction(g: Game, seat: number, style: AiStyle): Action | null {
+  // 电脑的龙华借了膝枕、界面没替她先演算（没有界面）：第一次要做决定时一口气算完。别人的演算里不算（怜的一巡先见里她照平常打）
+  if (ryuukaSeeking(g, seat) && !forecasting()) {
+    const r = findPillowRoute(g, seat, PILLOW_AI);
+    ryuukaSetRoute(g, seat, r.win ? r.route : null);
+  }
   const mode = ryuukaGuided(g, seat);
   if (!mode) return null;
   if (mode === 'route') {
@@ -464,6 +473,8 @@ export class PillowSearch {
     this.maxTries = opts.tries ?? PILLOW.tries;
     this.maxActs = opts.acts ?? PILLOW.acts;
     const root = cloneGame(g);
+    // 电脑的龙华等着演算的话：复制品里不再等（复制品里问到她时不会又演算一遍）
+    ryuukaSkipSeek(root, seat);
     this.queue.push({ snap: root, steps: [], depth: 0, plain: false });
     this.queue.push({ snap: root, steps: [], depth: 0, plain: true });
   }
@@ -629,6 +640,29 @@ export class PillowSearch {
     // 改一手的都排在改两手的前面
     const pos = this.queue.findIndex((q) => q.depth > at.depth + 1);
     this.queue.splice(pos < 0 ? this.queue.length : pos, 0, ...out.map((o) => o.at));
+  }
+}
+
+// 没有界面、一点一点往下打的牌局（团体赛、个人赛后台的别桌：TeamSim、HanchanSim）：电脑的龙华借了膝枕时，
+// 先一小段一小段地替她演算完（和玩家一样照 PILLOW 算），交了路线再往下打，不会一下子卡住浏览器。
+// 演算的结果只由次数上限定、和分几次算无关：同一桌什么时候算、分几次算，结果都一样
+export class PillowPending {
+  private job: { g: Game; seat: number; search: PillowSearch } | null = null;
+
+  // 有电脑的龙华等着演算：算到 until（performance.now() 的时刻，Infinity 是一口气算完）为止。还没算完返回 true，这次先别往下打
+  busy(g: Game, until: number): boolean {
+    if (this.job && this.job.g !== g) this.job = null;
+    if (!this.job) {
+      const seat = [0, 1, 2, 3].find((s) => !g.manual[s] && ryuukaSeeking(g, s));
+      if (seat === undefined) return false;
+      this.job = { g, seat, search: new PillowSearch(g, seat) };
+    }
+    const { search, seat } = this.job;
+    if (!search.done) search.run(Math.max(0, until - performance.now()));
+    if (!search.done) return true;
+    ryuukaSetRoute(g, seat, search.result.win ? search.result.route : null);
+    this.job = null;
+    return false;
   }
 }
 

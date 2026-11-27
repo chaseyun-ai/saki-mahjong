@@ -2,6 +2,7 @@ import type { Character } from '../abilities/characters';
 import { riiKeys } from '../abilities/rii';
 import type { BindKey } from '../abilities/types';
 import { chooseAction } from '../ai/ai';
+import { PillowPending } from '../ai/pillow';
 import { dealerStops } from '../ai/dealerStop';
 import { Game } from '../engine/game';
 import { Rng } from '../engine/rng';
@@ -36,6 +37,9 @@ export class TeamSim {
   private seats: number[] = [];
   private chars: Character[] = [];
   private steps = 0;
+  // 电脑的龙华借了膝枕时的演算（一小段一小段地算）；until 是这一次 step 算到什么时候
+  private pillow = new PillowPending();
+  private until = Infinity;
 
   constructor(
     readonly lineups: Character[][],
@@ -54,11 +58,13 @@ export class TeamSim {
   // 打到这次的时间用完（毫秒）为止；打完了返回 true
   step(budgetMs = 8): boolean {
     const end = performance.now() + budgetMs;
+    this.until = end;
     while (!this.done && performance.now() < end) this.tick(6);
     return this.done;
   }
 
   runAll(): number[] {
+    this.until = Infinity;
     while (!this.done) this.tick(1000);
     return this.points;
   }
@@ -71,6 +77,8 @@ export class TeamSim {
         g.nextRound(g.mayStop() && dealerStops(g, g.dealer, this.chars[g.dealer].ai));
         continue;
       }
+      // 电脑的龙华借了膝枕：先一小段一小段地替她演算完再往下打（这次的时间用完了就下次接着算）
+      if (this.pillow.busy(g, this.until)) return;
       const s = g.waitingSeats()[0];
       g.act(s, chooseAction(g, s, this.chars[s].ai));
     }

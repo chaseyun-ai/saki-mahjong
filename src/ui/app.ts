@@ -39,7 +39,7 @@ import { playNetWipe } from './netFx';
 import { kuroLost } from '../abilities/kuro';
 import { angelDanger, nodokaAngel } from '../abilities/nodoka';
 import { tokaChisui } from '../abilities/toka';
-import { ryuukaDanger, ryuukaGuided, ryuukaMugoku, ryuukaPillow, ryuukaRoute, ryuukaRouteAt, ryuukaSensesTenpai, ryuukaSetRoute } from '../abilities/ryuuka';
+import { ryuukaDanger, ryuukaGuided, ryuukaMugoku, ryuukaPillow, ryuukaRoute, ryuukaRouteAt, ryuukaSeeking, ryuukaSensesTenpai, ryuukaSetRoute } from '../abilities/ryuuka';
 import { type PillowResult, PillowSearch } from '../ai/pillow';
 import { PillowFx, type PillowShow } from './pillowFx';
 import { komakiActiveGod } from '../abilities/komaki';
@@ -187,6 +187,8 @@ const AUTO_NEXT = 2600;
 const PILLOW_SLICE = 12;
 const PILLOW_MIN = 1500;
 const PILLOW_MAX = 8000;
+// 电脑的龙华借膝枕：开局替她演算，最多花这么多毫秒（真正花在演算上的时间），牌局停在那里等
+const AI_PILLOW_MAX = 2500;
 // 怜“看下一巡”不花体力：同一回合可以看两次，看第二次的话下一局不能用
 
 // 郝慧宇：国标这么多番以上，「食糊」和结算面板换金色
@@ -944,6 +946,7 @@ export class App {
     this.pillow = null;
     this.pillowFx?.clear();
     this.pillowFx = null;
+    this.aiSeek = null;
     this.looks = { key: '', count: 0, last: '', at: -1 };
     this.penaltyNext = false;
     this.blocked = false;
@@ -1112,6 +1115,8 @@ export class App {
       this.render();
       return;
     }
+    // 电脑的龙华借了膝枕：开局先替她演算完（一小段一小段地算），再往下打
+    if ((g.phase === 'turn' || g.phase === 'calls') && this.aiPillowSeek(g)) return;
     // 结算看完了，正等玩家（庄家）选到此结束还是连庄：停在弹窗上，不再弹一遍结算
     if (this.stopAsk && g.phase === 'roundEnd') {
       this.render();
@@ -1202,9 +1207,9 @@ export class App {
     return chooseAction(g, s, this.chars[s].ai);
   }
 
-  // 自己的座位现在不归玩家打：挂机，或者龙华这一局照膝枕的路线打（不能取消）
+  // 自己的座位现在不归玩家打：挂机，或者龙华这一局照膝枕的路线打（不能取消）；电脑的龙华正在演算时也先等着
   private handsOff(): boolean {
-    return this.auto || this.pillowDriven();
+    return this.auto || this.pillowDriven() || !!this.aiSeek;
   }
 
   private pillowDriven(): boolean {
@@ -5061,6 +5066,43 @@ export class App {
   // real 是正式的牌局（show 的时候 this.game 换成了演算里打完的那个复制品）
   private pillow: { stage: 'seek' | 'show' | 'none'; real: Game; search: PillowSearch; since: number } | null = null;
   private pillowFx: PillowFx | null = null;
+  // 电脑的龙华借了膝枕、正在替她演算（头像上写「膝枕演算中」）
+  private aiSeek: { g: Game; seat: number; search: PillowSearch } | null = null;
+
+  // 电脑的龙华借了膝枕：和玩家一样在后台演算（别人照 aiMove 打，玩家的座位也当成电脑那样打），
+  // 一小段一小段地算，画面不卡；算完把路线交给她（找不到这一局照平常打），再接着走。正在算返回 true
+  private aiPillowSeek(g: Game): boolean {
+    if (this.vision) return false;
+    if (this.aiSeek) return this.aiSeek.g === g;
+    const seat = [0, 1, 2, 3].find((s) => !g.manual[s] && ryuukaSeeking(g, s));
+    if (seat === undefined) return false;
+    const search = new PillowSearch(g, seat, { others: (x, s) => this.aiMove(x, s) });
+    const job = { g, seat, search };
+    this.aiSeek = job;
+    this.render();
+    let used = 0;
+    let last = performance.now();
+    const tick = () => {
+      if (this.aiSeek !== job) return;
+      if (this.game !== g) {
+        this.aiSeek = null;
+        return;
+      }
+      const t0 = performance.now();
+      const slice = Math.max(PILLOW_SLICE, Math.min(150, (t0 - last) * 0.5));
+      if (!search.done && used <= AI_PILLOW_MAX) search.run(slice);
+      last = performance.now();
+      used += last - t0;
+      if (search.done || used > AI_PILLOW_MAX) {
+        const r = search.result;
+        ryuukaSetRoute(g, seat, r.win ? r.route : null);
+        this.aiSeek = null;
+        this.step();
+      } else window.setTimeout(tick, 0);
+    };
+    window.setTimeout(tick, 0);
+    return true;
+  }
 
   // 配牌后选了膝枕：记上这一次，开始在后台演算。一小段一小段地算，画面不卡；最少演 PILLOW_MIN 毫秒，最多算 PILLOW_MAX 毫秒
   private pillowSeek(): void {
@@ -5249,7 +5291,7 @@ export class App {
     const lost = c.ability.id === 'kuro' && kuroLost(g, this.me);
     const badge = c.ability.badge?.(g, this.me);
     return `
-      <div class="ability-panel" style="--c:${c.color}">
+      <div class="ability-panel" data-ab="${c.ability.id}" style="--c:${c.color}">
         <div class="ab-name">${this.towerHtml(this.me)}${c.ability.name}${lost ? '<span class="lost">整场失效</span>' : ''}${badge ? `<span class="ab-badge">${badge}</span>` : ''}</div>
         <div class="ab-desc">${c.ability.description}</div>
         ${extra}

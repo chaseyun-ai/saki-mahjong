@@ -9,14 +9,18 @@ import type { Ability, PreDealOption } from './types';
 // - 怜的膝枕（一场 pillowUses 次，不用和怜同队）：配完牌、庄家摸第一张之前用。枕神怜在后台把这一局提前打完，
 //   一遍不行换个打法再来一遍，只找一样东西：龙华这一局和牌的打法（自摸、荣和都算）。龙华不挪牌山，牌山、别人的打法都是原样。
 //   找到了：这一局照那条路线自动打完，不能取消；找不到：这一次也算用掉了，这一局自己照常打。
+//   借了膝枕的那一局封印不了（unsealable）：末原恭子鸣牌打乱流向也打断不了，她的鸣牌早在演算里了
 //   怎么找在 src/ai/pillow.ts，界面上的演出（灰白的终局画面、裂地、枝头挂牌）在 src/ui/pillowFx.ts
 // - 无极天（一个半庄只能开 mugokuTimes 次，牌局中任何时候都可以开，开了维持 mugokuHands 局，连庄不算；和美穗子的右眼一个算法）：
 //   感知别人的体温、心跳、呼吸——看得出每家听没听牌；手里打出去会放铳的牌标红（玩家操作时）；摸牌有 draw 的概率换成进张
 // - 互斥：无极天开着的那几局不能借膝枕；这一局借了膝枕（找没找到路线都算）就不能开无极天
 // 电脑的龙华：
-// - 膝枕：不在后台演算。这一局她看得见自己之后会摸到的牌（按没人鸣牌算），照着最快自摸的打法打，不打会放铳的牌；
-//   有人鸣牌、摸牌顺序变了就照新的顺序重新算。剩下的次数够把（留给无极天的最后几局以外的）局都用上就每局用，
-//   不然坐庄、或者落后第一 behind 点以上时用
+// - 膝枕：和玩家同一套。借了膝枕，开局枕神怜在后台演算（界面上一小段一小段地算，最多 2.5 秒，头像上写「膝枕演算中」；
+//   团体赛、个人赛后台的别桌也是一小段一小段地算完再往下打：PillowPending；
+//   都没有的时候（测试、脚本）在她第一次要做决定时一口气算完，次数少一点：PILLOW_AI），
+//   找到和牌的路线就照着打，找不到这一局照平常打。别人的打法当成电脑的打法算：和玩家同桌时，玩家打法不一样
+//   把路线打乱了（摸牌顺序变了），剩下的照「看得见自己之后摸的牌」的打法打完。
+//   剩下的次数够把（留给无极天的最后几局以外的）局都用上就每局用，不然坐庄、或者落后第一 behind 点以上时用
 // - 无极天：和美穗子一样，留到最后 mugokuHands 局一开局就开；之前有人立直、她又落后时提前开
 export const RYUUKA = {
   pillowUses: 4, // 一场能借几次膝枕（找不到路线也算一次）
@@ -43,7 +47,8 @@ interface RyuukaGameState {
 interface RyuukaState {
   pillow?: boolean; // 这一局借了膝枕（找没找到路线都算）
   route?: PillowStep[]; // 找到的路线：照着打
-  oracle?: boolean; // 照「看得见自己之后摸的牌」的打法打（电脑的龙华；玩家的路线被打乱以后也是）
+  oracle?: boolean; // 照「看得见自己之后摸的牌」的打法打（路线被打乱以后）
+  seek?: boolean; // 电脑的龙华借了膝枕，还没演算（演算完了交路线：ryuukaSetRoute）
   none?: boolean; // 演算完了，没找到和牌的打法：这一局自己打
 }
 
@@ -102,6 +107,18 @@ export function ryuukaSetRoute(g: Game, seat: number, route: PillowStep[] | null
   st.route = route ?? undefined;
   st.oracle = false;
   st.none = !route;
+  st.seek = false;
+}
+
+// 电脑的龙华借了膝枕、还等着演算（界面在开局演算；没有界面时 chooseAction 第一次问她的时候演算）
+export function ryuukaSeeking(g: Game, seat: number): boolean {
+  const st = stateOf(g, seat);
+  return isRyuuka(g, seat) && !!st.pillow && !!st.seek;
+}
+
+// 演算用的复制品：不再等演算（不然复制品里问到她时又会演算一遍）。别人看得到的东西（借了膝枕）不变
+export function ryuukaSkipSeek(g: Game, seat: number): void {
+  stateOf(g, seat).seek = false;
 }
 
 // 这一局照膝枕的路线打的那条路线（没有是 null）
@@ -214,7 +231,7 @@ const leftText = (n: number) => (n === 1 ? '这是最后一局' : `算上这一�
 export const ryuukaAbility: Ability = {
   id: 'ryuuka',
   name: '怜的膝枕·无极天',
-  description: `怜的膝枕（一场 ${RYUUKA.pillowUses} 次，配牌后用）：枕神怜把这一局提前打完，找到和牌的打法就照着自动打完，不能取消。无极天（一场 ${RYUUKA.mugokuTimes} 次，随时可开，维持 ${RYUUKA.mugokuHands} 局）：看得出谁听牌、哪张会放铳，摸牌更顺。两个不能在同一局里用。`,
+  description: `怜的膝枕（一场 ${RYUUKA.pillowUses} 次，配牌后用）：枕神怜把这一局提前打完，找到和牌的打法就照着自动打完，不能取消，这一局谁也封印不了。无极天（一场 ${RYUUKA.mugokuTimes} 次，随时可开，维持 ${RYUUKA.mugokuHands} 局）：看得出谁听牌、哪张会放铳，摸牌更顺。两个不能在同一局里用。`,
 
   // 配牌后：借不借膝枕。无极天开着的那几局不能借（选项灰掉，不停下来问）
   postDeal(g, seat): PreDealOption[] {
@@ -238,11 +255,11 @@ export const ryuukaAbility: Ability = {
     g.emit({ type: 'ability', seat, ability: 'ryuuka', text: '怜的膝枕' });
   },
 
-  // 电脑的龙华：这一局借不借膝枕在这里决定（玩家在配牌后选）
+  // 电脑的龙华：这一局借不借膝枕在这里决定（玩家在配牌后选）。借了就等着演算
   onRoundStart(g, seat) {
     if (g.manual[seat] || !aiWantsPillow(g, seat)) return;
     usePillow(g, seat);
-    stateOf(g, seat).oracle = true;
+    stateOf(g, seat).seek = true;
     g.emit({ type: 'ability', seat, ability: 'ryuuka', text: '怜的膝枕' });
   },
 
@@ -261,6 +278,13 @@ export const ryuukaAbility: Ability = {
     if (!good(g.wall.live[0])) g.wall.bringToLive(0, good, g.rng);
   },
 
+  // 借了膝枕的那一局封印不了：这一局枕神怜已经提前打完了，路上谁鸣牌、谁封印都算在里面。
+  // 末原恭子鸣牌打乱流向也打断不了，照路线（电脑是照看得见的牌）一直打到这一局结束。
+  // 只看「这一局借了膝枕」：演算的复制品和正式牌局在这一点上一样，两边才对得上
+  unsealable(g, seat, round) {
+    return round === g.round && !!stateOf(g, seat).pillow;
+  },
+
   powered(g, seat) {
     return ryuukaMugokuHands(g, seat) > 0 || !!stateOf(g, seat).pillow;
   },
@@ -271,8 +295,8 @@ export const ryuukaAbility: Ability = {
     const pillow = `膝枕还剩 ${ryuukaPillowLeft(g, seat)} 次（配牌后用）`;
     if (hands) return { label: `无极天 · ${hands}`, note: `无极天：看得出谁听牌、哪张会放铳，摸牌更顺；${leftText(hands)}（连庄不算）。${pillow}`, enabled: false, active: true };
     if (st.pillow) {
-      const note = st.route ? '怜的膝枕：照枕神怜找到的路线打，这一局不能取消' : st.oracle ? '怜的膝枕：路线乱了，照看得见的牌打完这一局' : st.none ? '怜的膝枕：这一局没找到和牌的打法，自己打' : '怜的膝枕：枕神怜正在演算';
-      return { label: '无极天', note: `${note}。这一局不能开无极天`, enabled: false, active: !!st.route || !!st.oracle };
+      const note = st.route ? '膝枕接管中' : st.oracle ? '膝枕的路线乱了，照看得见的牌打完' : st.none ? '膝枕没找到和牌的打法，自己打' : '枕神怜正在演算';
+      return { label: '无极天', note: `${note}，这一局不能开无极天`, enabled: false, active: !!st.route || !!st.oracle };
     }
     const left = ryuukaMugokuLeft(g, seat);
     const note = left > 0 ? `无极天一场只能开一次：开了维持 ${RYUUKA.mugokuHands} 局（连庄不算），看得出谁听牌、哪张会放铳，摸牌更顺。${pillow}` : `无极天这一场已经开过了。${pillow}`;
@@ -286,7 +310,8 @@ export const ryuukaAbility: Ability = {
   badge(g, seat) {
     const hands = ryuukaMugokuHands(g, seat);
     if (hands) return `无极天${hands}`;
-    return stateOf(g, seat).pillow ? '膝枕' : null;
+    const st = stateOf(g, seat);
+    return st.pillow ? (st.seek ? '膝枕演算中' : '膝枕') : null;
   },
 
   insight(g, seat) {

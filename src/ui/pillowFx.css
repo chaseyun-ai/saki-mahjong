@@ -118,10 +118,20 @@
 .pillow-layer .pl-crack path {
   fill: none;
   stroke-linecap: round;
-  stroke-linejoin: bevel;
+  stroke-linejoin: round;
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
-  animation: pl-grow var(--d) cubic-bezier(0.3, 0.6, 0.3, 1) var(--t) forwards;
+  /* 还没裂到的那一段先藏起来：圆头的线段没开始画时会留一个点 */
+  visibility: hidden;
+  animation:
+    pl-grow var(--d) cubic-bezier(0.3, 0.6, 0.3, 1) var(--t) forwards,
+    pl-shown 0s linear var(--t) forwards;
+}
+
+/* 主干、枝一小段一小段接着裂：每段匀速，整条的快慢在 --t、--d 里排好了 */
+.pillow-layer .pl-crack .trunk,
+.pillow-layer .pl-crack .branch {
+  animation-timing-function: linear, linear;
 }
 
 @keyframes pl-grow {
@@ -130,16 +140,33 @@
   }
 }
 
-/* 裂缝四层：翻起来的边（浅灰）、黑的沟、沟里透出来的光、最亮的一线 */
+@keyframes pl-shown {
+  to {
+    visibility: visible;
+  }
+}
+
+/* 粉色的树：外面一圈深一点的边、粉色的树身（底色）、树身里透出来的浅粉的光、最亮的一线。
+   --w 是这一段的粗细：主干下粗上细，枝靠主干的一头粗。半透明的放在整层上，段和段接头的地方不会叠出深浅 */
+.pillow-layer.show {
+  --pk-rim: #7a1846;
+  --pk-base: #ef6aa8;
+  --pk-glow: #ffc0dc;
+  --pk-core: #fff7fb;
+  --pk-shine: #ff9ccb;
+}
+
+.pillow-layer .pl-rim {
+  opacity: 0.85;
+}
+
 .pillow-layer .pl-rim path {
-  stroke: #dfe7e3;
-  stroke-width: calc(15px * var(--ps, 1));
-  stroke-linejoin: miter;
-  opacity: 0.5;
+  stroke: var(--pk-rim);
+  stroke-width: calc(15px * var(--ps, 1) * var(--w, 1));
 }
 
 .pillow-layer .pl-rim .trunk {
-  stroke-width: calc(30px * var(--ps, 1));
+  stroke-width: calc(30px * var(--ps, 1) * var(--w, 1));
 }
 
 .pillow-layer .pl-rim .twig {
@@ -147,13 +174,12 @@
 }
 
 .pillow-layer .pl-dark path {
-  stroke: #030504;
-  stroke-width: calc(11px * var(--ps, 1));
-  stroke-linejoin: miter;
+  stroke: var(--pk-base);
+  stroke-width: calc(11px * var(--ps, 1) * var(--w, 1));
 }
 
 .pillow-layer .pl-dark .trunk {
-  stroke-width: calc(24px * var(--ps, 1));
+  stroke-width: calc(24px * var(--ps, 1) * var(--w, 1));
 }
 
 .pillow-layer .pl-dark .twig {
@@ -162,16 +188,16 @@
 
 .pillow-layer .pl-glow {
   filter: blur(calc(3.5px * var(--ps, 1)));
-}
-
-.pillow-layer .pl-glow path {
-  stroke: color-mix(in srgb, var(--c) 40%, #8dffd2);
-  stroke-width: calc(4px * var(--ps, 1));
   opacity: 0.9;
 }
 
+.pillow-layer .pl-glow path {
+  stroke: var(--pk-glow);
+  stroke-width: calc(4px * var(--ps, 1) * var(--w, 1));
+}
+
 .pillow-layer .pl-glow .trunk {
-  stroke-width: calc(9px * var(--ps, 1));
+  stroke-width: calc(9px * var(--ps, 1) * var(--w, 1));
 }
 
 .pillow-layer .pl-glow .twig {
@@ -179,25 +205,24 @@
 }
 
 .pillow-layer .pl-core path {
-  stroke: #f2fff8;
-  stroke-width: calc(1.2px * var(--ps, 1));
+  stroke: var(--pk-core);
+  stroke-width: calc(1.2px * var(--ps, 1) * var(--w, 1));
 }
 
 .pillow-layer .pl-core .trunk {
-  stroke-width: calc(2.4px * var(--ps, 1));
+  stroke-width: calc(2.4px * var(--ps, 1) * var(--w, 1));
 }
 
 .pillow-layer .pl-core .twig {
   stroke-width: calc(0.9px * var(--ps, 1));
-  opacity: 0.8;
 }
 
 /* 枝头挂的牌：左上角是第几巡 */
 .pillow-layer .pl-tip {
   position: absolute;
   translate: -50% -50%;
-  scale: calc(1.28 * var(--ps, 1));
-  filter: drop-shadow(0 0 7px color-mix(in srgb, var(--c) 35%, #9dffd9));
+  scale: calc(1.28 * var(--ps, 1) * var(--ts, 1));
+  filter: drop-shadow(0 0 7px var(--pk-shine));
   animation: pl-pop 0.34s cubic-bezier(0.2, 1.5, 0.4, 1) var(--t) both;
 }
 
@@ -218,9 +243,9 @@
   line-height: 17px;
   text-align: center;
   font-variant-numeric: tabular-nums;
-  background: #0b1210;
-  border: 1px solid color-mix(in srgb, var(--c) 50%, #b7ffe2);
-  color: #eafff5;
+  background: #2a0c1b;
+  border: 1px solid var(--pk-shine);
+  color: #fff0f7;
 }
 
 .pillow-layer .pl-tip em {
@@ -262,7 +287,7 @@
   align-items: center;
   gap: 6px;
   scale: calc(0.9 * var(--ps, 1));
-  filter: drop-shadow(0 0 16px #c9ffe9);
+  filter: drop-shadow(0 0 16px var(--pk-shine));
   animation: pl-pop 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) var(--t) both;
 }
 
@@ -271,8 +296,8 @@
   white-space: nowrap;
   padding: 1px 10px;
   border-radius: 10px;
-  background: #0b1210;
-  border: 1px solid color-mix(in srgb, var(--c) 50%, #b7ffe2);
+  background: #2a0c1b;
+  border: 1px solid var(--pk-shine);
 }
 
 .pillow-layer .pl-head {
@@ -289,8 +314,8 @@
   padding: 8px 20px 9px;
   text-align: center;
   border-radius: 12px;
-  background: rgba(9, 15, 13, 0.8);
-  border: 1px solid color-mix(in srgb, var(--c) 55%, #fff 8%);
+  background: rgba(20, 9, 15, 0.82);
+  border: 1px solid color-mix(in srgb, var(--pk-shine) 70%, #fff 10%);
   animation: pl-in 0.5s ease-out 0.2s both;
 }
 
@@ -305,7 +330,7 @@
 }
 
 .pillow-layer .pl-head .pl-sum {
-  color: #c9ffe9;
+  color: var(--pk-glow);
 }
 
 .pillow-layer .pl-head small {
@@ -432,7 +457,7 @@
 
 .pillow-strip .ps-step.now {
   opacity: 1;
-  filter: drop-shadow(0 0 4px #9dffd9);
+  filter: drop-shadow(0 0 4px #ff9ccb);
 }
 
 .pillow-strip .ps-step b {
@@ -442,6 +467,16 @@
 
 .pillow-strip .ps-more {
   opacity: 0.6;
+}
+
+/* 2D 的能力面板限高 200：龙华的说明长，无极天的按钮、照路线打时排着的牌会被挤到面板外面。说明文字自己滚，按钮和路线一直露着 */
+.stage .ability-panel[data-ab='ryuuka'] .ab-desc {
+  max-height: 66px;
+  overflow-y: auto;
+}
+
+.stage .ability-panel[data-ab='ryuuka']:has(.pillow-strip) .ab-desc {
+  max-height: 34px;
 }
 
 .auto-btn.pillow:disabled {

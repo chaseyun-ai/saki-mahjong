@@ -1,5 +1,6 @@
 import type { Character } from '../abilities/characters';
 import { chooseAction } from '../ai/ai';
+import { PillowPending } from '../ai/pillow';
 import { DEFAULT_RULES, Game, type Rules } from '../engine/game';
 import { Rng } from '../engine/rng';
 import { type HandEvent, recordHands } from './hands';
@@ -27,6 +28,9 @@ export class HanchanSim {
   private readonly firstDealer: number;
   private readonly gameSeed: number;
   private steps = 0;
+  // 电脑的龙华借了膝枕时的演算（一小段一小段地算）；until 是这一次 step 算到什么时候
+  private pillow = new PillowPending();
+  private until = Infinity;
 
   constructor(
     readonly chars: Character[],
@@ -49,11 +53,13 @@ export class HanchanSim {
   // 打到这次的时间用完（毫秒）为止；打完了返回 true
   step(budgetMs = 8): boolean {
     const end = performance.now() + budgetMs;
+    this.until = end;
     while (!this.done && performance.now() < end) this.tick(6);
     return this.done;
   }
 
   runAll(): number[] {
+    this.until = Infinity;
     while (!this.done) this.tick(1000);
     return this.scores!;
   }
@@ -66,6 +72,8 @@ export class HanchanSim {
         g.nextRound();
         continue;
       }
+      // 电脑的龙华借了膝枕：先一小段一小段地替她演算完再往下打（这次的时间用完了就下次接着算）
+      if (this.pillow.busy(g, this.until)) return;
       const s = g.waitingSeats()[0];
       g.act(s, chooseAction(g, s, this.chars[this.seats[s]].ai));
     }
