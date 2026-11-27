@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import { EdgeMotion } from './slamEdge';
 import { FlickMotion } from './slamFlick';
-import { ArmLook, OPEN, buildArm, disposeArm, poseArm } from './slamHand';
+import { ArmLook, HandPose, OPEN, buildArm, disposeArm, poseArm } from './slamHand';
+import { ModelArm, preloadSlamModel, slamModel } from './slamModel';
 import { HAND_SCALE, SlamMotion, SlamStyle } from './slamMath';
 import { SlapMotion, SlapOrder, SlapTiming } from './slamSlap';
 
 export type { SlamStyle } from './slamMath';
 export { DEFAULT_ARM, buildArm } from './slamHand';
 export type { ArmLook } from './slamHand';
+export { preloadSlamModel } from './slamModel';
 
 // 自摸拍牌。每个角色用哪一套动作（style）在 looks.ts 里配，不配就是通用的 press（slamSlap.ts：夹着牌斜着举起来，牌面朝上拍在桌上）；
 // 通用的还有另一套 edge（slamEdge.ts 边缘切：按着牌往自己这边划、磕在边上弹回来），视觉设置里选；
@@ -15,7 +17,8 @@ export type { ArmLook } from './slamHand';
 //
 // 牌桌（table3d.ts）给出牌从哪拿、落在哪、这一家的朝向、镜头，
 // 扣到桌上 onPress、开始亮 onCharge、炸开 onHit 各回调一次；冲击波、旋风、震屏、音效、角色特效（咲的旋风和星光、衣的水……）都在回调里放。
-// 一次可以砸好几张（不同的人），每张一只手。手的模型和手型（张开、握拳……）在 slamHand.ts。
+// 一次可以砸好几张（不同的人），每张一只手。手型（张开、握拳……）在 slamHand.ts；
+// 手用出牌时那只手模（slamModel.ts，开局 preloadSlamModel 读好），没读好、或者另给了手的颜色就还用 slamHand.ts 胶囊拼的手。
 //
 // 坐标：手的“手里坐标”原点在手掌中心，+y 是手指方向，+z 是手背那面，右手，大拇指在 -x。
 // 牌的“手里坐标”是立着放的牌（牌面朝 +z，牌顶 +y）。
@@ -69,13 +72,26 @@ interface MotionActive {
   kind: 'motion';
   spec: SlamSpec;
   t0: number;
-  arm: THREE.Group | null;
+  arm: SlamArm | null;
   motion: SlamMotion;
   pressed: boolean;
   charged: boolean;
   hit: boolean;
   rested: boolean; // 牌落定了（炸开以后不再自己动）
   shadows: THREE.Mesh[]; // 一直关到砸下去
+}
+
+// 一只手：摆在 slamHand 的手里坐标里（group 摆位置、朝向、放大），pose 摆手型
+interface SlamArm {
+  group: THREE.Object3D;
+  pose(p: HandPose): void;
+  dispose(): void;
+}
+
+// 胶囊拼的手（手模没读好、或者另给了手的颜色时用）
+function capsuleArm(look: Partial<ArmLook>): SlamArm {
+  const g = buildArm(look);
+  return { group: g, pose: (p) => poseArm(g, p), dispose: () => disposeArm(g) };
 }
 
 // ---------- 砸牌 ----------
@@ -107,13 +123,25 @@ export class TileSlam {
     };
   }
 
-  // 这一下的手（不带手是 null）：大小照着牌落地时的大小，先藏着
-  private newArm(spec: SlamSpec, scale = HAND_SCALE): THREE.Group | null {
+  // 这一下的手（不带手是 null）：大小照着牌落地时的大小，先藏着。
+  // 手模读好了就用手模（另给了手的颜色的除外），没读好先用胶囊拼的手，顺手接着读
+  private newArm(spec: SlamSpec, scale = HAND_SCALE): SlamArm | null {
     if (spec.arm === null) return null;
-    const arm = buildArm(spec.arm ?? {});
-    arm.scale.setScalar(spec.to.scale * scale);
-    arm.visible = false;
-    this.group.add(arm);
+    const look = spec.arm ?? {};
+    const src = Object.keys(look).length === 0 ? slamModel() : null;
+    if (!src) void preloadSlamModel();
+    let arm: SlamArm | null = null;
+    // 换上的手模骨头对不上（不是 VRoid 那一套名字）就还用胶囊拼的手
+    if (src)
+      try {
+        arm = new ModelArm(src);
+      } catch {
+        arm = null;
+      }
+    arm ??= capsuleArm(look);
+    arm.group.scale.setScalar(spec.to.scale * scale);
+    arm.group.visible = false;
+    this.group.add(arm.group);
     return arm;
   }
 
@@ -156,16 +184,16 @@ export class TileSlam {
     const { spec, motion: m } = a;
     const k = now - a.t0;
     if (k < 0) {
-      if (a.arm) a.arm.visible = false;
+      if (a.arm) a.arm.group.visible = false;
       return;
     }
     const fr = m.frame(k);
     if (a.arm) {
-      a.arm.visible = fr.hand !== null;
+      a.arm.group.visible = fr.hand !== null;
       if (fr.hand) {
-        a.arm.position.copy(fr.hand.pos);
-        a.arm.quaternion.copy(fr.hand.quat);
-        poseArm(a.arm, fr.hand.pose ?? OPEN);
+        a.arm.group.position.copy(fr.hand.pos);
+        a.arm.group.quaternion.copy(fr.hand.quat);
+        a.arm.pose(fr.hand.pose ?? OPEN);
       }
     }
     if (!a.rested) this.setTile(a, fr.tile.pos, fr.tile.quat, fr.tile.scale);
@@ -201,8 +229,8 @@ export class TileSlam {
       tile.scale.setScalar(to.scale);
     }
     if (a.arm) {
-      this.group.remove(a.arm);
-      disposeArm(a.arm);
+      this.group.remove(a.arm.group);
+      a.arm.dispose();
     }
     if (callback) a.spec.onDone?.();
   }

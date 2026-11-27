@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { V } from './slamMath';
 
-// 自摸拍牌的那只手：模型和手型。手是卡通渲染：三阶明暗加一圈细描边，皮肤、指甲、袖子的颜色可以换；手不投影子。
+// 自摸拍牌的那只手：手型，和一只胶囊拼的手。手是卡通渲染：三阶明暗加一圈细描边，皮肤、指甲、袖子的颜色可以换；手不投影子。
+// 对局里现在用的是出牌那只手模（slamModel.ts 照这里的手型摆它的骨头）；胶囊拼的手只在手模没读好、读不出来时顶上。
 // 手指、大拇指每一节都是单独的一块，照手型（HandPose）摆：张开的手（OPEN，竹井久扣牌、手撤走时）、夹牌的手（GRIP，通用拍牌、边缘切）、
 // 握拳把大拇指压在食指底下（COCKED，竹井久弹牌前牌就放在大拇指指甲盖上）、握着拳大拇指弹起来（FLICKED）。
 // 两个手型之间可以按比例混（mixPose），手就慢慢握起来、张开。
@@ -104,6 +105,8 @@ const FINGERS: { base: THREE.Vector3; len: number; r: number }[] = [
   { base: V(0.27, 1.24, 0.02), len: 2.52, r: 0.24 },
   { base: V(0.75, 1.06, -0.02), len: 1.98, r: 0.21 },
 ];
+// 四根手指的根（手模 slamModel.ts 照中指根对齐）
+export const FINGER_BASES = FINGERS.map((f) => f.base.clone());
 const SEGS = [0.46, 0.3, 0.24];
 const TAPER = [1, 0.93, 0.86];
 // 大拇指：从手掌靠下那边伸出去，三节各多长、多粗

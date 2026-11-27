@@ -46,7 +46,7 @@ import { type PondItem, applyKnocks, pondRows, pondSpots } from './pondLayout';
 import { HIMEKO_FX, DescentTile, HimekoFx } from './himekoFx';
 import { himekoKeySeat } from '../abilities/himeko';
 import { BeatHit, beatFinal, beatHit, beatLength, beatSeed } from '../ui/himekoBeat';
-import { SlamRun, SlamStyle, TileSlam } from './tileSlam';
+import { SlamRun, SlamStyle, TileSlam, preloadSlamModel } from './tileSlam';
 import { AHEAD_MAX } from './slamEdge';
 import { SLAP_TIMING, type SlapOrder, type SlapTiming } from './slamSlap';
 import { SlamFx } from './slamFx';
@@ -884,6 +884,8 @@ export class Table3D {
     if (location.search.includes('debug')) (window as unknown as { table3d: Table3D }).table3d = this;
     // 试用手模：对局里网址带 ?testhand 就开着
     if (new URLSearchParams(location.search).has('testhand')) void this.setTestHand(true);
+    // 自摸拍牌的手模先读好（tileSlam.ts 自摸时直接用）
+    void preloadSlamModel();
   }
 
   dispose(): void {
