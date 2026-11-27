@@ -467,7 +467,7 @@ export const CHARACTERS: Character[] = [
       { id: 'pillow', name: '怜的膝枕' },
       { id: 'mugoku', name: '无极天' },
     ],
-    ai: { ...baseAi, mistakeRate: 0.03, useForesight: true, mugoku: true },
+    ai: { ...baseAi, mistakeRate: 0.03, mugoku: true },
   },
   {
     id: 'komaki',

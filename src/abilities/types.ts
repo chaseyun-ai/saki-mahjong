@@ -101,7 +101,7 @@ export interface Ability {
   badgeTip?(g: Game, seat: number): { title: string; kinds?: Kind[]; lines?: string[] } | null;
   // 能看到自己下一次摸到的牌（怜）。看到的是哪张由 src/ai/forecast.ts 在复制的牌局上演算
   foresight?: { title: string };
-  // 先见只在某些局开着（龙华借怜的膝枕的那一局）；没写是一直开着
+  // 先见只在某些局开着；没写是一直开着（现在没有角色用：龙华的膝枕改成了提前演算整局，见 ryuuka.ts）
   foresightOn?(g: Game, seat: number): boolean;
   // 发牌前可以选的技能：玩家操作时，发牌前弹出来让玩家选（选好调 setPreDeal）；电脑在 dealRules 里自己决定
   preDeal?(g: Game, seat: number): PreDealOption[];

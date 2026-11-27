@@ -17,7 +17,7 @@ export interface ForecastOpts {
 }
 
 // 一家按谁的打法：名字对得上角色（界面用中文名，测试用 id），对不上就用普通打法
-function styleOf(g: Game, seat: number): AiStyle {
+export function styleOf(g: Game, seat: number): AiStyle {
   const name = g.players[seat].name;
   return CHARACTERS.find((c) => c.name === name || c.id === name)?.ai ?? baseAi;
 }
@@ -31,6 +31,9 @@ function onlyDiscard(g: Game, seat: number, a: Action): Action | undefined {
 }
 
 let depth = 0;
+
+// 现在是不是在演算里（演算里的人照平常打：龙华膝枕的路线在别人的演算里不算数，见 pillow.ts）
+export const forecasting = (): boolean => depth > 0;
 
 // 她（seat）下一次摸到的牌；轮不到她摸（一局先结束了）是 null。轮到她打牌时不给 discard 也是 null
 export function forecastNextDraw(g: Game, seat: number, opts: ForecastOpts = {}): TileId | null {

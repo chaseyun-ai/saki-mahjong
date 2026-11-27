@@ -39,7 +39,9 @@ import { playNetWipe } from './netFx';
 import { kuroLost } from '../abilities/kuro';
 import { angelDanger, nodokaAngel } from '../abilities/nodoka';
 import { tokaChisui } from '../abilities/toka';
-import { ryuukaDanger, ryuukaMugoku, ryuukaSensesTenpai } from '../abilities/ryuuka';
+import { ryuukaDanger, ryuukaGuided, ryuukaMugoku, ryuukaPillow, ryuukaRoute, ryuukaRouteAt, ryuukaSensesTenpai, ryuukaSetRoute } from '../abilities/ryuuka';
+import { type PillowResult, PillowSearch } from '../ai/pillow';
+import { PillowFx, type PillowShow } from './pillowFx';
 import { komakiActiveGod } from '../abilities/komaki';
 import { toyoneRedHidden } from '../abilities/toyone';
 import { RII, riiBind, riiCanBind, riiKeys } from '../abilities/rii';
@@ -181,6 +183,10 @@ const ASSIST_DELAY = 450;
 // 团体赛以外开局的点数在设置弹窗里选（matchSetup.ts），终局排名的 ± 从那里算
 // 托管时结算画面停多久自动进下一局
 const AUTO_NEXT = 2600;
+// 怜的膝枕的演算：一口气算多少毫秒就让一下画面、演算的画面最少放多久、演算最多花多久（到点还没找到就算没找到）
+const PILLOW_SLICE = 12;
+const PILLOW_MIN = 1500;
+const PILLOW_MAX = 8000;
 // 怜“看下一巡”不花体力：同一回合可以看两次，看第二次的话下一局不能用
 
 // 郝慧宇：国标这么多番以上，「食糊」和结算面板换金色
@@ -935,6 +941,9 @@ export class App {
     this.toasts = [];
     this.faces = [];
     this.vision = null;
+    this.pillow = null;
+    this.pillowFx?.clear();
+    this.pillowFx = null;
     this.looks = { key: '', count: 0, last: '', at: -1 };
     this.penaltyNext = false;
     this.blocked = false;
@@ -1084,6 +1093,11 @@ export class App {
       clearTimeout(this.timer);
       this.timer = null;
     }
+    // 怜的膝枕正在演算、正在给玩家看找到的路线：牌局停着，等演出走完（pillowConfirm 再接着走）
+    if (this.pillow) {
+      this.render();
+      return;
+    }
     // 怜的演算打完一巡（或者有人和了、倒了牌）就停在那里，等她点“退出”
     const v = this.vision;
     if (v && rehearsalOver(g, v.start, this.me)) {
@@ -1128,19 +1142,16 @@ export class App {
       return;
     }
     const waiting = g.waitingSeats();
-    // 托管时自己的座位也由电脑打
-    const ai = waiting.filter((s) => s !== this.me || this.auto);
+    // 托管时自己的座位也由电脑打；龙华照膝枕的路线打的那一局也是（不能取消）
+    const off = this.handsOff();
+    const ai = waiting.filter((s) => s !== this.me || off);
     // 先让电脑把自己的回应都做完，再等玩家
     if (g.phase === 'calls' && ai.length > 0) {
       this.render();
       // 荣和在牌落下的那一刻就喊出来，吃碰杠稍微想一下
       const ron = ai.some((s) => g.legalActions(s).some((a) => a.type === 'ron'));
       this.timer = window.setTimeout(() => {
-        for (const s of ai) {
-          // 安静的测试局：别人只荣和、不鸣牌（淡自己照常打：转角之前她不荣和）
-          const quiet = this.quietTable && (s !== this.me || this.quietSelf) && this.chars[s]?.id !== 'awai' ? (g.legalActions(s).find((a) => a.type === 'ron') ?? g.legalActions(s).find((a) => a.type === 'pass')) : undefined;
-          g.act(s, quiet ?? chooseAction(g, s, this.chars[s].ai));
-        }
+        for (const s of ai) g.act(s, this.aiMove(g, s));
         this.step();
       }, (ron ? 0 : vary.jitter(AI_CALL_DELAY, 0.15)) + this.busyMs());
       return;
@@ -1161,15 +1172,15 @@ export class App {
       this.timer = window.setTimeout(() => this.step(), this.busyMs());
       return;
     }
-    if (g.phase === 'turn' && (g.turn !== this.me || this.auto)) {
+    if (g.phase === 'turn' && (g.turn !== this.me || off)) {
       this.timer = window.setTimeout(() => {
-        g.act(g.turn, chooseAction(g, g.turn, this.chars[g.turn].ai));
+        g.act(g.turn, this.aiMove(g, g.turn));
         this.step();
       }, this.thinkMs(g, g.turn, this.flat ? AI_TURN_DELAY_25D : this.mode === '3d' ? AI_TURN_DELAY_3D : AI_TURN_DELAY) + this.busyMs());
       return;
     }
-    if (!this.auto && !v && this.runAssist(g)) return;
-    if (!this.auto && !v) promptCue(g, this.me);
+    if (!off && !v && this.runAssist(g)) return;
+    if (!off && !v) promptCue(g, this.me);
     if (g.phase === 'turn' && g.turn === this.me) {
       // 立直后没有别的选择时自动摸切。3D、2.5D 牌桌上这张牌不进手牌，飞到手牌上方停一下（AIR_PAUSE），直接打进牌河：
       // 等它从牌山出发（busyMs）、飞完，再停一下。摸牌路径关掉时和“切”一样：牌淡入手里，停一下（FADE_PAUSE）再打
@@ -1179,6 +1190,26 @@ export class App {
         this.timer = window.setTimeout(() => this.playerAct(legal[0]), wait);
       }
     }
+  }
+
+  // 电脑这一手怎么打（膝枕的演算也照这个打，两边才对得上）
+  private aiMove(g: Game, s: number): Action {
+    if (g.phase === 'calls') {
+      // 安静的测试局：别人只荣和、不鸣牌（淡自己照常打：转角之前她不荣和）
+      const quiet = this.quietTable && (s !== this.me || this.quietSelf) && this.chars[s]?.id !== 'awai' ? (g.legalActions(s).find((a) => a.type === 'ron') ?? g.legalActions(s).find((a) => a.type === 'pass')) : undefined;
+      if (quiet) return quiet;
+    }
+    return chooseAction(g, s, this.chars[s].ai);
+  }
+
+  // 自己的座位现在不归玩家打：挂机，或者龙华这一局照膝枕的路线打（不能取消）
+  private handsOff(): boolean {
+    return this.auto || this.pillowDriven();
+  }
+
+  private pillowDriven(): boolean {
+    const g = this.game;
+    return !!g && !this.vision && this.chars[this.me]?.id === 'ryuuka' && (g.phase === 'turn' || g.phase === 'calls') && ryuukaGuided(g, this.me) !== null;
   }
 
   // 理和鸣切里的“和”“鸣”“切”：轮到自己时能替玩家做的就排上计时器，返回 true
@@ -1208,7 +1239,7 @@ export class App {
 
   private assistHtml(): string {
     const g = this.game!;
-    if (g.phase === 'gameEnd' || this.vision || this.auto) return '';
+    if (g.phase === 'gameEnd' || this.vision || this.handsOff()) return '';
     const btns: [keyof App['assist'], string, string][] = [
       ['sort', '理', '自动理牌'],
       ['win', '和', '自动和牌'],
@@ -1355,6 +1386,8 @@ export class App {
   private autoBtnHtml(): string {
     const g = this.game!;
     if (g.phase === 'gameEnd' || this.vision) return '';
+    // 照膝枕的路线打的那一局：不能取消，也不用挂机
+    if (!this.auto && this.pillowDriven()) return '<button class="auto-btn on pillow" disabled>膝枕接管中<small>这一局不能取消</small></button>';
     return `<button class="auto-btn${this.auto ? ' on' : ''}" data-ui="auto">${this.auto ? '挂机中<small>点一下接管</small>' : '挂机'}</button>`;
   }
 
@@ -1561,6 +1594,11 @@ export class App {
       }
       // 照的照魔镜：演出在两局之间已经放过了（见 advance 里的 mirrorCut），这里不再出字
       if (e.ability === 'teru' && e.text === '照魔镜') return;
+      // 龙华膝枕的路线被打乱了：只出一行小字
+      if (e.ability === 'ryuuka' && e.text === '膝枕的路线乱了') {
+        this.toast(e.seat, e.text, false);
+        return;
+      }
       // 姬子破碎的钥匙那一局换走自己摸到的宝牌：悄悄换
       if (e.ability === 'himeko' && e.text === '没有宝牌') return;
       // 爱丽丝自己的手绘板：画好、重画时放重组特效，碎了放破碎特效
@@ -3473,7 +3511,7 @@ export class App {
   }
 
   private discardable(): Set<TileId> {
-    if (this.auto || this.riiPicking) return new Set();
+    if (this.handsOff() || this.riiPicking) return new Set();
     const legal = this.game!.legalActions(this.me);
     return new Set(
       legal.filter((a) => a.type === 'discard' && !!a.riichi === this.riichiMode).map((a) => (a as { tile: TileId }).tile),
@@ -3518,7 +3556,7 @@ export class App {
       ${this.myAreaHtml(true, false)}
       ${this.abilityPanelHtml()}
       <div class="hiroe-say" data-r="say">${this.sayText()}</div>
-      ${this.showResult ? this.resultHtml() : ''}${g.phase === 'predeal' || g.phase === 'postdeal' ? this.predealHtml() : ''}${this.stopAskHtml()}`;
+      ${this.showResult ? this.resultHtml() : ''}${!this.pillow && (g.phase === 'predeal' || g.phase === 'postdeal') ? this.predealHtml() : ''}${this.stopAskHtml()}`;
     this.himekoFx2d(g, table.parentElement ?? table);
     document.querySelector('.stage')?.classList.toggle('deep', !!this.vision);
     this.mist2d(g, this.mistView());
@@ -3642,7 +3680,7 @@ export class App {
       ${this.myAreaHtml(false, !flat)}
       ${flat ? this.foresightHtml() : this.abilityPanelHtml()}
       <div class="hiroe-say" data-r="say">${this.sayText()}</div>
-      ${this.showResult && !(g.phase === 'roundEnd' && this.staged()) ? this.resultHtml() : ''}${g.phase === 'predeal' || g.phase === 'postdeal' ? this.predealHtml() : ''}${this.stopAskHtml()}`;
+      ${this.showResult && !(g.phase === 'roundEnd' && this.staged()) ? this.resultHtml() : ''}${!this.pillow && (g.phase === 'predeal' || g.phase === 'postdeal') ? this.predealHtml() : ''}${this.stopAskHtml()}`;
     // 看下一巡时视野变绿
     hud.parentElement?.classList.toggle('deep', !!this.vision);
     this.renderToasts();
@@ -4714,7 +4752,7 @@ export class App {
     const p = g.players[this.me];
     // 演算里只出牌（可以立直），不自摸、不杠、不鸣
     // 挂机时电脑替她打，不出按钮
-    const legal = this.auto ? [] : this.vision ? g.legalActions(this.me).filter((a) => a.type === 'discard') : g.legalActions(this.me);
+    const legal = this.handsOff() ? [] : this.vision ? g.legalActions(this.me).filter((a) => a.type === 'discard') : g.legalActions(this.me);
     const discardable = this.discardable();
     const sorted = this.myHand();
     // 能打的牌亮着，打出去能听牌的上面加个小三角
@@ -4879,7 +4917,7 @@ export class App {
         ? `<button class="deep-btn${b.active ? ' active' : ''}" data-ui="skill" ${b.enabled ? '' : 'disabled'}>${b.label}<small>${b.note}</small></button>`
         : `<div class="fs-note skill-state">${b.note}</div>`;
     // 测试对局里白水哩缚上以后：换个样子、试结算
-    const looks = ab?.id === 'rii' && riiBind(g, this.me) !== null && g.phase === 'turn' ? this.riiLookHtml(false) : '';
+    const looks = ab?.id === 'rii' && riiBind(g, this.me) !== null && g.phase === 'turn' ? this.riiLookHtml(false) : this.pillowStripHtml();
     return `<div class="foresight skill"><div class="fs-title">${ab!.name}${b.active ? '<span class="skill-on">发动中</span>' : ''}${meter}</div>${body}${looks}</div>`;
   }
 
@@ -5002,6 +5040,11 @@ export class App {
     const g = this.game!;
     const ab = this.chars[this.me].ability;
     if (this.pdValues && ab?.preDealCheck?.(g, this.me, this.pdValues)) return;
+    // 龙华借怜的膝枕：先在后台把这一局演算完，演出走完再开始摸牌（见 pillowSeek）
+    if (g.phase === 'postdeal' && ab?.id === 'ryuuka' && this.pdPicks?.has('pillow')) {
+      this.pillowSeek();
+      return;
+    }
     if (g.phase === 'postdeal') ab?.setPostDeal?.(g, this.me, [...(this.pdPicks ?? [])]);
     else ab?.setPreDeal?.(g, this.me, [...(this.pdPicks ?? [])], this.pdValues ?? undefined);
     this.pdPicks = null;
@@ -5010,6 +5053,132 @@ export class App {
     g.deal();
     if (!this.tableBuilt) this.buildTable();
     else this.step();
+  }
+
+  // ---------- 怜的膝枕（龙华） ----------
+
+  // 膝枕的演出走到哪了：seek 后台演算中，show 找到了、给玩家看和牌那一刻的画面和路线，none 没找到、枕神怜摆手。
+  // real 是正式的牌局（show 的时候 this.game 换成了演算里打完的那个复制品）
+  private pillow: { stage: 'seek' | 'show' | 'none'; real: Game; search: PillowSearch; since: number } | null = null;
+  private pillowFx: PillowFx | null = null;
+
+  // 配牌后选了膝枕：记上这一次，开始在后台演算。一小段一小段地算，画面不卡；最少演 PILLOW_MIN 毫秒，最多算 PILLOW_MAX 毫秒
+  private pillowSeek(): void {
+    const g = this.game!;
+    const c = this.chars[this.me];
+    c.ability?.setPostDeal?.(g, this.me, ['pillow']);
+    this.pdPicks = null;
+    this.pdValues = null;
+    this.pdFolded = false;
+    if (!ryuukaPillow(g, this.me)) {
+      g.deal();
+      this.step();
+      return;
+    }
+    if (this.timer !== null) clearTimeout(this.timer);
+    this.timer = null;
+    const search = new PillowSearch(g, this.me, { others: (x, s) => this.aiMove(x, s) });
+    const p = { stage: 'seek' as const, real: g, search, since: performance.now() };
+    this.pillow = p;
+    this.pillowFx?.clear();
+    this.pillowFx = new PillowFx(this.root);
+    this.pillowFx.seek(c.color);
+    this.render();
+    // 算一小会儿、让画面喘口气、再算：不跟着画面的帧走（牌桌画得慢的机器上一帧只算一小会儿的话半天算不完）。
+    // 上限按真正花在演算上的时间算
+    let used = 0;
+    let last = performance.now();
+    const tick = () => {
+      if (this.pillow !== p || p.stage !== 'seek' || this.game !== g) return;
+      const t0 = performance.now();
+      // 画面自己就画得慢（两次之间隔了很久）：这一口气多算一会儿，反正也不会更卡
+      const slice = Math.max(PILLOW_SLICE, Math.min(150, (t0 - last) * 0.5));
+      if (!search.done && used <= PILLOW_MAX) search.run(slice);
+      last = performance.now();
+      used += last - t0;
+      this.pillowFx?.count(search.result.tries);
+      if ((search.done || used > PILLOW_MAX) && performance.now() - p.since >= PILLOW_MIN) this.pillowFound(search.result);
+      else window.setTimeout(tick, search.done ? 60 : 0);
+    };
+    window.setTimeout(tick, 0);
+  }
+
+  // 演算完了：找到了就把路线交给能力、牌桌换成和牌那一刻的画面（灰白）、裂地挂牌；没找到枕神怜摆手
+  private pillowFound(r: PillowResult): void {
+    const p = this.pillow;
+    if (!p) return;
+    const g = p.real;
+    const color = this.chars[this.me].color;
+    if (!r.win || !r.final) {
+      ryuukaSetRoute(g, this.me, null);
+      p.stage = 'none';
+      this.pillowFx?.none(color, r.tries, () => this.pillowConfirm());
+      return;
+    }
+    ryuukaSetRoute(g, this.me, r.route);
+    // 给玩家看的那个复制品上也记一份（技能栏的说明照它写）
+    ryuukaSetRoute(r.final, this.me, r.route);
+    p.stage = 'show';
+    this.game = r.final;
+    this.render();
+    this.table3d?.restore();
+    playChime();
+    this.pillowFx?.show(this.pillowShow(r), () => this.pillowConfirm());
+  }
+
+  // 给演出看的：她每一巡打的牌、怎么和的、多少点
+  private pillowShow(r: PillowResult): PillowShow {
+    const f = r.final!;
+    const w = f.roundResult!.wins.find((x) => x.seat === this.me)!;
+    const res = w.result;
+    const points = w.from === null ? (this.me === f.dealer ? `${res.tsumoOtherPays} 点 ALL` : `${res.tsumoOtherPays} / ${res.tsumoDealerPays} 点`) : `${res.ron} 点`;
+    const extra = [res.dora ? `宝牌 ${res.dora}` : '', res.aka ? `赤宝牌 ${res.aka}` : '', res.ura ? `里宝牌 ${res.ura}` : ''].filter(Boolean);
+    const call = { pon: '碰', chi: '吃', daiminkan: '杠', ankan: '暗杠', kakan: '加杠' } as Record<string, string>;
+    return {
+      color: this.chars[this.me].color,
+      cuts: f.players[this.me].discards.map((d) => ({ tile: d.tile, riichi: d.riichi, called: d.called })),
+      calls: r.route.map((s) => call[s.act.type]).filter(Boolean),
+      winTile: w.tile,
+      how: w.from === null ? '自摸' : `荣和 · ${this.chars[w.from].name}打的`,
+      summary: `${res.yakuman ? res.limitName : `${res.han} 番 ${res.fu} 符${res.limitName ? ` ${res.limitName}` : ''}`} · ${points}`,
+      yaku: [...res.yaku.map((y) => y.name), ...extra],
+      tries: r.tries,
+    };
+  }
+
+  // 玩家点了确认（或者枕神怜摆完手）：换回正式的牌局，开始摸牌。找到了路线的话这一局从这里起被接管（见 handsOff）
+  private pillowConfirm(): void {
+    const p = this.pillow;
+    if (!p) return;
+    this.pillowFx?.clear();
+    this.pillowFx = null;
+    const shown = this.game !== p.real;
+    this.game = p.real;
+    if (shown) {
+      // 牌桌直接摆回配牌后的样子（不播动画）
+      this.render();
+      this.table3d?.restore();
+    }
+    this.pillow = null;
+    p.real.deal();
+    this.step();
+  }
+
+  // 技能栏里的路线：接下来要打的几张（照路线打的那一局）
+  private pillowStripHtml(): string {
+    const g = this.game!;
+    if (this.chars[this.me]?.id !== 'ryuuka' || this.vision) return '';
+    const route = ryuukaRoute(g, this.me);
+    if (!route) return '';
+    const at = ryuukaRouteAt(g, this.me);
+    const call = { pon: '碰', chi: '吃', daiminkan: '杠', ankan: '暗杠', kakan: '加杠', tsumo: '自摸', ron: '荣和' } as Record<string, string>;
+    const rest = route.slice(at, at + 7).map((s, i) => {
+      const a = s.act;
+      const body = a.type === 'discard' ? `${a.riichi ? '<b>立直</b>' : ''}${tileHtml(a.tile, { size: 'mini' })}` : `<b>${call[a.type] ?? ''}</b>`;
+      return `<span class="ps-step${i === 0 ? ' now' : ''}">${body}</span>`;
+    });
+    const more = route.length - at > 7 ? '<span class="ps-more">…</span>' : '';
+    return `<div class="pillow-strip" title="枕神怜找到的路线：接下来要打的牌">${rest.join('')}${more}</div>`;
   }
 
   // 怜的一巡先见：平时只有自己下一张摸牌；玩家操作怜时还有“看下一巡”按钮，演算中换成演算的经过和“退出”

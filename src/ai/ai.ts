@@ -8,6 +8,7 @@ import { ryuukaMugoku, ryuukaSensesTenpai } from '../abilities/ryuuka';
 import { SERA, seraYakuhai } from '../abilities/sera';
 import { SUMIRE, sumireAimedAt, sumireMarks, sumireTarget } from '../abilities/sumire';
 import { forecastIppatsu, forecastNextDraw } from './forecast';
+import { pillowAction } from './pillow';
 import { kasumiSuit } from '../abilities/kasumi';
 import { KOROMO, KOROMO_READERS, koromoDisruptor, koromoHaiteiOn, koromoHaiteiReach, koromoHaiteiReady, koromoRouteOn, koromoRouteSet } from '../abilities/koromo';
 import { mihokoEyeOpen, mihokoLikelySafe, mihokoSafeKinds } from '../abilities/mihoko';
@@ -66,6 +67,12 @@ import {
 // 规则型电脑对手：牌效 + 简单防守 + 会用自己的能力
 
 export function chooseAction(g: Game, seat: number, style: AiStyle): Action {
+  // 龙华借着怜的膝枕的那一局：照算好的路线（或者「先见」打法）打，见 pillow.ts
+  return pillowAction(g, seat, style) ?? choosePlain(g, seat, style);
+}
+
+// 平常的打法（不看膝枕的路线）
+export function choosePlain(g: Game, seat: number, style: AiStyle): Action {
   const legal = g.legalActions(seat);
   if (legal.length === 0) throw new Error(`座位 ${seat} 没有可做的操作`);
   if (style.gods) style = komakiStyle(g, seat, style);
@@ -1245,7 +1252,7 @@ function sumireSkips(g: Game, seat: number, style: AiStyle): boolean {
   return from !== target;
 }
 
-// 先见这一局开着没有（龙华只在借膝枕的局看得见）
+// 先见这一局开着没有（能力写了 foresightOn 的照它；没写是一直开着）
 const foresees = (g: Game, seat: number) => g.abilities[seat]?.foresightOn?.(g, seat) ?? true;
 
 // 照：这一手和了接不上连和（比上一次小），牌山还多，就先不和、等更大的

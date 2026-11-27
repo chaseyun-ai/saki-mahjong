@@ -1,6 +1,7 @@
 import type { Game } from '../engine/game';
 import { Kind, SOUTH, WEST, isHonor } from '../engine/tiles';
 import { aislinnPlan } from './aislinn';
+import { ryuukaPillow } from './ryuuka';
 import { isPin } from './arata';
 import { hatsumiOpen } from './hatsumi';
 import { isDoraTile, kuroLost } from './kuro';
@@ -41,7 +42,7 @@ export const HIROKO_NOTES: Record<string, string> = {
   takami: '第一巡打的字牌，最后一局会收回来',
   sumire: '瞄准领先的人，只和目标打的牌',
   sera: '火力型，宝牌、役牌多，不到满贯不和',
-  ryuuka: '借怜的膝枕时看得见下一张：一发巡里鸣一手错开',
+  ryuuka: '借怜的膝枕时照枕神怜算好的路线打：一发巡里鸣一手错开',
   komaki: '神降下来以后才可怕：木花咲耶姬能杠，天照读得出铳牌',
   toyone: '先负时默听，有人立直以后追上来',
   shiromi: '迷途之家照算出来的打，不立直也会自摸',
@@ -84,7 +85,7 @@ export function hirokoDisrupt(g: Game, seat: number): { any: boolean; urgent: bo
     if (aislinnPlan(g, s)) urgent = true;
     const riichi = g.seesRiichi(s, seat);
     if (riichi) any = true;
-    if (riichi && p.ippatsu && (live(g, s, 'toki') || (live(g, s, 'ryuuka') && !!g.active(s)?.foresightOn?.(g, s)))) urgent = true;
+    if (riichi && p.ippatsu && (live(g, s, 'toki') || ryuukaPillow(g, s))) urgent = true;
   }
   return { any: any || urgent, urgent };
 }

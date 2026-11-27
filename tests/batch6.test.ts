@@ -39,7 +39,8 @@ describe('新角色', () => {
 });
 
 describe('清水谷龙华', () => {
-  it('不管和不和怜同队都有膝枕（一场最多 4 次），无极天一场最多 3 次；先见只在膝枕的局开着', () => {
+  // 膝枕、无极天怎么用（次数、三局、互斥、演算）在 ryuuka.test.ts
+  it('不管和不和怜同队都有膝枕（一场最多 4 次），无极天一场最多 1 次', () => {
     for (let seed = 1; seed <= 4; seed++) {
       for (const withToki of [true, false]) {
         const ids = ['ryuuka', 'saki', 'kuro', 'hiroe'];
@@ -53,14 +54,14 @@ describe('清水谷龙华', () => {
             g.onEvent((e) => {
               if (e.type === 'ability' && e.seat === 0 && e.text === '怜的膝枕') pillow++;
               if (e.type === 'ability' && e.seat === 0 && e.text === '无极天') mugoku++;
-              if (e.type === 'draw') expect(g.abilities[0]!.foresightOn!(g, 0)).toBe(ryuukaPillow(g, 0));
+              if (e.type === 'draw') expect(ryuukaPillow(g, 0) && ryuukaMugoku(g, 0)).toBe(false);
             }),
           { format: 'team', allies },
         );
         expect(pillow).toBeGreaterThan(0);
         expect(pillow).toBeLessThanOrEqual(RYUUKA.pillowUses);
         expect(mugoku).toBeGreaterThan(0);
-        expect(mugoku).toBeLessThanOrEqual(RYUUKA.mugokuUses);
+        expect(mugoku).toBeLessThanOrEqual(RYUUKA.mugokuTimes);
       }
     }
   }, 120000);
