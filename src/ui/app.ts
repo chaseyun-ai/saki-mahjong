@@ -21,7 +21,9 @@ import { type MistLook, mistLook, mistTone } from './mistLook';
 import { hatsumiGale, hatsumiGlowMelds, hatsumiOpen } from '../abilities/hatsumi';
 import { MYEONGHWA, myeonghwaCut, myeonghwaSecondSong, myeonghwaSinging, myeonghwaSong, myeonghwaWinds } from '../abilities/myeonghwa';
 import { cutTagHtml, fuujinBreeze, fuujinCut, fuujinGust, songHtml } from './fuujin';
-import { MEGAN, MEGAN_BULLET, MEGAN_STAND, duelledBy, meganBlind, meganDuel, meganDuelEnd, meganDuelTarget, meganSenses } from '../abilities/megan';
+import { hushAll } from './audioBus';
+import { DarkRoom, type DarkMark, type DarkRect } from './darkRoom';
+import { MEGAN, MEGAN_BULLET, MEGAN_DARK, MEGAN_DARK_END, MEGAN_STAND, duelledBy, meganDark, meganDuel, meganDuelEnd, meganDuelTarget, meganSenses } from '../abilities/megan';
 import { duelEscape, duelMarkHtml, duelShot, duelStart, hatHtml } from './duel';
 import { yukikoLeft } from '../abilities/yukiko';
 import { HE_SVG, leftHandSign, leftHandWin } from './leftHand';
@@ -64,7 +66,7 @@ import { riichiSideIndex } from '../engine/pond';
 import { Rng } from '../engine/rng';
 import { Meld } from '../engine/score';
 import { Kind, TileId, WIND_CN, isRed, kindLabel, kindOf } from '../engine/tiles';
-import { playCall, playChime, playClick, playCrackle, playFlapTicks, playFlip, playGust, playBreeze, playDuelMiss, playDuelStart, playDuelStep, playGunshot, playIaiDraw, playIaiPush, playIaiSheath, playSong, playLamp, playLily, playMachine, playMirror, playRiichi, playScrape, playShift, playShuffle, playSlam, playStamp, playSplash, playTide, playWhirl, playWin, playWindow } from './sound';
+import { playCall, playChime, playClick, playCrackle, playFlapTicks, playFlip, playGust, playBreeze, playDuelMiss, playDuelStart, playDuelStep, playGunshot, playIaiDraw, playIaiPush, playIaiSheath, playSong, playLamp, playLily, playMachine, playMirror, playMuffled, playRiichi, playScrape, playShift, playShuffle, playSlam, playStamp, playSplash, playTide, playWhirl, playWin, playWindow } from './sound';
 import { lilyGrand } from '../ui3d/lilyFx';
 import { playLockSlam, playRiiLock, playRiiOutcome, preloadRiiSound, previewRiiSound } from './riiSound';
 import { closeSoundPanel, onSoundTab, openSoundPanel, soundButtonHtml, soundPanelOpen } from './soundPanel';
@@ -215,6 +217,9 @@ function bulbSvg(lv: number): string {
   return `<svg viewBox="0 0 40 40" style="filter:drop-shadow(0 0 ${3 + lv * 3}px ${fill})">${rays}<path d="M20 4a11 11 0 0 0-6.5 19.8c1.3 1 2 2.3 2 3.7V30h9v-2.5c0-1.4.7-2.7 2-3.7A11 11 0 0 0 20 4z" fill="${fill}" stroke="#555" stroke-width="1.5"/><rect x="15" y="31" width="10" height="3" rx="1" fill="#9aa"/><rect x="16" y="35" width="8" height="2.6" rx="1.2" fill="#9aa"/></svg>`;
 }
 
+// 梅根的暗阁：下家、对家、上家各在画面的哪一侧
+const DARK_SIDES = ['right', 'top', 'left'] as const;
+
 // 2D：平行宇宙的动画多长（毫秒；和 style.css 的 awai-parallel 一样长）
 const PARALLEL_MS = 2800;
 
@@ -228,6 +233,10 @@ export class App {
   private riiPicking = false;
   // 手牌扣下去 / 翻回来是什么时候（2D 的翻牌动画按这个时间接着放，重画不会从头再翻）
   private riiFlipAt = 0;
+  // 自己是梅根、在暗阁里：罩在画面上的黑暗（darkRoom.ts）、松开静音的函数、隔一会儿对一次洞的位置的计时器
+  private dark: DarkRoom | null = null;
+  private darkHush: (() => void) | null = null;
+  private darkTick: number | null = null;
   // 2D 牌桌上画锁链的 canvas；结算要等锁链放完再弹（到这个时间）
   private chains2d: Chains2D | null = null;
   private skyKey: SkyKey | null = null;
@@ -434,6 +443,7 @@ export class App {
     this.table3d?.dispose();
     this.table3d = null;
     this.resetNet();
+    this.endDark(true);
     this.root.classList.remove('mihoko-eye', 'awai-dark', 'awai-source');
   }
 
@@ -1451,6 +1461,9 @@ export class App {
   }
 
   private onGameEvent(e: GameEvent): void {
+    // 自己是梅根、在暗阁里：听牌走出来的那一下、这一局结束时，黑暗先退开、声音先放回来，下面的立直、和牌照常演
+    const dark = e.type !== 'roundStart' && e.type !== 'roundEnd' && this.inDark();
+    if (!dark) this.endDark();
     this.table3d?.onEvent(e, this.game!);
     // 配乐、提示音（怜的演算里发生的事不算数）
     if (!this.vision) soundtrackEvent(e, this.game!, this.scene());
@@ -1473,6 +1486,8 @@ export class App {
       this.voiceSeen.clear();
       preloadVoices(this.chars.map((c) => c?.id));
     }
+    // 暗阁里别人做的事看不见也听不见，只知道哪一家立直了、鸣牌了
+    if (dark && this.darkEvent(e)) return;
     // 梅根的决斗：对手每摸一次牌，转轮转一格
     if (e.type === 'draw' && this.game && duelledBy(this.game, e.seat) !== null) playDuelStep();
     if (e.type === 'discard') {
@@ -1588,8 +1603,13 @@ export class App {
           this.toast(e.seat, `${this.chars[t].name}拆听，逃掉了`, false);
           return;
         }
-        if (e.text === '决斗结束' || e.text === '抬牌') {
-          this.toast(e.seat, e.text === '抬牌' ? '抬牌（役做出来了）' : '决斗结束', false);
+        if (e.text === '决斗结束' || e.text === MEGAN_DARK_END) {
+          this.toast(e.seat, e.text, false);
+          return;
+        }
+        // 自己走进暗阁：黑暗合拢、声音关掉就是演出，不出字不出声
+        if (e.text === MEGAN_DARK && e.seat === this.me) {
+          this.darkHush ??= hushAll();
           return;
         }
       }
@@ -3473,8 +3493,10 @@ export class App {
     const playing = !!this.game && (this.game.phase === 'turn' || this.game.phase === 'calls');
     this.root.classList.toggle('awai-dark', playing && !this.table3d && awaiDomainOn(this.game!));
     this.root.classList.toggle('awai-source', playing && !this.table3d && awaiSourceOn(this.game!));
+    this.syncDark();
     if (this.table3d) {
       this.render3d();
+      this.placeDark();
       return;
     }
     const g = this.game;
@@ -3510,6 +3532,95 @@ export class App {
     // 刚打的那一张动画播完了才不再标着（陀螺要转将近一秒，中间重画不能把它打断）
     if (this.freshDiscard && Date.now() - this.freshDiscard.at >= fresh2d(this.freshDiscard.style, this.freshDiscard.push).ms) this.freshDiscard = null;
     this.renderToasts();
+    this.placeDark();
+  }
+
+  // ---------- 梅根的暗阁（自己操作她时）----------
+
+  // 自己是梅根、手牌盖着还没听牌
+  private inDark(): boolean {
+    const g = this.game;
+    return !!g && this.chars[this.me]?.id === 'megan' && meganDark(g, this.me);
+  }
+
+  // 现在画面该不该黑着：打牌的时候才黑（结算、发牌前选技能时不黑）
+  private darkView(): boolean {
+    const g = this.game;
+    return !!g && (g.phase === 'turn' || g.phase === 'calls') && this.inDark();
+  }
+
+  // 每次重画前对一遍：该黑了就罩上黑暗、关掉声音（手牌同时扣下去），不该黑了就退开
+  private syncDark(): void {
+    if (!this.darkView()) {
+      this.endDark();
+      return;
+    }
+    if (this.dark?.alive) return;
+    const stage = this.root.querySelector<HTMLElement>(this.table3d ? '.stage3d' : '.stage');
+    if (!stage) return;
+    // 牌桌重建过（换视角）：旧的那份跟着牌桌没了，新的接着黑，不再合拢一遍
+    const again = !!this.dark;
+    this.dark?.destroy();
+    this.dark = new DarkRoom(stage, !!this.table3d, again);
+    if (!again) this.riiFlipAt = Date.now();
+    this.darkHush ??= hushAll();
+    if (this.darkTick === null) this.darkTick = window.setInterval(() => this.placeDark(), 250);
+  }
+
+  // 走出暗阁（听牌、这一局结束）：黑暗退开、声音放回来、手牌翻回来；now：离开牌桌，马上拆掉
+  private endDark(now = false): void {
+    this.darkHush?.();
+    this.darkHush = null;
+    if (this.darkTick !== null) clearInterval(this.darkTick);
+    this.darkTick = null;
+    if (!this.dark) return;
+    if (now) this.dark.destroy();
+    else {
+      this.dark.leave();
+      this.riiFlipAt = Date.now();
+    }
+    this.dark = null;
+  }
+
+  // 黑暗里的洞对到手牌上（盖着的那一排和上面的投影），三家立直了没有、鸣了几次写在各自那一侧
+  private placeDark(): void {
+    const d = this.dark;
+    const g = this.game;
+    if (!d?.alive || !g) return;
+    let hole: DarkRect | null = null;
+    if (this.table3d) hole = this.table3d.coverRect();
+    else {
+      const rects = [...this.root.querySelectorAll('.me .hand, .me .hand .rii-ghosts')].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0);
+      if (rects.length) {
+        const l = Math.min(...rects.map((r) => r.left));
+        const t = Math.min(...rects.map((r) => r.top));
+        hole = { x: l, y: t, w: Math.max(...rects.map((r) => r.right)) - l, h: Math.max(...rects.map((r) => r.bottom)) - t };
+      }
+    }
+    d.setHole(hole);
+    d.setMarks(
+      [1, 2, 3].map((k): DarkMark => {
+        const s = (this.me + k) % 4;
+        const seen = !g.stealthed(s, this.me);
+        return { side: DARK_SIDES[k - 1], riichi: seen && g.seesRiichi(s, this.me), calls: seen ? g.players[s].melds.length : 0 };
+      }),
+    );
+  }
+
+  // 暗阁里的一件事：别人打牌、鸣牌、发动能力都不演（返回 true），只有立直、鸣牌从那一家的方向飘一个字、闷闷地响一下。
+  // 自己打牌、自己的技能照常
+  private darkEvent(e: GameEvent): boolean {
+    if (e.type !== 'discard' && e.type !== 'call' && e.type !== 'ability') return false;
+    if (e.seat === this.me) return false;
+    // 隐身的桃子立直、鸣牌本来就察觉不到
+    if (this.game!.stealthed(e.seat, this.me)) return true;
+    const cue = e.type === 'discard' ? (e.riichi ? '立直' : null) : e.type === 'call' ? e.call : null;
+    if (cue) {
+      const kind = e.type === 'call' ? 'call' : 'riichi';
+      this.dark?.cue(DARK_SIDES[(e.seat - this.me + 3) % 4], cue, kind);
+      playMuffled(kind, this.clickPan(e.seat));
+    }
+    return true;
   }
 
   private render3d(): void {
@@ -3570,7 +3681,9 @@ export class App {
       glowTiles: this.glowTiles(),
       stillWater: this.waterOn(),
       sea: this.seaView(),
-      riiCover: this.riiPicking,
+      riiCover: this.riiPicking || this.darkView(),
+      ghostPick: this.darkView(),
+      coverSeats: new Set([1, 2, 3].map((k) => (this.me + k) % 4).filter((s) => this.chars[s]?.id === 'megan' && meganDark(g, s) && !g.stealthed(s, this.me))),
       riiBind: this.chars[this.me]?.id === 'rii' && !this.vision ? riiBind(g, this.me) : null,
     });
     hud.parentElement?.classList.toggle('sketch', this.sketchShown());
@@ -4486,7 +4599,7 @@ export class App {
         : order.map((t) => backHtml('top', aka.has(t) ? 'aka' : tint ? tintOf(t) : undefined)).join('');
     return `
       <div class="opponent ${POS[s]}" style="--c:${c.color}">
-        <div class="ohand${vanish ? ' vanish' : ''}"${vanish}>${backs}</div>
+        <div class="ohand${vanish ? ' vanish' : ''}${c.id === 'megan' && !open && meganDark(g, s) ? ' mg-dark' : ''}"${vanish}>${backs}</div>
         <div class="melds${vanish ? ' vanish' : ''}"${vanish}>${g.stealthed(s, this.me) && !vanish ? '' : this.meldsHtml(p.melds, s)}</div>
       </div>`;
   }
@@ -4609,7 +4722,9 @@ export class App {
     const ripple = this.rippleTile();
     const classes = (t: TileId) => [discardable.has(t) ? 'can' : 'dim', ...(this.preview.has(t) ? ['tenpai'] : []), ...(deadly.has(t) ? ['deadly'] : []), ...(t === ripple ? ['ripple'] : [])];
     // 白水哩选番数：手牌扣下去（牌背），上面浮着一排投影的牌面
-    const cover = this.riiPicking;
+    // 梅根在暗阁里也一样扣着，投影能点：点哪张打哪张
+    const dark = this.darkView();
+    const cover = this.riiPicking || dark;
     // 2D：扣下去、翻回来各翻一下（照着按下去的时间接着放）
     const flipAge = (Date.now() - this.riiFlipAt) / 1000;
     const uncover = !cover && flipAge < 0.34;
@@ -4623,7 +4738,8 @@ export class App {
     const hand = sorted.map((t) => tileHtml(t, { classes: covered(t), data: { tile: t }, after: after(t) })).join('');
     const drawn =
       p.drawn !== null ? `<div class="drawn">${tileHtml(p.drawn, { classes: covered(p.drawn), data: { tile: p.drawn }, after: after(p.drawn) })}</div>` : '';
-    const ghosts = cover && withHand ? `<div class="rii-ghosts${riiLook.proj === 'out' ? ' out' : ''}">${sorted.map((t) => tileHtml(t)).join('')}${p.drawn !== null ? `<div class="drawn">${tileHtml(p.drawn)}</div>` : ''}</div>` : '';
+    const ghost = (t: TileId) => (dark ? tileHtml(t, { classes: [discardable.has(t) ? 'can' : 'dim'], data: { tile: t } }) : tileHtml(t));
+    const ghosts = cover && withHand ? `<div class="rii-ghosts${dark ? ' live' : riiLook.proj === 'out' ? ' out' : ''}">${sorted.map(ghost).join('')}${p.drawn !== null ? `<div class="drawn">${ghost(p.drawn)}</div>` : ''}</div>` : '';
 
     const buttons: string[] = [];
     // 3D 牌桌上别人打的牌还在半空时先不弹鸣牌按钮，落桌后 step 会再画一次
@@ -4660,12 +4776,12 @@ export class App {
 
     const waitHtml = `<div data-r="waits">${this.waitsSlotHtml()}</div>`;
     const hint =
-      g.phase === 'turn' && g.turn === this.me && discardable.size > 0
+      g.phase === 'turn' && g.turn === this.me && discardable.size > 0 && !dark
         ? `<div class="hint">${this.riichiMode ? '选择立直宣言牌' : '点击一张牌打出'}${this.sistersBlocked(this.me) ? '（被七姐妹软封印：这一局摸不到和了牌，别人打出来的照样能荣和）' : ''}${this.sniper(this.me) !== null ? '（被镜片盯上，这一局摸不到和了牌）' : ''}${this.bustBlocked() ? '（灰掉的牌放铳会被击飞，打不出去）' : ''}</div>`
         : '';
     const c = this.chars[this.me];
     return `
-      <div class="me${c.id === 'satoha' ? ' iai' : ''}${c.id === 'megan' && meganBlind(g, this.me) ? ' mg-blind' : ''}" style="--c:${c.color}">
+      <div class="me${c.id === 'satoha' ? ' iai' : ''}${dark ? ' mg-dark' : ''}" style="--c:${c.color}">
         <div class="actions">${buttons.join('')}</div>
         ${this.autoBtnHtml()}${this.assistHtml()}
         ${this.sketchPlanHtml()}${this.gbBarHtml()}${waitHtml}${hint}${this.riiPickerHtml()}

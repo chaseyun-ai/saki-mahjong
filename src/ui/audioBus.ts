@@ -1,10 +1,13 @@
 // 音量总线：音乐、音效、语音各走一条，汇到总音量再出声。声音设置面板（soundPanel.ts）改的就是这里的数。
 //
 //   音效  ──> sfx ───────────┐
-//   语音  ──> voice ─────────┼─> master ──> 扬声器
-//   音乐  ──> music ─> duck ─┘
+//   语音  ──> voice ─────────┼─> hush ─┬─> master ──> 扬声器
+//   音乐  ──> music ─> duck ─┘         │
+//   隔着听 ─> aside ───────────────────┘
 //
 // duck 是「演出时压低音乐」：能力演出、和牌、语音响的时候把音乐压下去，放完升回来（duckMusic）。
+// hush 是「什么都听不见」：梅根在暗阁里时音乐、音效、语音一起关掉（hushAll），出来再升回来；
+// 只有走 aside 的声音还听得到（暗阁里隔着听到的立直、鸣牌那一下），音量跟「音效」走。
 // 设置单独记在浏览器里（saki-audio-settings），跟对局设置分开存：对局设置的「恢复默认」不动它。
 
 export type BusKind = 'music' | 'sfx' | 'voice';
@@ -121,6 +124,8 @@ interface Buses {
   sfx: GainNode;
   voice: GainNode;
   duck: GainNode;
+  hush: GainNode;
+  aside: GainNode;
 }
 
 let buses: Buses | null = null;
@@ -131,19 +136,23 @@ function build(a: AudioContext): Buses {
   const sfx = a.createGain();
   const voice = a.createGain();
   const duck = a.createGain();
-  music.connect(duck).connect(master);
-  sfx.connect(master);
-  voice.connect(master);
+  const hush = a.createGain();
+  const aside = a.createGain();
+  music.connect(duck).connect(hush);
+  sfx.connect(hush);
+  voice.connect(hush);
+  hush.connect(master);
+  aside.connect(master);
   master.connect(a.destination);
-  return { master, music, sfx, voice, duck };
+  return { master, music, sfx, voice, duck, hush, aside };
 }
 
 // 这一类声音该接到哪。a 是放声音用的出口：游戏里就是 audio() 给的那个；
 // 离线渲染（测试、导出试听）用的别的出口没有总线，直接接它自己的终点，音量设置不管它。
 // 不给 a 时用游戏的出口，这时候出不了声就是 null
-export function bus(kind: BusKind, a: BaseAudioContext): AudioNode;
-export function bus(kind: BusKind): AudioNode | null;
-export function bus(kind: BusKind, a?: BaseAudioContext): AudioNode | null {
+export function bus(kind: BusKind | 'aside', a: BaseAudioContext): AudioNode;
+export function bus(kind: BusKind | 'aside'): AudioNode | null;
+export function bus(kind: BusKind | 'aside', a?: BaseAudioContext): AudioNode | null {
   const live = a ?? liveAudio();
   if (!live) return null;
   if (live !== ctx) return live.destination;
@@ -200,6 +209,34 @@ function applyDuck(tc: number): void {
   if (buses) ramp(buses.duck.gain, musicDucked() ? DUCK_GAIN : 1, tc);
 }
 
+// ---------- 什么都听不见 ----------
+
+// 多快静下来、多快回来（秒，指数趋近的时间常数）
+const HUSH_DOWN = 0.25;
+const HUSH_UP = 0.3;
+
+let hushes = 0;
+
+// 音乐、音效、语音一起关掉，返回松开的函数（多叫几次没关系）。几处同时关着，全松开了才回来
+export function hushAll(): () => void {
+  let held = true;
+  hushes++;
+  applyHush(HUSH_DOWN);
+  return () => {
+    if (!held) return;
+    held = false;
+    hushes--;
+    applyHush(HUSH_UP);
+  };
+}
+
+// 现在是不是关着（测试用）
+export const allHushed = () => hushes > 0;
+
+function applyHush(tc: number): void {
+  if (buses) ramp(buses.hush.gain, allHushed() ? 0 : 1, tc);
+}
+
 function apply(tc: number): void {
   if (!buses) return;
   const s = audioSettings;
@@ -207,5 +244,7 @@ function apply(tc: number): void {
   ramp(buses.music.gain, volumeGain(s.music), tc);
   ramp(buses.sfx.gain, volumeGain(s.sfx), tc);
   ramp(buses.voice.gain, volumeGain(s.voice), tc);
+  ramp(buses.aside.gain, volumeGain(s.sfx), tc);
   applyDuck(tc);
+  applyHush(tc);
 }

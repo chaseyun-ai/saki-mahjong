@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_AUDIO, audio, audioSettings, bus, duckMusic, musicDucked, onAudioSettings, setAudioSetting, volumeGain } from '../src/ui/audioBus';
+import { DEFAULT_AUDIO, allHushed, audio, audioSettings, bus, duckMusic, hushAll, musicDucked, onAudioSettings, setAudioSetting, volumeGain } from '../src/ui/audioBus';
 
 // 音量总线的设置和压低音乐的规矩。测试里没有浏览器的声音出口，出口那一半在浏览器里验
 describe('声音设置', () => {
@@ -69,5 +69,23 @@ describe('压低音乐', () => {
     setAudioSetting('duck', true);
     expect(musicDucked()).toBe(true);
     off();
+  });
+});
+
+describe('什么都听不见（梅根的暗阁）', () => {
+  it('关着的时候算关着；几处同时关着，全松开了才回来；松开多叫几次没关系', () => {
+    expect(allHushed()).toBe(false);
+    const a = hushAll();
+    const b = hushAll();
+    expect(allHushed()).toBe(true);
+    a();
+    a();
+    expect(allHushed()).toBe(true);
+    b();
+    expect(allHushed()).toBe(false);
+  });
+
+  it('没有声音出口时不出错：隔着听的那一路也是 null', () => {
+    expect(bus('aside')).toBeNull();
   });
 });

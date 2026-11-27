@@ -292,11 +292,11 @@ export const CHARACTERS: Character[] = [
     school: '临海女子',
     color: '#c08a3e',
     ability: meganAbility,
-    // 决斗：她立直向一家决斗时；击中：决斗的对手打出她的和了牌；伏牌：她把牌伏下的那一局
+    // 决斗：她立直向一家决斗时；击中：决斗的对手打出她的和了牌；暗阁：她盖下手牌走进暗阁的那一下
     skillArts: [
       { id: 'duel', name: '决斗', hint: '她立直向听牌的一家决斗时放' },
       { id: 'hit', name: '击中', label: '决斗·击中', hint: '决斗的对手打出她的和了牌时放' },
-      { id: 'blind', name: '伏牌', hint: '她把牌伏下的那一局放' },
+      { id: 'dark', name: '暗阁', hint: '她盖下手牌、走进暗阁时放' },
     ],
     // 喜欢断幺、役牌这种简单的牌，快听牌；决斗看准了才拔枪
     ai: { ...baseAi, mistakeRate: 0.04, duel: true },

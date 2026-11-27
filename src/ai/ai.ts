@@ -14,7 +14,7 @@ import { mihokoEyeOpen, mihokoLikelySafe, mihokoSafeKinds } from '../abilities/m
 import { akoDistance, akoSense } from '../abilities/ako';
 import { satohaCutsDealer, satohaDistance, satohaScouts } from '../abilities/satoha';
 import { MYEONGHWA, myeonghwaComing, myeonghwaGrowing, myeonghwaSinging, myeonghwaWinds, myeonghwaYaku } from '../abilities/myeonghwa';
-import { meganBlindRound, meganDuelTarget, meganSenses } from '../abilities/megan';
+import { meganDark, meganDuelTarget, meganSenses } from '../abilities/megan';
 import { yukikoLeftActive, yukikoRonOk } from '../abilities/yukiko';
 import { USUZAN_AI, wonThisGame } from './usuzan';
 import { seikoFish } from '../abilities/seiko';
@@ -173,6 +173,8 @@ const scouting = (g: Game, seat: number, style: AiStyle): boolean => !!style.sco
 // 要防的人：立直的、副露三组以上的（团体赛里小心的时候两组就防）
 // 诚子鸣了两次也要防（再鸣一次就必和）；咲开过杠也要防（岭上开花）；憧鸣过牌以后靠距离感看得出谁听牌了
 function threats(g: Game, seat: number): number[] {
+  // 梅根在暗阁里：看不见牌河和副露，只知道谁立直、谁鸣牌，没法读安全牌，谁也不防，照自己的牌效打
+  if (meganDark(g, seat)) return [];
   const melds = teamCareful(g, seat) ? 2 : 3;
   const sense = g.abilities[seat]?.id === 'ako' && akoSense(g, seat);
   // 龙华的无极天：看得出谁听牌了
@@ -914,10 +916,10 @@ function chooseTurn(g: Game, seat: number, legal: Action[], style: AiStyle): Act
     if (style.dama && !sealed) return best.a;
     // 由晖子左手的局：听牌就立直（几次摸牌之内自摸，里宝牌补到满贯）
     if (style.leftHand && yukikoLeftActive(g, seat)) return riichi;
-    // 梅根：伏牌的局不立直（立直了加成就没了）。感知到的听牌对手正好一家：立直决斗。两家以上听牌：默听。
-    // 只有自己听：有役、牌山还多就默听等人听牌再拔枪；没役的照常立直
+    // 梅根：感知到的听牌对手正好一家：立直决斗。两家以上听牌：默听。
+    // 只有自己听：有役、牌山还多就默听等人听牌再拔枪；没役的照常立直。
+    // 暗阁里打出这一张才听牌：这时候还感知不到人，照下面平常的规矩决定立不立直
     if (style.duel && !sealed) {
-      if (meganBlindRound(g, seat)) return best.a;
       if (meganDuelTarget(g, seat) !== null) return riichi;
       if (meganSenses(g, seat).length >= 2) return best.a;
     }

@@ -340,6 +340,43 @@ export function playDuelMiss(): void {
   noiseHit(a, now + 0.34, 0.06, 0.2, 'bandpass', 900, 600, 3);
 }
 
+// 梅根的暗阁：别的声音都关掉了（audioBus 的 hushAll），有人立直、鸣牌时只隔着听到很闷的一下，从那一家的方向来。
+// 立直是低低的两下心跳似的闷响，鸣牌是短一点的一下。走 aside，不被关掉
+export function playMuffled(kind: 'riichi' | 'call', pan = 0): void {
+  const a = audio();
+  if (!a) return;
+  const now = a.currentTime;
+  const out = a.createBiquadFilter();
+  out.type = 'lowpass';
+  out.frequency.value = 420;
+  out.Q.value = 0.4;
+  let dest: AudioNode = bus('aside', a);
+  const panner = pan ? a.createStereoPanner?.() : null;
+  if (panner) {
+    panner.pan.value = pan;
+    panner.connect(dest);
+    dest = panner;
+  }
+  out.connect(dest);
+  const thump = (at: number, f: number, vol: number, dur: number) => {
+    const osc = a.createOscillator();
+    const gain = a.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(f, now + at);
+    osc.frequency.exponentialRampToValueAtTime(f * 0.55, now + at + dur);
+    gain.gain.setValueAtTime(0.0001, now + at);
+    gain.gain.exponentialRampToValueAtTime(vol, now + at + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + at + dur);
+    osc.connect(gain).connect(out);
+    osc.start(now + at);
+    osc.stop(now + at + dur + 0.05);
+  };
+  if (kind === 'riichi') {
+    thump(0, 96, 0.5, 0.34);
+    thump(0.3, 82, 0.38, 0.42);
+  } else thump(0, 130, 0.4, 0.26);
+}
+
 // 智叶的居合：拇指把刀镡推开鞘口的一声轻响（很轻，一局里可能响好几回）
 export function playIaiPush(): void {
   const a = audio();

@@ -112,7 +112,7 @@ const ABILITY_LINES: Record<string, VoiceLine[]> = {
   yukiko: [{ key: 'left', label: '左手', hint: '她换左手摸牌、手上亮起 𐤄 的时候', texts: ['左手'] }],
   megan: [
     { key: 'duel', label: '决斗', hint: '她立直向一家决斗时', texts: ['决斗'] },
-    { key: 'blind', label: '伏牌', hint: '她把牌伏下时', texts: ['伏牌'] },
+    { key: 'dark', label: '暗阁', hint: '她盖下手牌、走进暗阁时（自己操作她时什么都听不见，这一句只有别人坐这个位置时放）', texts: ['暗阁'] },
   ],
   myeonghwa: [
     { key: 'song', label: '开嗓', hint: '她开始唱歌时', texts: ['开嗓'] },

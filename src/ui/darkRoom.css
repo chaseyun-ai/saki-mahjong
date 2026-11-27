@@ -1,0 +1,371 @@
+/* ---------- 梅根·达文「暗阁」：黑暗从四周往手牌合拢，暗处只有立直、鸣牌的提示（darkRoom.ts） ---------- */
+
+/* 黑暗敞开多少：1 是四条边都退到窗口外面（什么都没遮），0 是合拢到手牌那一排 */
+@property --anko-open {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+.anko {
+  position: absolute;
+  inset: 0;
+  z-index: 45;
+  pointer-events: none;
+  /* 洞的四条边、边上虚多宽、敞开时各退多远：darkRoom.ts 的 setHole 填。没填时整片黑 */
+  --hl: 50%;
+  --hr: 50%;
+  --ht: 150%;
+  --hb: 150%;
+  --f: 12vmin;
+  --fl: 0px;
+  --fr: 0px;
+  --ft: 0px;
+  --fb: 0px;
+  --ink: #010207;
+}
+
+/* 界面上该淡掉的东西还剩几成：1 照常，0 看不见。写在牌桌最外面那一层上往下传，里面的东西重画多少次都接着淡，不会闪回来 */
+@property --anko-hud {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
+}
+
+.stage3d.anko-on,
+.stage.anko-on {
+  animation: anko-hud-out 0.9s ease-in both;
+}
+
+.stage3d.anko-on.anko-now,
+.stage.anko-on.anko-now {
+  animation: none;
+  --anko-hud: 0;
+}
+
+@keyframes anko-hud-out {
+  from {
+    --anko-hud: 1;
+  }
+  to {
+    --anko-hud: 0;
+  }
+}
+
+/* 3D、2.5D、俯视：按钮那一层抬到黑暗上面；里面的名牌、头像、技能栏淡掉（暗阁里没有能按的技能），只留出牌要用的按钮 */
+.stage3d.anko-on #hud {
+  z-index: 46;
+}
+
+.stage3d.anko-on #hud > .nameplate,
+.stage3d.anko-on #hud > .seat-frame,
+.stage3d.anko-on #hud > .hiroe-say,
+.stage3d.anko-on #hud > .ability-panel,
+.stage3d.anko-on #hud > .foresight,
+.stage3d.anko-on #hud .me > .nameplate {
+  opacity: var(--anko-hud);
+  pointer-events: none;
+}
+
+/* 2D：牌桌整张缩放过，黑暗放在牌桌里面；手牌区抬到它上面，牌桌外面那一圈跟着变黑。
+   头像框挨着手牌，会从洞边上虚的那一圈里透出来，一起淡掉 */
+.stage .table > .anko {
+  z-index: 200;
+}
+
+.stage.anko-on .table .me {
+  z-index: 201;
+}
+
+.stage.anko-on .table .me > .nameplate,
+.stage.anko-on .table .seat-frame,
+.stage.anko-on .table .net-card {
+  opacity: var(--anko-hud);
+  pointer-events: none;
+}
+
+.stage.anko-on {
+  background: color-mix(in srgb, #010207 calc((1 - var(--anko-hud)) * 100%), transparent);
+}
+
+.anko-shade {
+  position: absolute;
+  inset: 0;
+  --l: calc(var(--hl) - var(--anko-open) * var(--fl));
+  --r: calc(var(--hr) + var(--anko-open) * var(--fr));
+  --t: calc(var(--ht) - var(--anko-open) * var(--ft));
+  --b: calc(var(--hb) + var(--anko-open) * var(--fb));
+  --mid: color-mix(in srgb, var(--ink) 62%, transparent);
+  /* 左右一条、上下一条，叠起来就是四周全黑、中间留一个边上发虚的方洞；洞里再罩一层很淡的暗色 */
+  background:
+    linear-gradient(to right, var(--ink) 0, var(--ink) calc(var(--l) - var(--f)), var(--mid) calc(var(--l) - var(--f) * 0.45), transparent var(--l), transparent var(--r), var(--mid) calc(var(--r) + var(--f) * 0.45), var(--ink) calc(var(--r) + var(--f)), var(--ink) 100%),
+    linear-gradient(to bottom, var(--ink) 0, var(--ink) calc(var(--t) - var(--f)), var(--mid) calc(var(--t) - var(--f) * 0.45), transparent var(--t), transparent var(--b), var(--mid) calc(var(--b) + var(--f) * 0.45), var(--ink) calc(var(--b) + var(--f)), var(--ink) 100%),
+    linear-gradient(rgba(6, 9, 26, 0.26), rgba(6, 9, 26, 0.26));
+}
+
+.anko.in .anko-shade {
+  animation:
+    anko-close 1.5s cubic-bezier(0.55, 0, 0.25, 1) both,
+    anko-fade 0.45s ease-out both;
+}
+
+.anko.out .anko-shade {
+  animation:
+    anko-part 0.8s cubic-bezier(0.5, 0, 0.8, 0.6) both,
+    anko-fade 0.8s ease-in reverse both;
+}
+
+@keyframes anko-close {
+  from {
+    --anko-open: 1;
+  }
+  to {
+    --anko-open: 0;
+  }
+}
+
+@keyframes anko-part {
+  from {
+    --anko-open: 0;
+  }
+  to {
+    --anko-open: 1;
+  }
+}
+
+@keyframes anko-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* 暗处的字都画在这一框里：3D 是整个画面，2D 是牌桌那一块 */
+.anko-frame {
+  position: absolute;
+  inset: 0;
+}
+
+.anko.in .anko-frame {
+  animation: anko-fade 0.9s ease-out 0.9s both;
+}
+
+.anko.out .anko-frame {
+  animation: anko-fade 0.3s ease-in reverse both;
+}
+
+/* 正中很淡的两个字，告诉玩家现在为什么是黑的 */
+.anko-title {
+  position: absolute;
+  left: 50%;
+  top: 36%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  justify-items: center;
+  gap: 1.4vmin;
+  white-space: nowrap;
+}
+
+.anko-title b {
+  font-family: 'Ma Shan Zheng', 'Noto Serif SC', 'Songti SC', serif;
+  font-size: clamp(44px, 11vmin, 120px);
+  font-weight: 400;
+  letter-spacing: 0.45em;
+  margin-right: -0.45em;
+  color: rgba(132, 146, 205, 0.15);
+  text-shadow: 0 0 34px rgba(90, 110, 200, 0.22);
+}
+
+.anko-title span {
+  font-size: clamp(11px, 1.7vmin, 15px);
+  letter-spacing: 0.32em;
+  color: rgba(170, 182, 228, 0.34);
+}
+
+/* ---------- 立直、鸣牌的提示：从那一家的方向荡过来几圈波纹，飘一个字 ---------- */
+
+.anko-cue {
+  position: absolute;
+  width: 0;
+  height: 0;
+  --tint: 190, 205, 255;
+  --dx: 0px;
+  --dy: 0px;
+}
+
+.anko-cue.call {
+  --tint: 255, 196, 120;
+}
+
+.anko-cue.left {
+  left: 14%;
+  top: 44%;
+  --dx: 6vmin;
+}
+
+.anko-cue.right {
+  left: 86%;
+  top: 44%;
+  --dx: -6vmin;
+}
+
+.anko-cue.top {
+  left: 50%;
+  top: 13%;
+  --dy: 5vmin;
+}
+
+.anko-cue i {
+  position: absolute;
+  left: -1.5vmin;
+  top: -1.5vmin;
+  width: 3vmin;
+  height: 3vmin;
+  border-radius: 50%;
+  border: 1.5px solid rgba(var(--tint), 0.85);
+  box-shadow: 0 0 10px rgba(var(--tint), 0.45);
+  animation: anko-ring 1.9s cubic-bezier(0.15, 0.6, 0.3, 1) both;
+}
+
+.anko-cue i:nth-child(2) {
+  animation-delay: 0.26s;
+}
+
+.anko-cue i:nth-child(3) {
+  animation-delay: 0.52s;
+}
+
+@keyframes anko-ring {
+  from {
+    transform: scale(0.3);
+    opacity: 0.95;
+  }
+  to {
+    transform: scale(11);
+    opacity: 0;
+  }
+}
+
+.anko-cue b {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-family: 'Ma Shan Zheng', 'Noto Serif SC', 'Songti SC', serif;
+  font-size: clamp(28px, 6vmin, 62px);
+  font-weight: 400;
+  white-space: nowrap;
+  color: rgb(var(--tint));
+  text-shadow:
+    0 0 6px rgba(var(--tint), 0.9),
+    0 0 22px rgba(var(--tint), 0.55);
+  animation: anko-word 2.6s ease-out both;
+}
+
+@keyframes anko-word {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.6);
+    filter: blur(7px);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.1);
+    filter: blur(0);
+  }
+  22% {
+    transform: translate(-50%, -50%) scale(1);
+  }
+  68% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.96);
+    filter: blur(4px);
+  }
+}
+
+/* 飘完以后那一侧留一行很淡的小字：立直了没有、鸣了几次 */
+.anko-mark {
+  position: absolute;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  font-size: clamp(11px, 1.7vmin, 15px);
+  letter-spacing: 0.22em;
+  white-space: nowrap;
+  color: rgba(255, 205, 150, 0.42);
+  animation: anko-fade 0.8s ease-out 1.6s both;
+}
+
+.anko-mark b {
+  font-weight: 600;
+  color: rgba(214, 224, 255, 0.62);
+}
+
+.anko-mark.left {
+  left: 14%;
+  top: 56%;
+  transform: translateX(-50%);
+}
+
+.anko-mark.right {
+  left: 86%;
+  top: 56%;
+  transform: translateX(-50%);
+}
+
+.anko-mark.top {
+  left: 50%;
+  top: 21%;
+  transform: translateX(-50%);
+  grid-auto-flow: column;
+  gap: 14px;
+}
+
+/* ---------- 盖着的手牌 ---------- */
+
+/* 2D：自己的手牌扣着，上面那排投影能点（白水哩选番数时投影只是看的） */
+.rii-ghosts.live {
+  pointer-events: auto;
+}
+
+.rii-ghosts.live .tile.can {
+  cursor: pointer;
+  transition: transform 0.1s;
+}
+
+.rii-ghosts.live .tile.can:hover {
+  transform: translateY(-8px);
+}
+
+.rii-ghosts.live .tile.dim {
+  filter: brightness(0.82);
+}
+
+/* 扣着的那一排自己不往上抬 */
+.me.mg-dark .hand > .tile.covered.can:hover,
+.me.mg-dark .hand > .drawn > .tile.covered.can:hover {
+  transform: none;
+}
+
+/* 别人看电脑的梅根在暗阁里（2D）：她的手牌扣着，压在一团暗影里 */
+.ohand.mg-dark {
+  filter: brightness(0.5) saturate(0.6);
+  box-shadow: 0 0 18px 8px rgba(4, 6, 16, 0.75);
+  background: rgba(4, 6, 16, 0.6);
+  border-radius: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anko.in .anko-shade,
+  .anko.out .anko-shade {
+    animation-name: anko-fade;
+  }
+  .anko-cue i {
+    animation: none;
+    opacity: 0;
+  }
+}

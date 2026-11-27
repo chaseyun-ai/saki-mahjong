@@ -141,6 +141,11 @@ const V2_HAND_CLIP = 0.12;
 // 投影比平常多往上浮多少（牌高的几倍），浮在扣着的那一排上面、不和它叠在一起
 const V2_COVER_IN = 0.6;
 const V2_GHOST_UP = 0.45;
+// 梅根的暗阁：指着的那张投影放大多少
+const GHOST_HOVER = 1.1;
+// 梅根的暗阁：手牌后面那块黑幕多宽多高（比整张桌子大得多就行）
+const DARK_WALL_W = 600;
+const DARK_WALL_H = 300;
 const WALL_PITCH = TILE_W + 0.02;
 // 2.5D 时别家的第一组副露至少能摆到这里（座位本地 x，牌山末端附近），镜头取景按这个算
 const MELD_MIN_25D = 8 * (TILE_W + GAP) + 0.5;
@@ -535,7 +540,9 @@ export interface SyncView {
   // 天江衣的海底：level 海水涨到哪（0 刚开始、1 淹没整个牌山），on 海底现在归她（被错开时潮水退下去），
   // moon 月相（MOON_PHASES 的下标），haitei 海底牌（月亮映在它上方的水面上）
   sea?: { seat: number; level: number; on: boolean; moon: number; haitei: TileId | null } | null;
-  riiCover?: boolean; // 白水哩番缚选番数时：自己的手牌扣在桌上，原来的位置投影出牌面
+  riiCover?: boolean; // 白水哩番缚选番数时、梅根在暗阁里时：自己的手牌扣在桌上，原来的位置投影出牌面
+  ghostPick?: boolean; // 梅根的暗阁：投影能点（点投影就是打那一张），指着的那张投影抬起来一点
+  coverSeats?: Set<number>; // 别人的梅根在暗阁里：她的手牌扣在桌上
   riiBind?: number | null; // 白水哩这一局缚了几番（只有她自己看得到）：几条锁链压住自己的手牌
 }
 
@@ -2418,6 +2425,7 @@ export class Table3D {
         back.renderOrder = 5;
         face.renderOrder = 6;
         gr.add(back, face);
+        gr.userData.tileId = id;
         this.scene.add(gr);
         this.ghosts.set(id, gr);
       }
@@ -2440,9 +2448,94 @@ export class Table3D {
       gr.quaternion.copy(at.quat);
       // 浮在扣着的那一排的正上方，一张对一张
       gr.translateY(TILE_H * (0.35 + (0.67 + (this.v2 ? V2_GHOST_UP : 0)) * e) * at.scale);
-      if (riiLook.proj === 'out') gr.rotateY(Math.PI);
-      gr.scale.setScalar(at.scale);
+      const pick = !!this.lastSync?.view.ghostPick;
+      if (riiLook.proj === 'out' && !pick) gr.rotateY(Math.PI);
+      // 梅根的暗阁：鼠标指着的那张投影（能打的）大一圈（往上抬的话鼠标在牌脚上会一抬一落地抖）
+      gr.scale.setScalar(at.scale * (pick && id === this.hovered && this.clickable.has(id) ? GHOST_HOVER : 1));
     }
+  }
+
+  // 梅根的暗阁：画面上的黑暗在手牌那里留了一个洞（ui/darkRoom.ts），镜头低的时候从洞里还看得到手牌后面的牌山、牌河、王牌。
+  // 所以紧贴着手牌后面立一块黑幕把桌上别的东西挡掉，洞里只剩扣着的牌、投影和牌脚下那一条桌布；
+  // 黑幕前面还露着的别的牌（自己面前的牌山）等黑暗合上以后不画（darkHidden）。
+  // 俯视是从正上方看的，黑幕挡不住什么，不立，只靠不画别的牌
+  private darkWall: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | null = null;
+  private darkWallA = 0;
+  private darkWallReady = false;
+
+  // 黑暗合上以后这一帧不画的牌（自己手牌以外、现在画着的）
+  private darkHidden(): THREE.Group[] {
+    const sync = this.lastSync;
+    if (!sync?.view.ghostPick || this.darkWallA < 0.9) return [];
+    const mine = new Set(sync.g.players[sync.view.me].hand);
+    return this.tiles.filter((t, id) => !mine.has(id) && t.group.visible).map((t) => t.group);
+  }
+
+  private updateDarkWall(dt: number): void {
+    const sync = this.lastSync;
+    const row = sync && this.handRows[sync.view.me];
+    const on = !!sync?.view.ghostPick && !!row && this.ghostAt.size > 0;
+    // 牌桌刚建好就在暗阁里（暗阁里换了视角）：直接黑着，不再合一遍
+    if (!this.darkWallReady && sync) {
+      this.darkWallReady = true;
+      if (on) this.darkWallA = 1;
+    }
+    // 和画面上的黑暗一起慢慢合上，出来时退得快一点
+    this.darkWallA += ((on ? 1 : 0) - this.darkWallA) * Math.min(1, dt * (on ? 2.4 : 6));
+    if (!on && this.darkWallA < 0.01) this.darkWallA = 0;
+    if (!this.darkWall) {
+      if (!on || this.topView) return;
+      const mat = new THREE.MeshBasicMaterial({ color: '#010207', transparent: true, opacity: 0, toneMapped: false, fog: false, side: THREE.DoubleSide });
+      this.darkWall = new THREE.Mesh(new THREE.PlaneGeometry(DARK_WALL_W, DARK_WALL_H), mat);
+      this.darkWall.renderOrder = 4;
+      this.scene.add(this.darkWall);
+    }
+    const w = this.darkWall;
+    w.visible = this.darkWallA > 0 && !this.topView;
+    w.material.opacity = this.darkWallA;
+    if (!on || !sync || !row) return;
+    // 立在扣着的那一排后面一点：原版布局牌往自己这边倒，幕贴着原来那一排的背后；改良布局牌扣在原地往里一点，幕再往里让
+    const back = this.v2 ? TILE_H * row.hs * (0.5 + V2_COVER_IN / 2) + TILE_T : TILE_T * row.hs;
+    const at = this.toWorld(sync.view.me, sync.view.me, 0, DARK_WALL_H / 2 - 1, row.z - back - 0.05, STANDING);
+    w.position.copy(at.pos);
+    w.quaternion.copy(at.quat);
+  }
+
+  // 梅根的暗阁：扣着的手牌和上面那排投影在页面上占的方框（黑暗在这里留一个洞，见 ui/darkRoom.ts）。没有扣着的牌时 null
+  coverRect(): { x: number; y: number; w: number; h: number } | null {
+    const sync = this.lastSync;
+    if (!sync || !this.ghostAt.size) return null;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const flat = new Set(this.orthoHand());
+    if (flat.size) this.syncOrtho();
+    const m = new THREE.Matrix4();
+    const q = new THREE.Vector3();
+    const s = new THREE.Vector3();
+    const box = { l: Infinity, t: Infinity, r: -Infinity, b: -Infinity };
+    const add = (at: Placement, up: number, cam: THREE.Camera, thick: number) => {
+      m.compose(at.pos, at.quat, s.setScalar(at.scale));
+      for (const x of [-1, 1])
+        for (const y of [-1, 1])
+          for (const z of [-1, 1]) {
+            q.set((x * TILE_W) / 2, (y * TILE_H) / 2 + up, (z * thick) / 2).applyMatrix4(m).project(cam);
+            const px = rect.left + ((q.x + 1) / 2) * rect.width;
+            const py = rect.top + ((1 - q.y) / 2) * rect.height;
+            box.l = Math.min(box.l, px);
+            box.r = Math.max(box.r, px);
+            box.t = Math.min(box.t, py);
+            box.b = Math.max(box.b, py);
+          }
+    };
+    for (const [id, at] of this.ghostAt) {
+      // 投影浮到位以后的地方（见 updateGhosts）
+      add(at, TILE_H * (1.02 + (this.v2 ? V2_GHOST_UP : 0)), this.camera, 0);
+      const lying = this.tiles[id].target;
+      if (lying) add(lying, 0, flat.has(id) ? this.orthoCam : this.camera, TILE_T);
+    }
+    if (!Number.isFinite(box.l)) return null;
+    // 画面底边以下的不算
+    const b = Math.min(box.b, rect.bottom);
+    return { x: box.l, y: box.t, w: box.r - box.l, h: b - box.t };
   }
 
   // 这个座位手牌那一排在画面上的位置（锁链画在这上面）
@@ -4352,14 +4445,16 @@ export class Table3D {
     let x = -width / 2 - shift + TILE_W / 2;
     // 公开手牌：上家、下家的手牌像倒牌那样摊开；对家的摊开会被牌山挡住，改成转过来牌面朝桌子中间、往后仰
     const open = !mine && !tilting && !!this.lastSync?.view.openHands;
+    // 别人的梅根在暗阁里：手牌扣在桌上（和理牌那一下往前一倒一样）
+    const down = !mine && !tilting && !open && !!this.lastSync?.view.coverSeats?.has(s);
     const facing = open && (s - me + 4) % 4 === 2;
     // 2.5D 镜头高，对家立着的牌下半截被牌山挡住：改成平躺、牌面朝上、字冲我（3D 镜头低，躺下反而全被挡，还是立着往后仰）
     const lie = facing && this.style === '25d';
-    const rot = tilting ? COVER_TILT : mine ? new THREE.Euler(this.handTilt, 0, 0) : lie ? FACE_UP : facing ? OPEN_HAND : open ? FACE_UP : STANDING;
-    const y = tilting || (open && !facing) || lie ? (TILE_T / 2) * hs : (TILE_H / 2) * hs;
+    const rot = tilting || down ? COVER_TILT : mine ? new THREE.Euler(this.handTilt, 0, 0) : lie ? FACE_UP : facing ? OPEN_HAND : open ? FACE_UP : STANDING;
+    const y = tilting || down || (open && !facing) || lie ? (TILE_T / 2) * hs : (TILE_H / 2) * hs;
     // 2.5D 时上家、下家、对家的手牌在牌山后面，往桌边推一点（handPush）
     const side = this.handPush((s - me + 4) % 4);
-    const hz = (mine ? this.myHandZ(hs) : this.dim.handZ + side + (hs - 1) * 1.2) + (tilting ? (TILE_H / 2) * hs : 0);
+    const hz = (mine ? this.myHandZ(hs) : this.dim.handZ + side + (hs - 1) * 1.2) + (tilting || down ? (TILE_H / 2) * hs : 0);
     // 倒牌开始后不再更新：和牌以后手牌张数可能变了，倒牌要照着和牌前那一刻的位置
     if (!tilting && !this.reveal) this.handRows[s] = { x0: x, step, hs, z: hz };
     // 2.5D 时自己的手牌两头往中间转一点
@@ -5318,6 +5413,14 @@ export class Table3D {
   }
 
   private pick(): TileId | null {
+    // 梅根的暗阁：先看指没指着投影（能打的那几张）
+    if (this.lastSync?.view.ghostPick && this.ghostAt.size) {
+      this.raycaster.setFromCamera(this.pointer, this.camera);
+      const shown = [...this.clickable].map((id) => this.ghosts.get(id)).filter((gr): gr is THREE.Group => !!gr?.visible);
+      let o: THREE.Object3D | null = this.raycaster.intersectObjects(shown, true)[0]?.object ?? null;
+      while (o && o.userData.tileId === undefined) o = o.parent;
+      if (o) return o.userData.tileId as TileId;
+    }
     const flatHand = new Set(this.orthoHand());
     if (flatHand.size) {
       this.syncOrtho();
@@ -5695,7 +5798,11 @@ export class Table3D {
 
   // 画一帧。改良布局（ortho）时自己的手牌另外用没有透视的镜头画在最上面一层
   private draw(): void {
+    // 梅根的暗阁：黑暗合上以后，除了自己的手牌别的牌都不画（自己面前的牌山紧挨着手牌，会从洞里露出来）
+    const hide = this.darkHidden();
+    for (const gr of hide) gr.visible = false;
     this.drawScene();
+    for (const gr of hide) gr.visible = true;
     // 平行宇宙：全部画完以后整幅画面一起扭
     if (this.shiftAt >= 0) {
       const k = (this.now - this.shiftAt) / PARALLEL_TIME;
@@ -6057,6 +6164,7 @@ export class Table3D {
     this.animateScoop(dt);
     this.updateChains(dt);
     this.updateGhosts();
+    this.updateDarkWall(dt);
     this.updateGlows();
     this.updateRonMarks();
     // 引力圆慢慢显出来、收回去；刚开那一下的猛缩一秒多弹回来
