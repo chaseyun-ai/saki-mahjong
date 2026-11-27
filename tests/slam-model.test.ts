@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { COCKED, FLICKED, GRIP, HandPose, OPEN, fingerTip, mixPose, thumbBones, thumbNail } from '../src/ui3d/slamHand';
-import { fitModel, modelTips, poseModel } from '../src/ui3d/slamModel';
+import { fitModel, modelNail, modelTips, poseModel } from '../src/ui3d/slamModel';
 import { SLAP_HAND, TILE_AT } from '../src/ui3d/slamSlap';
 import { TILE_H, TILE_T, TILE_W } from '../src/ui3d/tableLayout';
 
@@ -65,14 +65,60 @@ describe('自摸的手换成手模', () => {
     ['弹出去', FLICKED],
     ['张开到夹牌的一半', mixPose(OPEN, GRIP, 0.5)],
   ] as const) {
-    it(`${name}：四根手指的指尖离原来的指尖不远，大拇指指尖对得正好`, () => {
+    it(`${name}：四根手指的指尖离原来的指尖不远，大拇指指尖也在附近`, () => {
       const { tips } = posed(pose);
       ['Index', 'Middle', 'Ring'].forEach((f, i) => expect(tips[f].distanceTo(fingerTip(pose, i))).toBeLessThan(0.25));
       // 小指手模长一点
       expect(tips.Little.distanceTo(fingerTip(pose, 3))).toBeLessThan(0.5);
-      expect(tips.Thumb.distanceTo(thumbBones(pose)[2].to)).toBeLessThan(0.05);
+      // 手模的大拇指长一截，指尖不硬对（硬对拇指根就折了），离原来的指尖不到一节
+      expect(tips.Thumb.distanceTo(thumbBones(pose)[2].to)).toBeLessThan(0.8);
     });
   }
+
+  // 竹井久弹牌：握拳托牌 → 弹出去 → 张开，一路上每一帧都看
+  const flick = [...Array(11)].flatMap((_, k) => [mixPose(COCKED, FLICKED, k / 10), mixPose(FLICKED, OPEN, k / 10), mixPose(OPEN, COCKED, k / 10), mixPose(OPEN, GRIP, k / 10)]);
+  it('大拇指不折、不拧：后两个关节只往手心弯、不超过 70 度，掌骨拧不过 30 度', () => {
+    const { bones, fit } = posed(OPEN);
+    const nailRest = new THREE.Vector3(-0.41, 0.57, -0.71).normalize();
+    for (const p of flick) {
+      poseModel(bones, fit, p);
+      [2, 3].forEach((k) => {
+        const q = bones[`Thumb${k}`].quaternion;
+        const axis = new THREE.Vector3(q.x, q.y, q.z);
+        const angle = 2 * Math.atan2(axis.length(), q.w);
+        expect(angle).toBeLessThan((70 * Math.PI) / 180);
+        // 铰链：转轴就是往手心弯的那根轴（和骨头、指甲都垂直）；往手背那边最多翘一点点
+        if (angle < 0.02) return;
+        const dot = axis.normalize().dot(new THREE.Vector3().crossVectors(nailRest, fit.thumb.dir[k - 1]).normalize());
+        expect(Math.abs(dot)).toBeGreaterThan(0.99);
+        if (dot < 0) expect(angle).toBeLessThan((12 * Math.PI) / 180);
+      });
+      const q1 = bones.Thumb1.quaternion;
+      const twist = 2 * Math.atan2(new THREE.Vector3(q1.x, q1.y, q1.z).dot(fit.thumb.dir[0]), q1.w);
+      expect(Math.abs(twist)).toBeLessThan((30 * Math.PI) / 180);
+    }
+  });
+
+  it('大拇指跟着手型连贯地动：相邻两帧指尖挪得不多', () => {
+    const { bones, fit } = posed(OPEN);
+    const holder = bones.Hand;
+    let last: THREE.Vector3 | null = null;
+    for (let k = 0; k <= 40; k++) {
+      poseModel(bones, fit, mixPose(COCKED, FLICKED, k / 40));
+      holder.updateMatrixWorld(true);
+      const tip = bones.Thumb3.localToWorld(bones.Thumb3.position.clone().multiplyScalar(0.75));
+      if (last) expect(tip.distanceTo(last)).toBeLessThan(0.15);
+      last = tip;
+    }
+  });
+
+  it('握拳托牌：牌放的指甲盖就在手模大拇指上', () => {
+    const { tips, fit } = posed(COCKED);
+    const n = modelNail(fit, COCKED);
+    // 指甲盖正中间离指尖不到半节、指甲朝上
+    expect(n.at.distanceTo(tips.Thumb)).toBeLessThan(0.5);
+    expect(n.up.dot(thumbNail(COCKED).up)).toBeGreaterThan(0.85);
+  });
 
   it('夹牌：中指盖在牌面上，食指、无名指在牌的左右两边', () => {
     const { tips } = posed(GRIP);

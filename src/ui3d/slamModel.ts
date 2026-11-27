@@ -8,8 +8,8 @@ import { FINGER_BASES, HandPose, thumbBones } from './slamHand';
 // 这里把手模摆进那个坐标里，再把手型换成手模骨头的转角：
 // - 摆法：手模的中指根对到 slamHand 的中指根，中指一样长（手模比例和原来的手差不多，四根手指的根、长短都对得上）。
 // - 四根手指：每一节照 slamHand 算出来的方向弯、张开（和原来的手一模一样的角度）。
-// - 大拇指：手模的大拇指多一节掌骨、长一些，照角度摆指尖会戳出去；所以先定最后一节（指尖在原来指尖的位置、
-//   指甲朝原来指甲朝的方向），前两节用两节骨头的 IK 接上（往原来的拇指关节那边拐）。
+// - 大拇指：手模的大拇指多一节掌骨、长一些，见 solveThumb（三个关节一起凑，只往手心弯，不折过头）。
+//   竹井久的牌放在指甲盖上：放在手模自己的指甲盖上（nail），不是原来那只手的。
 // - 袖子：和出牌的手一样，淡的大袖口换成一截细的白袖子，一直伸到画面外面。手不投影子（和原来一样）。
 //
 // 手模的坐标：手臂沿 +X，手背朝 +Y，拇指朝 -Z，手腕在原点，单位是米（见 awaiCutIn.ts）。
@@ -28,6 +28,9 @@ const SLEEVE_LEN = 0.6;
 const SLEEVE_R = 0.036;
 // 手模大拇指最后一节，指甲在绑定姿势下朝哪（手模坐标；照贴图上指甲那块颜色量出来的）
 const THUMB_NAIL_REST = new THREE.Vector3(-0.41, 0.57, -0.71).normalize();
+// 指甲盖正中间：在最后一节从根往指尖多远（占这一节到指尖的几成）、高出骨头多少（米）。照网格量的
+const THUMB_NAIL_T = 0.62;
+const THUMB_NAIL_H = 0.0053;
 
 // 手模的 X、Y、Z 在 slamHand 手里坐标里是哪个方向
 const AXES = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0));
@@ -93,17 +96,6 @@ export function fitModel(bones: Record<string, THREE.Bone>): ModelFit {
 const toModel = (fit: ModelFit, p: THREE.Vector3) => p.clone().sub(fit.offset).multiplyScalar(1 / fit.scale).applyQuaternion(AXES_Q.clone().invert());
 const dirToModel = (d: THREE.Vector3) => d.clone().applyQuaternion(AXES_Q.clone().invert()).normalize();
 
-// 一节骨头朝 d、手背（指甲）朝 n：从绑定姿势（朝 d0、指甲 n0）转过去要转多少
-function turn(d0: THREE.Vector3, n0: THREE.Vector3, d: THREE.Vector3, n: THREE.Vector3): THREE.Quaternion {
-  const frame = (a: THREE.Vector3, b: THREE.Vector3) => {
-    const x = a.clone().normalize();
-    const y = b.clone().addScaledVector(x, -b.dot(x)).normalize();
-    const z = new THREE.Vector3().crossVectors(x, y);
-    return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
-  };
-  return frame(d, n).multiply(frame(d0, n0).invert());
-}
-
 // 照 slamHand 的手型摆手模的骨头
 export function poseModel(bones: Record<string, THREE.Bone>, fit: ModelFit, pose: HandPose): void {
   bones.Hand.quaternion.identity();
@@ -120,36 +112,140 @@ export function poseModel(bones: Record<string, THREE.Bone>, fit: ModelFit, pose
     bones[`${f}2`].quaternion.copy(w1.clone().invert().multiply(w2));
     bones[`${f}3`].quaternion.copy(w2.clone().invert().multiply(w3));
   });
-  // 大拇指：最后一节照原来的指尖、指甲摆；前两节用 IK 接上
-  const want = thumbBones(pose);
-  const d = dirToModel(pose.thumb[2]);
-  const nail = dirToModel(pose.nail);
-  const tip = toModel(fit, want[2].to);
+  // 大拇指：见 solveThumb
+  const [q1, q2, q3] = solveThumb(fit, pose);
+  bones.Thumb1.quaternion.copy(q1);
+  bones.Thumb2.quaternion.copy(q2);
+  bones.Thumb3.quaternion.copy(q3);
+}
+
+// 大拇指：手模的拇指比原来的长一截（多一节掌骨）。原来硬把指尖、指甲都对死在原来的位置上，中间那个关节得往回折一百来度，
+// 看着像拇指根折断了（竹井久握拳托牌、弹牌时最明显）。现在三个关节一起凑：
+// - 掌骨（Thumb1）可以往各个方向转，但不太拧；后两个关节只像真的拇指那样往手心弯（铰链），弯多少有上限。
+// - 每一节尽量朝原来那一节的方向，指尖尽量靠近原来的指尖，指甲大致朝原来的方向；凑不齐就各让一点（拇指长，指尖会远一点）。
+// 用几步最小二乘凑出来；每次从同一个起点算，同一个手型摆出来一样，动起来也连贯。
+const THUMB_W_TIP = 0.6; // 指尖差多少（牌宽）
+const THUMB_W_DIR = [0.3, 0.6, 0.6]; // 每一节朝的方向差多少
+const THUMB_W_NAIL = 0.5; // 指甲朝向差多少
+const THUMB_W_LIMIT = 4; // 关节弯过头
+const THUMB_W_REST = 0.08; // 掌骨别转太多
+const THUMB_BEND = [
+  [-0.1, 1.15],
+  [-0.2, 1.4],
+]; // 后两个关节能弯多少（弧度，正的往手心）
+const THUMB_TWIST = 0.45; // 掌骨最多拧多少
+
+function solveThumb(fit: ModelFit, pose: HandPose): THREE.Quaternion[] {
   const { at, len, dir } = fit.thumb;
-  const j3 = tip.clone().addScaledVector(d, -len[2]);
-  // 两节骨头：从 Thumb1 的根到 j3，中间那个关节往原来拇指第一个关节那边拐
-  const a = len[0];
-  const b = len[1];
-  const span = j3.clone().sub(at[0]);
-  const c = THREE.MathUtils.clamp(span.length(), Math.abs(a - b) + 1e-4, a + b - 1e-4);
-  const u = span.normalize();
-  const hint = toModel(fit, want[0].to).sub(at[0]);
-  let side = hint.addScaledVector(u, -hint.dot(u));
-  if (side.lengthSq() < 1e-10) side = new THREE.Vector3().crossVectors(u, Y);
-  side.normalize();
-  const along = (a * a - b * b + c * c) / (2 * c);
-  const up = Math.sqrt(Math.max(0, a * a - along * along));
-  const knee = at[0].clone().addScaledVector(u, along).addScaledVector(side, up);
-  const end = at[0].clone().addScaledVector(u, c);
-  const d1 = knee.clone().sub(at[0]).normalize();
-  const d2 = end.clone().sub(knee).normalize();
-  // 第一节（掌骨）只转方向；后两节照指甲的方向拧，皮肤不拧麻花
-  const o1 = new THREE.Quaternion().setFromUnitVectors(dir[0], d1);
-  const o2 = turn(dir[1], THUMB_NAIL_REST, d2, nail);
-  const o3 = turn(dir[2], THUMB_NAIL_REST, d, nail);
-  bones.Thumb1.quaternion.copy(o1);
-  bones.Thumb2.quaternion.copy(o1.clone().invert().multiply(o2));
-  bones.Thumb3.quaternion.copy(o2.clone().invert().multiply(o3));
+  const s = fit.scale;
+  const tipWant = toModel(fit, thumbBones(pose)[2].to);
+  const dirWant = pose.thumb.map(dirToModel);
+  const nailWant = dirToModel(pose.nail);
+  const seg1 = at[1].clone().sub(at[0]);
+  const seg2 = at[2].clone().sub(at[1]);
+  // 往手心弯的铰链轴：绕它正着转，骨头往指甲的反方向倒
+  const hinge = [1, 2].map((i) => new THREE.Vector3().crossVectors(THUMB_NAIL_REST, dir[i]).normalize());
+  const q1 = new THREE.Quaternion();
+  const q2 = new THREE.Quaternion();
+  const q3 = new THREE.Quaternion();
+  const r = new THREE.Vector3();
+  const rot = (x: number[]) => {
+    r.set(x[0], x[1], x[2]);
+    const a = r.length();
+    if (a < 1e-9) q1.identity();
+    else q1.setFromAxisAngle(r.divideScalar(a), a);
+    q2.setFromAxisAngle(hinge[0], x[3]);
+    q3.setFromAxisAngle(hinge[1], x[4]);
+  };
+  const w2 = new THREE.Quaternion();
+  const w3 = new THREE.Quaternion();
+  const res = (x: number[]): number[] => {
+    rot(x);
+    w2.copy(q1).multiply(q2);
+    w3.copy(w2).multiply(q3);
+    const tip = at[0].clone().add(seg1.clone().applyQuaternion(q1)).add(seg2.clone().applyQuaternion(w2)).addScaledVector(dir[2].clone().applyQuaternion(w3), len[2]);
+    const nail = THUMB_NAIL_REST.clone().applyQuaternion(w3);
+    const dirs = [q1, w2, w3].map((q, i) => dir[i].clone().applyQuaternion(q).sub(dirWant[i]).multiplyScalar(THUMB_W_DIR[i]).toArray());
+    const twist = x[0] * dir[0].x + x[1] * dir[0].y + x[2] * dir[0].z;
+    const over = (v: number, lo: number, hi: number) => Math.max(0, lo - v, v - hi);
+    return [
+      ...tip.sub(tipWant).multiplyScalar(s * THUMB_W_TIP).toArray(),
+      ...nail.sub(nailWant).multiplyScalar(THUMB_W_NAIL).toArray(),
+      ...dirs.flat(),
+      over(x[3], THUMB_BEND[0][0], THUMB_BEND[0][1]) * THUMB_W_LIMIT,
+      over(x[4], THUMB_BEND[1][0], THUMB_BEND[1][1]) * THUMB_W_LIMIT,
+      over(twist, -THUMB_TWIST, THUMB_TWIST) * THUMB_W_LIMIT,
+      x[0] * THUMB_W_REST,
+      x[1] * THUMB_W_REST,
+      x[2] * THUMB_W_REST,
+    ];
+  };
+  // Levenberg–Marquardt，五个数：掌骨的转轴×角度、后两个关节弯多少
+  let x = [0, 0, 0, 0.35, 0.35];
+  let f = res(x);
+  let cost = f.reduce((a, v) => a + v * v, 0);
+  let lambda = 1e-2;
+  for (let it = 0; it < 40; it++) {
+    const J = x.map((_, k) => {
+      const y = x.slice();
+      y[k] += 1e-5;
+      return res(y).map((v, i) => (v - f[i]) / 1e-5);
+    });
+    const A = x.map((_, i) => x.map((_, j) => J[i].reduce((a, v, m) => a + v * J[j][m], 0)));
+    const g = x.map((_, i) => J[i].reduce((a, v, m) => a + v * f[m], 0));
+    let moved = false;
+    for (let tries = 0; tries < 6 && !moved; tries++) {
+      const M = A.map((row, i) => row.map((v, j) => v + (i === j ? lambda * (1 + A[i][i]) : 0)));
+      const step = solve(M, g.map((v) => -v));
+      const y = x.map((v, i) => v + step[i]);
+      const fy = res(y);
+      const cy = fy.reduce((a, v) => a + v * v, 0);
+      if (cy < cost) {
+        x = y;
+        f = fy;
+        cost = cy;
+        lambda = Math.max(1e-6, lambda / 3);
+        moved = true;
+      } else lambda *= 4;
+    }
+    if (!moved) break;
+  }
+  rot(x);
+  return [q1.clone(), q2.clone(), q3.clone()];
+}
+
+// 大拇指摆成 pose 时指甲盖正中间在手里坐标的哪、指甲朝哪
+export function modelNail(fit: ModelFit, pose: HandPose): { at: THREE.Vector3; up: THREE.Vector3 } {
+  const [q1, q2, q3] = solveThumb(fit, pose);
+  const { at, len, dir } = fit.thumb;
+  const w2 = q1.clone().multiply(q2);
+  const w3 = w2.clone().multiply(q3);
+  const up = THUMB_NAIL_REST.clone().applyQuaternion(w3);
+  const p = at[0]
+    .clone()
+    .add(at[1].clone().sub(at[0]).applyQuaternion(q1))
+    .add(at[2].clone().sub(at[1]).applyQuaternion(w2))
+    .addScaledVector(dir[2].clone().applyQuaternion(w3), len[2] * THUMB_NAIL_T)
+    .addScaledVector(up, THUMB_NAIL_H);
+  return { at: p.applyMatrix4(AXES).multiplyScalar(fit.scale).add(fit.offset), up: up.applyQuaternion(AXES_Q) };
+}
+
+// 小方程组（高斯消元）
+function solve(M: number[][], b: number[]): number[] {
+  const n = b.length;
+  const a = M.map((row, i) => [...row, b[i]]);
+  for (let c = 0; c < n; c++) {
+    let p = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(a[r][c]) > Math.abs(a[p][c])) p = r;
+    [a[c], a[p]] = [a[p], a[c]];
+    const d = a[c][c] || 1e-12;
+    for (let r = 0; r < n; r++) {
+      if (r === c) continue;
+      const k = a[r][c] / d;
+      for (let j = c; j <= n; j++) a[r][j] -= k * a[c][j];
+    }
+  }
+  return a.map((row, i) => row[n] / (row[i] || 1e-12));
 }
 
 // 手模上各指尖现在在手里坐标的哪（测试、调试用；要先 updateMatrixWorld）
@@ -247,6 +343,11 @@ export class ModelArm {
     if (p === this.last) return;
     this.last = p;
     poseModel(this.bones, this.fit, p);
+  }
+
+  // 手型 p 时大拇指指甲盖正中间（指甲面上）在手里坐标的哪、指甲朝哪（和 slamHand 的 thumbNail 一样用：竹井久的牌放在这）
+  nail(p: HandPose): { at: THREE.Vector3; up: THREE.Vector3 } {
+    return modelNail(this.fit, p);
   }
 
   dispose(): void {

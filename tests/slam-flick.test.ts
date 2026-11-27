@@ -41,6 +41,21 @@ describe('竹井久的摔牌', () => {
     expect(m.frame(m.doneAt + 0.01).hand).toBeNull();
   });
 
+  it('手模的大拇指长一截：牌放在给的指甲盖上（不是原来那只手的）', () => {
+    const own = { at: thumbNail(COCKED).at.add(new THREE.Vector3(-0.5, 0.4, -0.3)), up: thumbNail(COCKED).up };
+    const m = new FlickMotion({ to, side, out, hand: true, near: true, nail: own });
+    const base = new FlickMotion({ to, side, out, hand: true, near: true });
+    for (let k = 0; k < m.flickAt; k += 0.05) {
+      const fr = m.frame(k);
+      const face = new THREE.Vector3(0, 0, 1).applyQuaternion(fr.tile.quat);
+      const nail = own.at.clone().multiplyScalar(FLICK_HAND).applyQuaternion(fr.hand!.quat).add(fr.hand!.pos);
+      expect(nail.distanceTo(fr.tile.pos.clone().addScaledVector(face, -TILE_T / 2))).toBeLessThan(1e-6);
+    }
+    // 牌停的地方、拳头的高度照指甲盖算：指甲盖高了多少，牌就跟着高多少（拳头还是立在桌上）
+    const rise = own.at.clone().sub(thumbNail(COCKED).at).multiplyScalar(FLICK_HAND).applyQuaternion(m.frame(m.revealAt + 0.01).hand!.quat).y;
+    expect(m.frame(m.revealAt + 0.01).tile.pos.y - base.frame(base.revealAt + 0.01).tile.pos.y).toBeCloseTo(rise, 6);
+  });
+
   it('握拳把牌放在大拇指指甲盖上：牌面朝上、稍微往前倾，停一下再弹', () => {
     const m = new FlickMotion({ to, side, out, hand: true, near: true });
     // 拳头停稳到快弹之前：牌停在指甲盖上不动

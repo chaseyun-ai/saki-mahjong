@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { EdgeMotion } from './slamEdge';
 import { FlickMotion } from './slamFlick';
-import { ArmLook, HandPose, OPEN, buildArm, disposeArm, poseArm } from './slamHand';
+import { ArmLook, COCKED, HandPose, OPEN, buildArm, disposeArm, poseArm } from './slamHand';
 import { ModelArm, preloadSlamModel, slamModel } from './slamModel';
 import { HAND_SCALE, SlamMotion, SlamStyle } from './slamMath';
 import { SlapMotion, SlapOrder, SlapTiming } from './slamSlap';
@@ -85,6 +85,7 @@ interface MotionActive {
 interface SlamArm {
   group: THREE.Object3D;
   pose(p: HandPose): void;
+  nail?(p: HandPose): { at: THREE.Vector3; up: THREE.Vector3 }; // 大拇指指甲盖在哪（不给就照原来的手算）
   dispose(): void;
 }
 
@@ -105,13 +106,15 @@ export class TileSlam {
   start(spec: SlamSpec, now: number, at = now): SlamRun {
     this.cancel(spec.tile);
     const hand = spec.arm !== null;
+    const arm = this.newArm(spec);
     const motion: SlamMotion =
       spec.style === 'hisa'
-        ? new FlickMotion({ to: spec.to, from: spec.from, side: spec.side, out: spec.out, cam: spec.cam, over: spec.over, near: !!spec.view, hand })
+        ? new FlickMotion({ to: spec.to, from: spec.from, side: spec.side, out: spec.out, cam: spec.cam, over: spec.over, near: !!spec.view, hand, nail: arm?.nail?.(COCKED) })
         : spec.style === 'edge'
           ? new EdgeMotion({ to: spec.to, from: spec.from, side: spec.side, out: spec.out, rim: spec.rim ?? 0, ahead: spec.ahead, hand })
           : new SlapMotion({ to: spec.to, from: spec.from, side: spec.side, out: spec.out, cam: spec.cam, near: !!spec.view, hand, order: spec.order, timing: spec.timing });
-    const m: MotionActive = { kind: 'motion', spec, t0: at, arm: this.newArm(spec, motion.handScale), motion, pressed: false, charged: false, hit: false, rested: false, shadows: this.shadowsOff(spec.tile) };
+    arm?.group.scale.setScalar(spec.to.scale * (motion.handScale ?? HAND_SCALE));
+    const m: MotionActive = { kind: 'motion', spec, t0: at, arm, motion, pressed: false, charged: false, hit: false, rested: false, shadows: this.shadowsOff(spec.tile) };
     this.list.push(m);
     this.poseMotion(m, now);
     return {
@@ -125,7 +128,7 @@ export class TileSlam {
 
   // 这一下的手（不带手是 null）：大小照着牌落地时的大小，先藏着。
   // 手模读好了就用手模（另给了手的颜色的除外），没读好先用胶囊拼的手，顺手接着读
-  private newArm(spec: SlamSpec, scale = HAND_SCALE): SlamArm | null {
+  private newArm(spec: SlamSpec): SlamArm | null {
     if (spec.arm === null) return null;
     const look = spec.arm ?? {};
     const src = Object.keys(look).length === 0 ? slamModel() : null;
@@ -139,7 +142,6 @@ export class TileSlam {
         arm = null;
       }
     arm ??= capsuleArm(look);
-    arm.group.scale.setScalar(spec.to.scale * scale);
     arm.group.visible = false;
     this.group.add(arm.group);
     return arm;

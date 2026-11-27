@@ -33,6 +33,7 @@ export interface FlickSpec {
   out: THREE.Vector3; // 这一家往外（朝她自己身体）的方向
   from?: SlamPose; // 那张牌现在在哪（她手里立着的那张）。不给就是牌一开始就在指甲盖上（自己自摸：跟着手从画面外进来）
   hand: boolean; // false：不带手，牌自己从原处翻到落点、跳、砸
+  nail?: { at: THREE.Vector3; up: THREE.Vector3 }; // 握拳时大拇指指甲盖在手里坐标的哪（手模的拇指和原来的手不一样长）；不给照原来的手算
   near?: boolean; // 自己砸牌（镜头就在她身后）
   cam?: SlamView; // 牌桌的镜头：最高处要在画面里（别家的牌在画面边上，往上弹会出画面，就往桌子中间挪、放低一点）
   over?: (at: THREE.Vector3) => number; // 桌上这个地方（世界坐标）摆着的东西有多高（没有是 0）：别家的拳头伸到画面里亮牌，底下有牌就悬在上面
@@ -171,6 +172,7 @@ export class FlickMotion implements SlamMotion {
   private readonly s: number;
   private readonly hs: number; // 手的大小
   private readonly hand: boolean;
+  private readonly nail: THREE.Vector3; // 握拳时大拇指指甲盖在手里坐标的哪
   private readonly far: boolean; // 别家：拳头伸到画面里亮牌，牌从那里弹起来
   private readonly waitUp: number;
   private readonly waitSide: number;
@@ -195,6 +197,7 @@ export class FlickMotion implements SlamMotion {
     const s = (this.s = o.to.scale);
     this.hs = s * FLICK_HAND;
     this.hand = o.hand;
+    this.nail = (o.nail ?? thumbNail(COCKED)).at.clone();
     this.side = o.side.clone().normalize();
     this.out = o.out.clone().normalize();
     this.F = o.to.pos.clone();
@@ -213,7 +216,7 @@ export class FlickMotion implements SlamMotion {
     // 牌放在指甲盖上的地方：就在落点正上方，高度是拳头立在桌上时指甲盖的高度
     this.P = this.F.clone();
     if (this.hand) {
-      const nailUp = thumbNail(COCKED).at.multiplyScalar(this.hs).applyQuaternion(this.fistQ).y;
+      const nailUp = this.nail.clone().multiplyScalar(this.hs).applyQuaternion(this.fistQ).y;
       this.P.y = this.F.y - th + FIST_REST * this.hs + nailUp + th * V(0, 0, 1).applyQuaternion(this.q(-this.tilt)).y;
     }
     // 别家：落点在画面边上，拳头伸到画面里、抬起来亮牌，牌从那里弹起来
@@ -276,7 +279,7 @@ export class FlickMotion implements SlamMotion {
   // 握着拳、牌放在大拇指指甲盖上：牌在 pos、朝向 tq 时手在哪（指甲盖贴着牌底正中间）
   private fist(pos: THREE.Vector3, tq: THREE.Quaternion): Key {
     const under = pos.clone().addScaledVector(V(0, 0, 1).applyQuaternion(tq), -(TILE_T / 2) * this.s);
-    return { pos: under.sub(thumbNail(COCKED).at.multiplyScalar(this.hs).applyQuaternion(this.fistQ)), quat: this.fistQ.clone(), pose: COCKED };
+    return { pos: under.sub(this.nail.clone().multiplyScalar(this.hs).applyQuaternion(this.fistQ)), quat: this.fistQ.clone(), pose: COCKED };
   }
 
   // 放在指甲盖上的牌：离停的地方还差 off（伸进来的路上），再往下沉 dip（牌宽）
