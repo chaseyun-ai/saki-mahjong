@@ -233,8 +233,9 @@ describe('狮子原爽', () => {
             if (honor) bucket.honors++;
           });
         },
-        // 单数场给自己，双数场给对家（一场只能用一次）
-        { pre: (g) => (g.round === 1 ? [seed % 2 ? 'red' : 'red@2'] : []) },
+        // 单数场给自己，双数场给对家（一场只能用一次）。给对家的放在东一局：
+        // 对家是重做的涅莉时，东风战东二到东四是她盲押运势的局，别人的能力管不到她，红云给不了
+        { pre: (g) => (g.round === (seed % 2 ? 1 : 0) ? [seed % 2 ? 'red' : 'red@2'] : []) },
       );
     }
     expect(selfDraws).toBeGreaterThan(50);
