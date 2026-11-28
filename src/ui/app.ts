@@ -116,6 +116,7 @@ import { himekoKeySeat } from '../abilities/himeko';
 import type { BindKey } from '../abilities/types';
 import { Himeko2D } from './himeko2d';
 import { beatSeed } from './himekoBeat';
+import { ensureBrushMasks } from './brushFx';
 import { inTransition, setTransitionStyle, transition } from './transition';
 
 // 座位在画面上的位置：0 是自己（下），1 下家（右），2 对家（上），3 上家（左）
@@ -932,6 +933,8 @@ export class App {
   }
 
   private beginGame(chars: Character[], game: Game): void {
+    // 大字后面那一笔墨的形状开局前就画好，第一次鸣牌时不现画（现画会卡一下）
+    ensureBrushMasks();
     this.venueTod = currentTod();
     this.riiTest = this.pendingRiiTest;
     this.pendingRiiTest = false;
@@ -3108,7 +3111,7 @@ export class App {
         this.toasts = this.toasts.filter((t) => t.id !== id);
         this.renderToasts();
       },
-      kind === 'win' ? 2400 : big ? 1400 : 1800,
+      FX_TOAST_MS[kind] ?? (big ? 1400 : 1800),
     );
   }
 
@@ -4228,6 +4231,8 @@ export class App {
   private renderToasts(): void {
     const box = document.getElementById('toasts');
     if (!box) return;
+    // 大字后面那一笔墨的形状：第一次用的时候画好
+    ensureBrushMasks();
     // 提示层不跟着画面重画，只增删变化的那几个，免得动画每次重画都从头播
     const live = new Set(this.toasts.map((t) => String(t.id)));
     for (const el of Array.from(box.children) as HTMLElement[]) if (!live.has(el.dataset.id!)) el.remove();
@@ -4237,7 +4242,7 @@ export class App {
       const fx = !!t.kind && t.kind !== 'gb-sigh';
       box.insertAdjacentHTML(
         'beforeend',
-        `<div data-id="${t.id}" class="toast ${POS[t.seat]} ${t.big ? 'big' : ''} ${fx ? `fx fx-${t.kind}` : t.kind}" style="--c:${t.color ?? this.chars[t.seat].color}">${fx ? fxSparksHtml(t.kind) : ''}<span>${t.text}</span></div>`,
+        `<div data-id="${t.id}" class="toast ${POS[t.seat]} ${t.big ? 'big' : ''} ${fx ? `fx fx-${t.kind}` : t.kind}" style="--c:${t.color ?? this.chars[t.seat].color}">${fx ? fxHtml(t.kind) : ''}<span>${t.text}</span></div>`,
       );
     }
   }
@@ -4529,7 +4534,7 @@ export class App {
 
   // 大星淡的技能发动那一下，只管 2D 牌桌（3D、2.5D 在牌桌里放，见 Table3D.awaiSkillFx）：
   // 平行宇宙——整张桌子晃着错开、白光一闪翻到左右颠倒的另一边，再翻回来（style.css 的 awai-parallel），这段时间牌局等着；
-  // 时间迟滞——另外三家头像上落一圈冷蓝的光；星符汇聚——桌子上方北斗七星一颗颗亮起来，挂到这一局结束；
+  // 时间迟滞——另外三家头像上各浮出一面表，秒针越转越慢、停死；星符汇聚——桌子上方北斗七星一颗颗亮起来，挂到这一局结束；
   // 高维领域——黑暗从下面涨上来把牌桌四周吞掉（style.css 的 awai-dark），牌桌上不放别的，只在被压住的人头像上盖封印；
   // 退相干——三团错开的光合成一颗；引力波——一圈圈涟漪从她那边荡开，之后隔几秒再荡一圈淡的；
   // 加速驱动——三颗流星扎到另外三家，之后他们头像上各挂一个转着的准星；巨引力源——整张桌子往中间拧一下（awai-kick），一圈圈光往桌心收
@@ -4548,10 +4553,13 @@ export class App {
     const mid = fx.middle;
     const others = [0, 1, 2, 3].filter((s) => s !== seat);
     if (text === '时间迟滞') {
+      // 另外三家的头像上各浮出一面表：秒针越转越慢、停死（timeClock.ts）。头像在桌角，表往里挪到整面都在桌上
+      const R = span * 0.1;
+      const edge = R * 1.12;
+      const inside = (v: number, max: number) => Math.min(Math.max(v, edge), max - edge);
       others.forEach((s, i) => {
         const at = this.starSeat2d(fx, s);
-        fx.ring(at, span * 0.14, 1.5, '#7fb4ff', 0.5 + i * 0.18);
-        window.setTimeout(() => fx.flare(at, span * 0.16, 1.4, '#8fc0ff', 0.55, 0.3), (0.5 + i * 0.18) * 1000);
+        fx.timeClock({ x: inside(at.x, fx.fx.offsetWidth), y: inside(at.y, fx.fx.offsetHeight) }, R, 0.35 + i * 0.15);
       });
     } else if (text === '星符汇聚') {
       const shape: [number, number][] = [[-0.55, -0.1], [-0.5, 0.18], [-0.13, 0.23], [-0.1, -0.02], [0.17, -0.1], [0.4, -0.18], [0.7, -0.02]];
@@ -5855,22 +5863,44 @@ function brushSvg(broken: boolean): string {
   return `<svg viewBox="0 0 40 50" width="100%" height="100%" aria-hidden="true">${body}</svg>`;
 }
 
-// 立直、鸣牌、和牌的大字后面迸出去的火星：方向、飞多远、拖多长、几时迸都随机一点（style.css 的 .fx-sparks）
-function fxSparksHtml(kind: string): string {
-  const win = kind === 'win';
-  const n = win ? 24 : kind === 'call' ? 10 : 14;
-  const reach = win ? 260 : 150;
-  let html = '';
-  for (let i = 0; i < n; i++) {
-    const a = (360 * (i + Math.random() * 0.8)) / n;
-    const d = Math.round(reach * (0.55 + 0.45 * Math.random()));
-    const l = Math.round((win ? 46 : 30) * (0.6 + 0.6 * Math.random()));
-    const t = (0.45 + 0.35 * Math.random() + (win ? 0.2 : 0)).toFixed(2);
-    const w = (Math.random() * 0.06).toFixed(2);
-    html += `<i style="--a:${a.toFixed(0)}deg;--d:${d}px;--l:${l}px;--t:${t}s;--w:${w}s"></i>`;
+// 立直、鸣牌、和牌的大字后面那一层（style.css 的 .fx-deco）：
+// 鸣牌、杠、立直是一笔墨刷过去、一道横光、几片碎光往左右两边迸（杠多一笔交叉的墨，立直多一根立直棒扫进来）；
+// 和牌是金色的放射光、一笔浓墨、一道横光、金箔往上飘。碎光、金箔的方向、远近、大小、几时出来都随机一点
+function fxHtml(kind: string): string {
+  const r = Math.random;
+  if (kind === 'win') {
+    let dust = '';
+    for (let i = 0; i < 28; i++) {
+      const x = Math.round((r() * 2 - 1) * 300);
+      const y = Math.round((r() * 2 - 1) * 46);
+      const dx = Math.round(x * 0.25 + (r() * 2 - 1) * 70);
+      const dy = Math.round(-(70 + r() * 150));
+      const s = (5 + r() * 7).toFixed(1);
+      const t = (1.2 + r() * 0.8).toFixed(2);
+      const w = (0.12 + r() * 0.5).toFixed(2);
+      const rot = Math.round((r() < 0.5 ? -1 : 1) * (180 + r() * 360));
+      dust += `<i style="--x:${x}px;--y:${y}px;--dx:${dx}px;--dy:${dy}px;--s:${s}px;--t:${t}s;--w:${w}s;--r:${rot}deg"></i>`;
+    }
+    return `<b class="fx-deco" aria-hidden="true"><i class="fx-rays"></i><i class="fx-swash"></i><i class="fx-glint"></i><i class="fx-dust">${dust}</i></b>`;
   }
-  return `<b class="fx-sparks" aria-hidden="true">${html}</b>`;
+  const n = kind === 'call' ? 8 : 12;
+  const reach = kind === 'riichi' ? 170 : 130;
+  let shards = '';
+  for (let i = 0; i < n; i++) {
+    const a = (i % 2 ? 180 : 0) + (r() * 2 - 1) * 34;
+    const d = Math.round(reach * (0.5 + 0.5 * r()));
+    const l = Math.round(16 + r() * 22);
+    const t = (0.22 + r() * 0.16).toFixed(2);
+    const w = (r() * 0.04).toFixed(2);
+    shards += `<i style="--a:${a.toFixed(0)}deg;--d:${d}px;--l:${l}px;--t:${t}s;--w:${w}s"></i>`;
+  }
+  const second = kind === 'kan' ? '<i class="fx-swash fx-swash2"></i>' : '';
+  const stick = kind === 'riichi' ? '<i class="fx-stick"></i>' : '';
+  return `<b class="fx-deco" aria-hidden="true"><i class="fx-swash"></i>${second}${stick}<i class="fx-glint"></i><i class="fx-shards">${shards}</i></b>`;
 }
+
+// 大字在画面上停多久（毫秒，和 style.css 里各自的 --hold + --leave 对得上，多留一点）
+const FX_TOAST_MS: Record<string, number> = { call: 760, kan: 860, riichi: 1080, win: 2450 };
 
 // 2D 初美砸牌的节奏（秒，从结算出来算起）：手牌一张隔 0.035 秒倒下（每张 0.22 秒），倒完和了牌举起来、停一下、砸下去（共 0.55 秒）。
 // 和 style.css 里 .win.slam 的动画对得上

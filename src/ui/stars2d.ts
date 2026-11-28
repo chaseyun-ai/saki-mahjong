@@ -1,8 +1,10 @@
 // 2D 牌桌上大星淡的星空，和 3D、2.5D 的（ui3d/starFx.ts）同一个意思：
 // 双立直的立直棒一落，金色的光圈从她那边扫开，扫过的桌面变成夜空；她头像旁边挂一颗四芒星，写着再摸几张到转角
 // （被鸣牌错开了就暗下去）；转角暗杠时这颗星化成流星落到杠子上；杠里时四颗流星从里宝牌指示牌飞到杠的四张牌上。
-// 技能发动的光圈、流星、北斗七星也画在这里。
+// 技能发动的光圈、流星、北斗七星、时间迟滞的表盘（timeClock.ts）也画在这里。
 // 夜空是一层铺在牌底下的 div（CSS 画星云，星星是一颗颗会闪的小点）；流星、闪光画在盖在最上面的 canvas 上。
+
+import { CLOCK_TIME, drawTimeClock } from './timeClock';
 
 export interface Pt {
   x: number;
@@ -43,6 +45,14 @@ interface Ring {
   inward: boolean;
 }
 
+interface Clock {
+  at: Pt;
+  radius: number;
+  t: number;
+  delay: number;
+  seed: number;
+}
+
 interface Figure {
   points: Pt[];
   links: [number, number][];
@@ -69,6 +79,7 @@ export class Stars2D {
   private flares: Flare[] = [];
   private comets: Comet[] = [];
   private rings: Ring[] = [];
+  private clocks: Clock[] = [];
   private fig: Figure | null = null;
   private beaconLast: Pt | null = null; // 这一局星最后挂在哪（她摸走转角那张以后星收起来了，暗杠的流星还从这里出发）
   private raf = 0;
@@ -254,6 +265,12 @@ export class Stars2D {
     this.kick();
   }
 
+  // 时间迟滞的一面表：在 at 浮出来，秒针越转越慢、停死，然后淡掉（CLOCK_TIME 秒）。radius 是外表圈的半径（像素）
+  timeClock(at: Pt, radius: number, delay = 0, seed = Math.floor(Math.random() * 1e6)): void {
+    this.clocks.push({ at: { ...at }, radius, t: 0, delay, seed });
+    this.kick();
+  }
+
   // 一个星座：星一颗颗亮起来，连线跟着画出来，一直挂到 dropFigure 或 clear
   figure(points: Pt[], links: [number, number][], gap = 0.16): void {
     this.fig = { points, links, t: 0, gap };
@@ -272,6 +289,7 @@ export class Stars2D {
     this.flares.length = 0;
     this.comets.length = 0;
     this.rings.length = 0;
+    this.clocks.length = 0;
     this.fig = null;
     this.draw();
   }
@@ -295,6 +313,11 @@ export class Stars2D {
       const r = this.rings[i];
       if (r.delay > 0) r.delay -= dt;
       else if ((r.t += dt) >= r.dur) this.rings.splice(i, 1);
+    }
+    for (let i = this.clocks.length - 1; i >= 0; i--) {
+      const c = this.clocks[i];
+      if (c.delay > 0) c.delay -= dt;
+      else if ((c.t += dt) >= CLOCK_TIME) this.clocks.splice(i, 1);
     }
     for (let i = this.comets.length - 1; i >= 0; i--) {
       const c = this.comets[i];
@@ -321,7 +344,7 @@ export class Stars2D {
     if (this.fig) this.fig.t += dt;
     this.draw();
     this.ticking = false;
-    if (this.flares.length || this.comets.length || this.rings.length || (this.fig && !reduced())) this.raf = requestAnimationFrame((t) => this.tick(t));
+    if (this.flares.length || this.comets.length || this.rings.length || this.clocks.length || (this.fig && !reduced())) this.raf = requestAnimationFrame((t) => this.tick(t));
   }
 
   private draw(): void {
@@ -335,6 +358,7 @@ export class Stars2D {
     const ctx = this.ctx;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
+    for (const c of this.clocks) if (c.delay <= 0) drawTimeClock(ctx, c.at.x, c.at.y, c.radius, c.t, c.seed);
     ctx.globalCompositeOperation = 'lighter';
     for (const r of this.rings) {
       if (r.delay > 0) continue;

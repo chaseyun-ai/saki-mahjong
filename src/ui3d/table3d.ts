@@ -7,6 +7,7 @@ import { TILE_COUNT, TileId, WIND_CN, kindOf } from '../engine/tiles';
 import { meldLayout } from '../ui/meldLayout';
 import { FACE_TOTAL, FaceAtlas, faceIndex } from './faces';
 import { sketchFaceSvg } from '../ui/sketchArt';
+import { CLOCK_FREEZE, CLOCK_TIME, drawTimeClock } from '../ui/timeClock';
 import { Avatar, modelProgress } from './avatar';
 import { LOOKS, RestPose, applyLook, modelOf } from './looks';
 import { Dice } from './dice';
@@ -337,6 +338,8 @@ const AIR_POSE_V2: AirPose = { dx: 0, lift: 0.7, inward: 0, tilt: 0, yaw: 0, rol
 
 // 鸣牌、立直、和牌的特效颜色
 const FX_GOLD = '#ffd36b';
+// 杠的光：冷一点的蓝
+const FX_KAN = '#8fd0ff';
 // 初美的风聚起来时四周压成的颜色：带一点紫的夜空
 const GALE_VOID = new THREE.Color('#07040e');
 // 淡的高维领域：四周全黑；没有场地时黑暗吞到多远（米，再远的地面本来就在雾里）
@@ -869,6 +872,8 @@ export class Table3D {
     this.buildTiles();
     this.scene.add(this.dice.group);
     this.effects = new Effects(this.scene);
+    // 鸣牌、立直常用的几种光先各放一个看不见的，着色器开局就编译好，第一次鸣牌不卡
+    this.effects.warm(new THREE.Vector3());
     this.scene.add(this.slam.group, this.slamFx.group, this.lily.group, this.twister.group);
     this.twister.onErupt = (base, top, size) => this.twisterErupt(base, top, size);
     this.twister.onClimax = (base, top, size) => this.twisterClimax(base, top, size);
@@ -1563,7 +1568,8 @@ export class Table3D {
       // 隐身的桃子鸣牌：看不见也没动静
       if (g.stealthed(e.seat, this.lastSync?.view.me ?? 0)) return;
       const who = this.seatPoint(e.seat, 0, 8, this.dim.seatZ);
-      this.callFx(e.seat, e.call.includes('杠') ? 'kan' : 'call');
+      const meld = this.calledMeld(g, e.seat, e.call);
+      this.callFx(e.seat, e.call.includes('杠') ? 'kan' : 'call', 1, meld.tiles, meld.from);
       if (e.call === '暗杠' && awaiCornerKan(g, e.seat)) this.starKan(g, e.seat);
       for (const ch of all) {
         if (ch.seat === e.seat) ch.avatar?.setMood('happy', 1.2);
@@ -1731,18 +1737,115 @@ export class Table3D {
     this.stickState[seat] = 'placed';
   }
 
-  // 鸣牌、立直的特效：在这家前面的桌上放冲击波、迸一把火星，四周被照亮一下，角色举手示意
-  private callFx(seat: number, kind: 'call' | 'kan' | 'riichi', power = 1): void {
-    const color = kind === 'riichi' ? FX_RED : kind === 'kan' ? '#9fd8ff' : FX_GOLD;
-    const at = this.seatPoint(seat, 0, 0.1, kind === 'riichi' ? this.dim.pondZ : this.dim.handZ - 2);
-    // power：举高了砸下来的立直宣言牌，冲击波大一圈、震得重一点
-    this.effects.ring(at, color, (kind === 'kan' ? 9 : 6) * power);
-    this.effects.ring(at, '#ffffff', kind === 'kan' ? 4.5 : 3.5, 0.4, 0.7);
-    this.effects.flash(at.clone().setY(1.5), color, kind === 'riichi' ? 9 : 6, 0.5);
-    if (kind !== 'call') this.effects.ring(at, color, 12 * power, 1.1, 0.6);
-    this.effects.burst(at.clone().setY(0.4), color, Math.round((kind === 'call' ? 30 : 50) * power), (kind === 'call' ? 8 : 11) * power, 0.7);
-    this.effects.pulse(at.clone().setY(2.2), color, kind === 'call' ? 40 : 65, kind === 'call' ? 0.18 : 0.28);
-    this.shake = Math.max(this.shake, (kind === 'call' ? 0.25 : 0.45) * power);
+  // 刚鸣出来的那一组副露，和从别处飞过来的那张（别人打的那张；加杠是加上去的那张；暗杠没有）
+  private calledMeld(g: Game, seat: number, call: string): { tiles: TileId[]; from: TileId | null } {
+    const melds = g.players[seat].melds;
+    if (call === '加杠') {
+      // 加杠的那一组不一定是最后一组：加上去的那张这时还在手里（上一次摆牌时手里有它）
+      const lay = this.layouts[seat];
+      const kakan = melds.filter((m) => m.type === 'kakan');
+      const m = kakan.find((x) => !!lay && (lay.hand.includes(x.tiles[3]) || lay.drawn === x.tiles[3])) ?? kakan.at(-1);
+      return m ? { tiles: m.tiles, from: m.tiles[3] ?? null } : { tiles: [], from: null };
+    }
+    const m = melds.at(-1);
+    return m ? { tiles: m.tiles, from: m.calledTile ?? null } : { tiles: [], from: null };
+  }
+
+  // 一组牌按摆好的位置（target）在桌面上占的长方形：中心（贴着桌面）、x 向宽、z 向深、最高的牌顶多高
+  private tileBox(ids: TileId[]): { center: THREE.Vector3; w: number; d: number; top: number; at: THREE.Vector3[] } | null {
+    let x0 = Infinity;
+    let x1 = -Infinity;
+    let z0 = Infinity;
+    let z1 = -Infinity;
+    let top = 0;
+    const at: THREE.Vector3[] = [];
+    const ax = new THREE.Vector3();
+    const ay = new THREE.Vector3();
+    const az = new THREE.Vector3();
+    for (const id of ids) {
+      const t = this.tiles[id];
+      const p = t?.target;
+      if (!p || !t.shown) continue;
+      ax.set((TILE_W / 2) * p.scale, 0, 0).applyQuaternion(p.quat);
+      ay.set(0, (TILE_H / 2) * p.scale, 0).applyQuaternion(p.quat);
+      az.set(0, 0, (TILE_T / 2) * p.scale).applyQuaternion(p.quat);
+      const ex = Math.abs(ax.x) + Math.abs(ay.x) + Math.abs(az.x);
+      const ez = Math.abs(ax.z) + Math.abs(ay.z) + Math.abs(az.z);
+      x0 = Math.min(x0, p.pos.x - ex);
+      x1 = Math.max(x1, p.pos.x + ex);
+      z0 = Math.min(z0, p.pos.z - ez);
+      z1 = Math.max(z1, p.pos.z + ez);
+      top = Math.max(top, p.pos.y + Math.abs(ax.y) + Math.abs(ay.y) + Math.abs(az.y));
+      at.push(p.pos.clone());
+    }
+    if (x0 > x1) return null;
+    return { center: new THREE.Vector3((x0 + x1) / 2, 0, (z0 + z1) / 2), w: x1 - x0, d: z1 - z0, top, at };
+  }
+
+  // 鸣牌、立直在牌桌上的光（3D、2.5D；大字另外放）。不画圆圈、不抖镜头，跟着牌走，半秒多就收掉：
+  //   吃、碰：被拿走的那张一出发闪一下、一路拖一道光，落进副露那一下整组牌底下亮一圈、迸几颗火星
+  //   杠：整组牌底下亮一圈冷蓝的光，每张牌冲起一道光柱
+  //   立直：宣言牌底下亮一圈红光，冲起一道光柱，横着划过一道光痕
+  // tiles 是这一组副露（立直是宣言牌），from 是从别处飞过来的那张；没给 tiles 就在这家面前亮一块。
+  // power：举高了砸下来的立直宣言牌，光大一点、桌子震一下
+  private callFx(seat: number, kind: 'call' | 'kan' | 'riichi', power = 1, tiles: TileId[] = [], from: TileId | null = null): void {
+    const fx = this.effects;
+    const color = kind === 'riichi' ? FX_RED : kind === 'kan' ? FX_KAN : FX_GOLD;
+    const flat = this.style === '25d';
+    const lift = (v: THREE.Vector3, y: number) => v.clone().setY(y);
+    // 被拿走的那张：在原处闪一下，飞过去的路上拖一道光（两帧之间离得远就多补几颗，连成一道）
+    const src = from !== null ? this.tiles[from] : null;
+    if (src?.shown) {
+      const g = src.group.position;
+      fx.flash(lift(g, g.y + 0.5), color, 4, 0.25);
+      let last = g.clone();
+      fx.track(0.26, () => {
+        const d = g.distanceTo(last);
+        if (d < 0.08) return;
+        const n = Math.min(6, Math.ceil(d / 0.3));
+        for (let i = 1; i <= n; i++) fx.flash(lift(last.clone().lerp(g, i / n), g.y + 0.4), color, 2.4, 0.22);
+        last = g.clone();
+      });
+    }
+    // 这一帧摆牌（sync）以后副露的位置才定下来；牌飞过去要一小会儿，落到差不多的时候亮
+    fx.later(kind === 'riichi' ? 0 : 0.1, () => {
+      const box = this.tileBox(tiles);
+      if (!box) {
+        // 不知道牌在哪：在这家面前亮一块
+        const at = this.seatPoint(seat, 0, 0, kind === 'riichi' ? this.dim.pondZ : this.dim.handZ - 2);
+        const side = (seat - (this.lastSync?.view.me ?? 0) + 4) % 2 === 1;
+        fx.pool(at, color, side ? 1.4 : 3.6, side ? 3.6 : 1.4, 0.5, 1.3, 0.9);
+        fx.flash(lift(at, 1), color, 5, 0.3);
+        fx.burst(lift(at, 0.6), color, 28, 7.5, 0.5);
+        fx.pulse(lift(at, 2), color, 35, 0.16);
+        return;
+      }
+      const c = box.center;
+      // 顺着这一组扫过去的一道反光（从长的那一边的一头到另一头）
+      const along = box.w >= box.d ? new THREE.Vector3(box.w / 2, 0, 0) : new THREE.Vector3(0, 0, box.d / 2);
+      const sweep = (col: string, delay: number) => fx.glint(lift(c, box.top + 0.15).sub(along), lift(c, box.top + 0.15).add(along), col, 2.6, 0.24, delay);
+      if (kind === 'call') {
+        fx.pool(c, color, box.w + 0.3, box.d + 0.3, 0.5, 1.4, 0.9);
+        fx.flash(lift(c, box.top + 0.5), color, 5, 0.3);
+        sweep('#fff3c4', 0.04);
+        fx.burst(lift(c, box.top), color, 28, 7.5, 0.5);
+        fx.pulse(lift(c, 2), color, 35, 0.16);
+      } else if (kind === 'kan') {
+        fx.pool(c, color, box.w + 0.3, box.d + 0.3, 0.6, 1.5, 1);
+        box.at.forEach((p, i) => fx.shaft(lift(p, box.top - 0.15), color, flat ? 4.5 : 6, 2.2, i * 0.04, 0.55, 1));
+        fx.flash(lift(c, box.top + 0.6), color, 6, 0.35);
+        sweep('#e6f6ff', 0.05);
+        fx.burst(lift(c, box.top), color, 36, 8, 0.55);
+        fx.pulse(lift(c, 2.4), color, 55, 0.22);
+      } else {
+        fx.pool(c, color, box.w + 0.3, box.d + 0.3, 0.6, 1.6 * power, 1);
+        fx.shaft(lift(c, box.top - 0.15), color, (flat ? 5 : 7) * power, 3, 0, 0.6, 1);
+        fx.flash(lift(c, box.top + 0.5), color, 4.5 * power, 0.4, true);
+        fx.burst(lift(c, box.top), color, Math.round(36 * power), 8 * power, 0.55);
+        fx.pulse(lift(c, 2.2), color, 60 * power, 0.22);
+        if (power > 1) this.shake = Math.max(this.shake, 0.3);
+      }
+    });
     // 立直时手要去拿立直棒，不举手
     if (kind !== 'riichi') this.raiseHand(seat);
   }
@@ -2078,7 +2181,7 @@ export class Table3D {
     a.cued = (a.cued ?? 0) + cues.length;
     for (const c of cues) {
       if (c.kind === 'declare') {
-        if (a.riichi) this.callFx(a.seat, 'riichi', style === 'hold' ? 1.5 : 1);
+        if (a.riichi) this.callFx(a.seat, 'riichi', style === 'hold' ? 1.4 : 1, [a.tile]);
       } else if (c.kind === 'glint') {
         // 举在半空闪一下（被打断补报的时候不闪）
         if (t !== Infinity) this.effects.flash(this.tiles[a.tile].group.position.clone(), '#fff3c4', 5);
@@ -3031,7 +3134,7 @@ export class Table3D {
   }
 
   // 大星淡的技能发动那一下（谁都看得见）：
-  // 时间迟滞——另外三家的手牌上（2.5D 是牌河前面）落一圈冷蓝的光，星屑慢慢往下沉；星符汇聚——她面前的天上北斗七星一颗颗亮起来，挂到这一局结束；
+  // 时间迟滞——另外三家的手牌上方（2.5D 是牌河前面）各浮出一面表，秒针越转越慢、停死；星符汇聚——她面前的天上北斗七星一颗颗亮起来，挂到这一局结束；
   // 高维领域——黑暗从牌桌脚下涨上来，把四周的场地吞掉（voidDark.ts），牌桌上不放别的；退相干——三团错开的光在她摸牌的地方合成一颗；引力波——一圈圈涟漪从她那边荡开；
   // 平行宇宙——桌心炸开白光，一圈波扫到桌边（画面的错位在 app 里用 CSS 做）；加速驱动——三颗紫色的流星扎到另外三家手上；
   // 巨引力源——星屑往桌心的引力圆里落
@@ -3042,16 +3145,15 @@ export class Table3D {
     const home = this.seatPoint(seat, 0, 0.1, d.handZ - 1.5);
     const others = [0, 1, 2, 3].filter((s) => s !== seat);
     if (text === '时间迟滞') {
-      // 发牌动画放完再落
+      // 发牌动画放完，另外三家的手牌上方各浮出一面表（2.5D 看不到别家的手牌：浮在他们的牌河前面），
+      // 秒针越转越慢、停死（timeClock.ts，和 2D 画的是同一面表）；停死那一下四周被冷光照一下
       const wait = Math.max(0, this.busyMs() / 1000 - 0.5);
+      const flat = this.style === '25d';
       others.forEach((s, i) => {
-        this.effects.later(wait + i * 0.18, () => {
-          // 2.5D 看不到别家的手牌：落在他们的牌河前面
-          const at = this.seatPoint(s, 0, 0.1, this.style === '25d' ? d.pondZ + 1.5 : d.handZ);
-          this.effects.ring(at, '#7fb4ff', 5.5, 1.5, 0.7);
-          sky.flare(at.clone().setY(1.6), 5, 1.4, '#8fc0ff', 0.6, 0.3);
-          this.effects.sparks(at.clone().setY(3.2), '#a8ccff', { count: 26, life: [1.2, 2], vel: (v) => v.set((Math.random() - 0.5) * 5, -0.6 - Math.random() * 0.5, (Math.random() - 0.5) * 1.6), gravity: 0.2, drag: 0.6, size: [0.04, 0.09], stretch: 0.02, jitter: 0.3, hot: '#ffffff' });
-        });
+        const at = flat ? this.seatPoint(s, 0, 1, d.pondZ + 2.2) : this.seatPoint(s, 0, 2.7, d.handZ);
+        const seed = Math.floor(Math.random() * 1e6);
+        this.effects.painted(at, flat ? 6 : 7.5, 256, CLOCK_TIME, (ctx, t) => drawTimeClock(ctx, 128, 128, 92, t, seed), wait + i * 0.15);
+        this.effects.later(wait + i * 0.15 + CLOCK_FREEZE, () => this.effects.pulse(at, '#cfe6ff', 22, 0.18));
       });
     } else if (text === '星符汇聚') {
       // 北斗七星：勺口朝她的右手边，挂在她面前牌河上方

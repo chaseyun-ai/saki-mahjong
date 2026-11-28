@@ -258,6 +258,63 @@ void main() {
 }
 `;
 
+// ---------- 牌底下的一片光 ----------
+
+// 贴着桌面的一块圆角长方形光：边上一圈亮线，里面、外面都柔柔地透一点（鸣出来的副露、立直宣言牌底下亮一下）
+const POOL_VERT = /* glsl */ `
+varying vec2 vP;
+void main() {
+  vP = position.xy;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`;
+
+const POOL_FRAG = /* glsl */ `
+uniform vec2 uHalf;
+uniform float uSoft;
+uniform float uE;
+uniform vec3 uColor;
+varying vec2 vP;
+void main() {
+  vec2 q = abs(vP) - uHalf;
+  float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+  // 往外晕开，到面片边上正好淡到 0（加法混合，留一点点就看得出一条直边）
+  float far = max(d, 0.0) / uSoft;
+  float fall = max(0.0, 1.0 - far / 3.4);
+  float glow = exp(-far) * fall * fall;
+  float rim = exp(-abs(d) / 0.1);
+  vec3 c = uColor * (0.55 * glow + 0.8 * rim) + vec3(rim * rim * 0.3);
+  gl_FragColor = vec4(c * uE, 1.0);
+  #include <colorspace_fragment>
+}
+`;
+
+// 光柱的贴图：横着是中间一道亮芯、两边柔和，竖着底下最亮、往上淡掉
+function beamTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 32;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  const img = ctx.createImageData(32, 128);
+  for (let y = 0; y < 128; y++) {
+    // 画布最底下一行贴在光柱的根上（贴图上下翻过来以后在下面）
+    const up = Math.pow(y / 127, 1.6);
+    for (let x = 0; x < 32; x++) {
+      const u = (x + 0.5) / 32 - 0.5;
+      const core = Math.exp(-u * u * 120);
+      const soft = Math.exp(-u * u * 14);
+      const a = Math.min(1, (0.7 * core + 0.5 * soft) * up);
+      const i = (y * 32 + x) * 4;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = 255;
+      img.data[i + 3] = Math.round(a * 255);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 // ---------- 火花 ----------
 
 // 每颗火花：起点 aP0、初速 aVel、aLook = (寿命秒, 粗细, 种子, -)。阻力 k、重力 g 下的位置有解析解：
@@ -355,8 +412,12 @@ export class Effects {
   private timers: { t: number; fn: () => void }[] = [];
   private pulses: Pulse[] = [];
   private glow = glowTexture();
+  private beam: THREE.CanvasTexture | null = null;
   // 特效亮起来时照亮四周的灯：一直在场景里（中途加灯会让所有材质重新编译），平时是 0
   private light = new THREE.PointLight('#ffffff', 0, 0, 2);
+  // 每种着色器留一份放完的材质不扔：three.js 在最后一个用着某个着色器的材质扔掉时会把编译好的程序删掉，
+  // 下一次再放同样的特效（比如每次鸣牌）就得当场重新编译、画面卡一下。留着一份，程序就一直在
+  private kept = new Map<string, THREE.Material>();
 
   constructor(private scene: THREE.Scene) {
     this.scene.add(this.light);
@@ -373,6 +434,101 @@ export class Effects {
   later(delay: number, fn: () => void): void {
     if (delay <= 0) fn();
     else this.timers.push({ t: delay, fn });
+  }
+
+  // 放完的材质：同一种着色器留最后一份（编译好的程序跟着它留着），前一份才扔掉
+  private retire(m: THREE.Material): void {
+    const sh = m as THREE.ShaderMaterial;
+    const key = sh.isShaderMaterial ? sh.fragmentShader : `${m.type}:${m.blending}:${(m as THREE.SpriteMaterial).map ? 1 : 0}:${m.toneMapped ? 1 : 0}:${(m as THREE.SpriteMaterial).fog ? 1 : 0}`;
+    const prev = this.kept.get(key);
+    this.kept.set(key, m);
+    if (prev && prev !== m) prev.dispose();
+  }
+
+  // 开局时把常用的特效各放一个看不见的，让着色器在没人操作的时候先编译好（第一次鸣牌、立直不卡）
+  warm(at: THREE.Vector3): void {
+    const p = at.clone().setY(-50);
+    this.ring(p, '#000000', 1, 0.2, 0);
+    this.pool(p, '#000000', 1, 1, 0.2, 0);
+    this.shaft(p, '#000000', 1, 0.2, 0, 0.2, 0);
+    this.flash(p, '#000000', 0.01, 0.2);
+    this.sparks(p, '#000000', { count: 1, life: [0.2, 0.2], vel: (v) => v.set(0, 0, 0) });
+    this.painted(p, 0.01, 4, 0.2, () => {});
+  }
+
+  // 一张每帧现画的贴图挂在 at，一直朝着镜头、盖在最上面（不被牌、人挡住）：draw(ctx, t) 画这一帧（t 是放了多少秒），
+  // 画布 px × px，挂出来 size 米见方。画的是普通的半透明画（可以压暗后面），不是加法的光
+  painted(at: THREE.Vector3, size: number, px: number, duration: number, draw: (ctx: CanvasRenderingContext2D, t: number) => void, delay = 0): void {
+    this.later(delay, () => {
+      const c = document.createElement('canvas');
+      c.width = c.height = px;
+      const ctx = c.getContext('2d');
+      if (!ctx) return;
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false });
+      const sprite = new THREE.Sprite(mat);
+      sprite.renderOrder = 20;
+      sprite.position.copy(at);
+      sprite.scale.set(size, size, 1);
+      this.add(sprite, duration, (k) => {
+        ctx.clearRect(0, 0, px, px);
+        draw(ctx, k * duration);
+        tex.needsUpdate = true;
+        if (k >= 1) tex.dispose();
+      });
+    });
+  }
+
+  // 每一帧调一次 fn（k 从 0 走到 1），走完就停：跟着会动的东西放特效用（比如鸣牌时被拿走的那张牌一路拖光）
+  track(duration: number, fn: (k: number) => void): void {
+    this.add(new THREE.Object3D(), duration, fn);
+  }
+
+  // 贴着桌面的一块长方形光：边上一道亮线，四周晕开 soft 米，w × d 是里面那块的大小（米）；一下亮起来、很快暗下去
+  pool(at: THREE.Vector3, color: THREE.ColorRepresentation, w: number, d: number, duration = 0.4, intensity = 1, soft = 0.35): void {
+    const u = {
+      uHalf: { value: new THREE.Vector2(w / 2, d / 2) },
+      uSoft: { value: soft },
+      uE: { value: 0 },
+      uColor: { value: col(color) },
+    };
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w + soft * 7, d + soft * 7), glowMat(POOL_FRAG, u, POOL_VERT));
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.copy(at).setY(at.y + 0.03);
+    this.add(mesh, duration, (k) => {
+      u.uE.value = intensity * Math.min(1, k / 0.06) * Math.pow(1 - k, 1.6);
+      u.uHalf.value.set(w / 2 + 0.15 * k, d / 2 + 0.15 * k);
+    });
+  }
+
+  // 从 at 往上冲的一道光柱（一直朝着镜头）：一下子长到 height 高，底下最亮，很快淡掉
+  shaft(at: THREE.Vector3, color: THREE.ColorRepresentation, height: number, width: number, delay = 0, duration = 0.45, intensity = 1): void {
+    this.later(delay, () => {
+      this.beam ??= beamTexture();
+      const mat = new THREE.SpriteMaterial({ map: this.beam, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+      const sprite = new THREE.Sprite(mat);
+      sprite.center.set(0.5, 0);
+      sprite.position.copy(at);
+      this.add(sprite, duration, (k) => {
+        const grow = 1 - Math.pow(1 - Math.min(1, k / 0.25), 3);
+        sprite.scale.set(width * (1 - 0.4 * k), height * (0.35 + 0.65 * grow), 1);
+        mat.opacity = intensity * Math.min(1, k / 0.05) * Math.pow(1 - k, 1.4);
+      });
+    });
+  }
+
+  // 一点光从 a 滑到 b（一排牌上扫过去的那道反光）：先快后慢，中间最亮
+  glint(a: THREE.Vector3, b: THREE.Vector3, color: THREE.ColorRepresentation, size = 2, duration = 0.22, delay = 0): void {
+    this.later(delay, () => {
+      const mat = new THREE.SpriteMaterial({ map: this.glow, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+      const sprite = new THREE.Sprite(mat);
+      this.add(sprite, duration, (k) => {
+        sprite.position.lerpVectors(a, b, 1 - Math.pow(1 - k, 2));
+        sprite.scale.set(size * 0.7, size, 1);
+        mat.opacity = Math.sin(Math.PI * k);
+      });
+    });
   }
 
   // 四周被这团光照亮一下：一下子亮起来，按 tau 秒指数暗下去（几团光同时在，灯跟着最亮的那团）
@@ -705,7 +861,8 @@ export class Effects {
       e.obj.traverse((o) => {
         const m = o as THREE.Mesh;
         if (m.geometry) geos.add(m.geometry);
-        (m.material as THREE.Material | undefined)?.dispose();
+        const mat = m.material as THREE.Material | undefined;
+        if (mat) this.retire(mat);
       });
       for (const g of geos) g.dispose();
     }
