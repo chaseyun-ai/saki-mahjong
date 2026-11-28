@@ -6,13 +6,14 @@ import { Game } from '../src/engine/game';
 import { Rng } from '../src/engine/rng';
 
 // 涅莉（重做）押了运势的局为什么会荒牌流局（scripts/nelly-remake.ts 那样：另外三家随机抽、座位随机，南风战）
+// 测的是盲押版（variant: 'blind'）；运势曲线版见 nelly-wave.test.ts
 const nelly = CHARACTERS.find((c) => c.id === 'nelly')!;
 function play(seed: number, plan: number[] | undefined, watch: (g: Game, me: number, s: number, a: ReturnType<typeof chooseAction>) => void, setup?: (g: Game, me: number) => void) {
   const rng = new Rng(seed * 977);
   const others = rng.shuffle(CHARACTERS.filter((c) => c.id !== 'nelly')).slice(0, 3);
   const order = rng.shuffle([nelly, ...others]);
   const me = order.indexOf(nelly);
-  const g = new Game({ seed, format: 'south', players: order.map((c) => ({ name: c.name, ability: c.ability })) });
+  const g = new Game({ seed, format: 'south', players: order.map((c) => ({ name: c.name, ability: c.ability, variant: 'blind' })) });
   if (plan) (g.abilityGameState[me] as { plan?: number[] }).plan = plan;
   setup?.(g, me);
   let steps = 0;
@@ -67,7 +68,7 @@ describe('涅莉（重做）押了运势的局不再荒牌流局', () => {
 
   it('途中流局（别人九种九牌之类）：押的运势退回来，本场重打的这一局照样押着；荒牌流局不退', () => {
     // 一局战：盲押只有这一局，押 1 点
-    const g = new Game({ seed: 5, format: 'one', players: ['nelly', 'izumi', 'izumi', 'izumi'].map((id) => ({ name: id, ability: CHARACTERS.find((c) => c.id === id)!.ability })) });
+    const g = new Game({ seed: 5, format: 'one', players: ['nelly', 'izumi', 'izumi', 'izumi'].map((id) => ({ name: id, ability: CHARACTERS.find((c) => c.id === id)!.ability, variant: 'blind' })) });
     expect(nellyTier(g, 0)).toBe(1);
     expect(nellyPool(g, 0)).toBe(0);
     const ab = g.abilities[0]!;

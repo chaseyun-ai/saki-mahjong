@@ -57,9 +57,188 @@ export const NELLY_REMAKE = {
   kanRoute: 0.15, // 有这么大的机会走开杠路线（立直以后先开暗杠，岭上开花代替一发）
 };
 
-// 这一位涅莉用重做（选人页选了初版的是 startForm）
+// 这一位涅莉用重做（选人页选了初版的是 startForm）。运势曲线版、盲押版都算重做（三倍满的做法一样）
 export function nellyRemade(g: Game, seat: number): boolean {
   return NELLY_REMAKE.on && !g.startForm?.[seat];
+}
+
+// ---------- 运势曲线版（默认的版本；选人页另外留着盲押版、初版） ----------
+// 开局随机生成一条整场的运势曲线（每一局一个点，连成波浪）：零线以上手气好一点，零线以下差一点；她天生运气好，曲线总和在零以上。
+// 冲过红线的局是「正红」：这一局第 7 巡立直、第 8 巡一发自摸三倍满，别人挡不住（做法和盲押版一样）。
+// 开局前她能动一局（玩家用鼠标拖那一局的点），全场最多 3 个正红；自然生成的曲线有三连峰（连着三局正红）的话，
+// 也可以把三座峰叠成一座紫峰：那一局她坐庄，0 本场、1 本场必定自摸三倍满（第二手晚 3 巡），2 本场不保证和，起手、进张好三成。
+// 正红正好是最后三局（南二到南四）就必定东起（她是起家，三手都是闲家三倍满，原作的半决赛）；优希在场她当不了起家，
+// 所以生成的曲线南二到南四最多一个正红（调一局也凑不成末尾三连）。
+// 每放铳一次，后面正红的局早一巡和（只在内部记，不显示）。
+// 七姐妹：一场七名骑士。按技能召唤，召唤的这一局骑士站在她背后：别人每真要和一次（摸到能自摸的牌、别人打出他能荣和的牌），
+// 一名骑士挺身挡下、碎掉，骑士用完就挡不住了；下一局要用再召唤。骑士只有她自己看得见，别人只觉得「明明感觉能和牌」
+export const NELLY_WAVE = {
+  on: true, // false：重做的涅莉都是盲押版（测试里用）
+  red: 1, // 红线：运势冲过它的局是正红
+  top: 1.6, // 曲线最高到多高（拖的时候的上限）
+  floor: -1, // 最低到多低
+  turn: 8, // 正红的局：第几巡（她第几次摸牌）自摸三倍满，前一巡立直
+  purpleStep: 3, // 紫峰：第二手比第一手晚几巡
+  purpleBoost: 0.3, // 紫峰第三手：起手、进张好这么多（每次摸牌这么大的机会来进张，配牌换几张进张）
+  lift: 0.2, // 零线以上、没到红线：每次摸牌有 lift × 运势 的机会来进张
+  sag: 0.4, // 零线以下：每次摸牌有 sag × |运势| 的机会把进张换走
+  fold: -0.5, // 运势低到这里以下的局，电脑以防守为主（有人立直时一向听就弃和）
+  minTurn: 4, // 放铳再多也最早第几巡和
+  merge: 0.75, // 电脑碰上三连峰叠成紫峰的机会
+  knights: 7, // 七姐妹：一场几名骑士
+  odds8: [0.35, 0.45, 0.2], // 半庄自然生成 1、2、3 个正红的机会（调一局还能再加一个）
+  odds4: [0.35, 0.65], // 东风战自然生成 1、2 个正红的机会
+  dealerPick: 1, // 电脑调曲线挑局：她坐庄的局算几倍（三倍满庄家 36000、闲家 24000；1 是不专挑坐庄的局，不然一位率高出盲押版十几个点）
+};
+
+// 这一位涅莉用运势曲线版（选人页没选盲押版、初版的；电脑的涅莉都是这一版）
+export function nellyWave(g: Game, seat: number): boolean {
+  return nellyRemade(g, seat) && NELLY_WAVE.on && g.variant?.[seat] !== 'blind';
+}
+
+// 优希在场：起家一定是她，涅莉当不了起家，也换不了坐庄的局
+const yuukiHere = (g: Game) => g.abilities.some((a) => a?.firstDealer);
+
+// 全场最多几个正红：半庄 3 个，东风战 2 个，一局战 1 个
+export const nellyMaxReds = (slots: number) => (slots >= 8 ? 3 : slots >= 4 ? 2 : 1);
+
+export interface NellyCurve {
+  base: number[]; // 自然生成的（每一局一个点，东 1 是 0）
+  luck: number[]; // 调过以后的
+  edited: number | null; // 动过的那一局（只能动一局）
+  purple: number | null; // 三连峰叠成的紫峰在哪一局
+}
+
+const round2 = (x: number) => Math.round(x * 100) / 100;
+const redLuck = (v: number | undefined) => (v ?? 0) >= NELLY_WAVE.red;
+export const nellyReds = (luck: number[]) => luck.map((v, i) => (redLuck(v) ? i : -1)).filter((i) => i >= 0);
+
+// 自然生成一条运势曲线：两个正弦叠起来加一点抖动，最高的几局冲过红线（半庄 1–3 个，多半 2 个）；
+// 优希在场南二到南四最多一个正红；总和在零以上（不够就把别的局一起抬上去）
+export function nellyCurveGen(slots: number, seed: number, yuuki = false): number[] {
+  const W = NELLY_WAVE;
+  const rng = new Rng(seed);
+  if (slots <= 1) return [round2(W.red + 0.2 + rng.next() * 0.3)];
+  const weights = slots >= 8 ? W.odds8 : W.odds4;
+  let x = rng.next();
+  let n = weights.length;
+  for (let i = 0; i < weights.length; i++) {
+    if (x < weights[i]) {
+      n = i + 1;
+      break;
+    }
+    x -= weights[i];
+  }
+  const [p1, p2] = [rng.next() * Math.PI * 2, rng.next() * Math.PI * 2];
+  const [f1, f2] = [0.7 + rng.next() * 0.7, 1.6 + rng.next()];
+  const wave = Array.from({ length: slots }, (_, i) => 0.6 * Math.sin(p1 + i * f1) + 0.25 * Math.sin(p2 + i * f2) + (rng.next() - 0.5) * 0.3);
+  // 最高的 n 局是正红（优希在场：南二到南四只挑一局，别的往下挑）
+  const reds: number[] = [];
+  for (const i of [...wave.keys()].sort((a, b) => wave[b] - wave[a])) {
+    if (reds.length >= n) break;
+    if (yuuki && slots >= 8 && i >= 5 && reds.some((r) => r >= 5)) continue;
+    reds.push(i);
+  }
+  const v = wave.map((w, i) => (reds.includes(i) ? W.red + 0.15 + Math.max(0, Math.min(0.45, (w + 0.2) * 0.35 + rng.next() * 0.15)) : Math.max(W.floor + 0.05, Math.min(W.red - 0.15, w))));
+  for (let k = 0; k < 20 && v.reduce((a, b) => a + b, 0) <= 0.5; k++) for (let i = 0; i < slots; i++) if (!reds.includes(i)) v[i] = Math.min(W.red - 0.15, v[i] + 0.1);
+  return v.map(round2);
+}
+
+// 自然生成的曲线里连着三局正红（三连峰）：第一局是第几局，没有是 -1
+export function nellyTripleRun(base: number[]): number {
+  for (let i = 0; i + 2 < base.length; i++) if (redLuck(base[i]) && redLuck(base[i + 1]) && redLuck(base[i + 2])) return i;
+  return -1;
+}
+
+// 正红正好是最后三局（南二、南三、南四）：必定东起
+export function nellyTailRun(luck: number[]): boolean {
+  const reds = nellyReds(luck);
+  return luck.length >= 8 && reds.length === 3 && reds.join() === '5,6,7';
+}
+
+// 三连峰叠成紫峰落在哪一局：优希不在场是中间那一局（开局让她坐那一局的庄）；优希在场起家是优希，挑三局里她本来就坐庄的那一局，没有就叠不了
+function purpleSpot(g: Game, seat: number, run: number): number | null {
+  if (run < 0) return null;
+  if (!yuukiHere(g)) return run + 1;
+  for (const i of [run + 1, run, run + 2]) if ((g.firstDealer + (i % 4)) % 4 === seat) return i;
+  return null;
+}
+
+// 叠成紫峰：三座峰的运势都叠到那一局，另外两局只剩一点
+function mergePurple(c: NellyCurve, run: number, spot: number): void {
+  c.luck = [...c.base];
+  for (let i = run; i <= run + 2; i++) c.luck[i] = i === spot ? NELLY_WAVE.top : 0.3;
+  c.purple = spot;
+  c.edited = null;
+}
+
+// 照这条曲线她要坐哪一家的起家：紫峰那一局她坐庄；末尾三连必定东起；都不是是 null（照原来的）
+function curveDealer(g: Game, seat: number, c: NellyCurve): number | null {
+  if (yuukiHere(g)) return null;
+  if (c.purple !== null) return (seat - (c.purple % 4) + 4) % 4;
+  if (nellyTailRun(c.luck)) return seat;
+  return null;
+}
+
+// 动一局合不合规矩（玩家拖完、电脑挑完都照这个查）：只动了一局（叠紫峰另算），正红不超过上限，总和在零以上，
+// 优希在场凑不成末尾三连。合规矩是 null，不合给原因。
+// 叠紫峰是把三座峰的运势叠在一局上（画出来封顶），运势没少：总和照自然生成的算，不用再查
+export function nellyCurveCheck(base: number[], luck: number[], purple: number | null, yuuki: boolean): string | null {
+  if (luck.length !== base.length) return '局数不对';
+  if (luck.some((v) => v < NELLY_WAVE.floor - 1e-6 || v > NELLY_WAVE.top + 1e-6)) return '拖出曲线的范围了';
+  const changed = luck.map((v, i) => (Math.abs(v - base[i]) > 0.005 ? i : -1)).filter((i) => i >= 0);
+  if (purple !== null) {
+    const run = nellyTripleRun(base);
+    if (run < 0 || purple < run || purple > run + 2) return '没有三连峰，叠不成紫峰';
+    if (changed.some((i) => i < run || i > run + 2)) return '叠了紫峰就不能再动别的局';
+  } else if (changed.length > 1) return '只能动一局';
+  const reds = nellyReds(luck).filter((i) => i !== purple);
+  if (reds.length > nellyMaxReds(base.length)) return `最多 ${nellyMaxReds(base.length)} 个正红`;
+  if (purple === null && luck.reduce((a, b) => a + b, 0) <= 0) return '曲线总和要在零以上';
+  if (yuuki && base.length >= 8 && reds.filter((i) => i >= 5).length >= 3) return '优希在场当不了起家，南二到南四凑不成三连';
+  return null;
+}
+
+// 电脑怎么调：碰上三连峰多半叠成紫峰；正红没到上限就挑一局冲过红线（越往后越好，本来运势高的局先；别人能力最强的局不挑；坐庄的局照 dealerPick 加分）；
+// 正红满了就把她坐庄的局里最低的一局抬到零线上面一点
+function aiTune(g: Game, seat: number, c: NellyCurve, rng: Rng): void {
+  const slots = c.base.length;
+  if (slots <= 1) return;
+  const run = nellyTripleRun(c.base);
+  const spot = purpleSpot(g, seat, run);
+  if (spot !== null && rng.next() < NELLY_WAVE.merge) {
+    mergePurple(c, run, spot);
+    return;
+  }
+  const yuuki = yuukiHere(g);
+  const hot = (x: number) => [0, 1, 2, 3].some((s) => s !== seat && (HOT[g.abilities[s]?.id ?? '']?.(slots) ?? []).includes(x));
+  const reds = nellyReds(c.base);
+  // 冲过红线以后她坐不坐那一局的庄（凑成末尾三连就东起，三局都是闲家）
+  const dealerAt = (luck: number[], x: number) => {
+    const first = !yuuki && nellyTailRun(luck) ? seat : g.firstDealer;
+    return (first + (x % 4)) % 4 === seat;
+  };
+  if (reds.length < nellyMaxReds(slots)) {
+    let best = -1;
+    let score = -Infinity;
+    for (let i = 0; i < slots; i++) {
+      if (reds.includes(i)) continue;
+      const luck = c.base.map((v, j) => (j === i ? round2(NELLY_WAVE.red + 0.2) : v));
+      if (nellyCurveCheck(c.base, luck, null, yuuki)) continue;
+      const v = (dealerAt(luck, i) ? NELLY_WAVE.dealerPick : 1) - (hot(i) ? 0.8 : 0) + 0.03 * i + 0.1 * c.base[i];
+      if (v > score) [best, score] = [i, v];
+    }
+    if (best >= 0) {
+      c.luck = c.base.map((v, j) => (j === best ? round2(NELLY_WAVE.red + 0.2) : v));
+      c.edited = best;
+    }
+    return;
+  }
+  const mine = [...c.base.keys()].filter((i) => !reds.includes(i) && dealerAt(c.base, i) && c.base[i] < 0).sort((a, b) => c.base[a] - c.base[b]);
+  if (mine.length) {
+    c.luck = c.base.map((v, j) => (j === mine[0] ? 0.4 : v));
+    c.edited = mine[0];
+  }
 }
 
 export const NELLY = {
@@ -108,11 +287,24 @@ interface NellyGameState {
   sisters?: number; // 七姐妹还剩几次
   log?: number[]; // 每一局押了几点（照魔镜看得到）
   plan?: number[]; // 开局排好的：第几局（东 1 是 0）押几点
-  used?: number[]; // 已经用过运势的局（连庄、荒牌流局重打的本场不再用；途中流局退回来，重打的本场照样押）
+  // 已经用过运势的局（连庄、荒牌流局重打的本场不再用；途中流局退回来，重打的本场照样押）。
+  // 运势曲线版：紫峰那一局连庄每本场记一次（第几手）
+  used?: number[];
+  curve?: NellyCurve; // 运势曲线版：这一场的运势曲线
+  chosen?: boolean; // 运势曲线版：玩家开局前调好了（发牌前的面板只弹一次）
+  broken?: string[]; // 运势曲线版：碎掉的骑士是谁打碎的（角色 id，技能栏照着画碎掉的盔甲）
+  dealIns?: number; // 运势曲线版：放铳了几次（每一次后面正红的局早一巡和；只在内部记，不显示）
+  counted?: number; // 运势曲线版：运势和牌报到几了（格鲁吉亚语：ერთი、ორი、სამი……）
 }
 interface NellyState {
-  bet?: number; // 这一局押了几点
-  blocked?: number[]; // 这一局被七姐妹软封印的人（摸不到和了牌，荣和照样可以）
+  bet?: number; // 这一局押了几点（运势曲线版：正红、紫峰保证的那两手是 1）
+  chain?: number; // 运势曲线版：紫峰那一局连庄的第几手（0 本场是 0）：第二手晚 NELLY_WAVE.purpleStep 巡
+  luck?: number; // 运势曲线版：没到红线的局这一局的运势（零线以上来进张，以下进张被换走）
+  boost?: number; // 运势曲线版：紫峰第三手，起手、进张好这么多
+  guard?: boolean; // 运势曲线版：这一局召唤了七姐妹（骑士站在她背后）
+  vetoed?: { seat: number; tile: TileId }; // 运势曲线版：骑士刚挡下的那一次自摸（他摸到的那张还在手里，这一巡和不了）
+  // 这一局被七姐妹软封印的人（摸不到和了牌，荣和照样可以）。运势曲线版不用（骑士一次挡一次和牌，见 vetoWin）
+  blocked?: number[];
   suit?: number; // 这一局做的花色
   honors?: boolean; // 做染手：带字牌（混一色）还是不带（清一色）。undefined 是不做染手
   plan?: number[]; // 押 3 点：要做成的那手牌（14 张，按种类数）
@@ -126,7 +318,7 @@ interface NellyState {
 
 const gameStateOf = (g: Game, seat: number) => {
   const gs = g.abilityGameState[seat] as NellyGameState;
-  gs.sisters ??= NELLY.sisters;
+  gs.sisters ??= nellyWave(g, seat) ? NELLY_WAVE.knights : NELLY.sisters;
   gs.spent ??= 0;
   gs.log ??= [];
   return gs;
@@ -153,6 +345,16 @@ const charged = (log: number[], n = log.length) => {
 
 // 还剩几点运势。一局打完以后、发牌前（还没押）算的是马上要开的那一局能押的（算上这一局恢复的）
 export function nellyPool(g: Game, seat: number): number {
+  // 运势曲线版：还剩几手保证的三倍满（后面还没打的正红，紫峰还剩的）
+  if (nellyWave(g, seat)) {
+    if (!between(g)) tierOf(g, seat);
+    const gs = gameStateOf(g, seat);
+    const c = curveOf(g, seat);
+    const cur = g.roundWind * 4 + g.roundNumber;
+    let n = 0;
+    for (let i = cur; i < c.luck.length; i++) n += c.purple === i ? Math.max(0, 2 - uses(gs, i)) : redLuck(c.luck[i]) && uses(gs, i) === 0 ? 1 : 0;
+    return n;
+  }
   if (NELLY.plan) {
     const gs = gameStateOf(g, seat);
     // 这一局的先定下来（用掉了就不算在“还剩”里）
@@ -233,6 +435,54 @@ export function nellyAiPlan(slots: number, dealers: number[], hot: number[] = []
 }
 
 // 开场的运势（重做 3 点，初版 10 点）
+// 这一局（第 slot 局）打过几次（运势曲线版：紫峰那一局连庄每本场一次）
+const uses = (gs: NellyGameState, slot: number) => (gs.used ?? []).filter((i) => i === slot).length;
+
+// 运势曲线版：生成曲线的种子（不动牌局的随机数）
+const curveSeed = (g: Game, seat: number) => (g.seed * 131 + seat * 17) ^ 0x63757276;
+
+// 运势曲线版：这一场的运势曲线（第一次问到时照种子生成；电脑开局时就调好了，见 seatDraw；玩家在发牌前的面板上调）
+function curveOf(g: Game, seat: number): NellyCurve {
+  const gs = gameStateOf(g, seat);
+  if (!gs.curve) {
+    const base = nellyCurveGen(nellySlots(g), curveSeed(g, seat), yuukiHere(g));
+    gs.curve = { base, luck: [...base], edited: null, purple: null };
+  }
+  return gs.curve;
+}
+
+export function nellyCurve(g: Game, seat: number): NellyCurve {
+  return curveOf(g, seat);
+}
+
+// 三连峰叠成紫峰能落在哪一局（叠不成是 null）：发牌前的面板用
+export function nellyPurpleSpot(g: Game, seat: number): number | null {
+  return purpleSpot(g, seat, nellyTripleRun(curveOf(g, seat).base));
+}
+
+// 叠成紫峰以后的曲线（发牌前的面板上按「叠成紫峰」时用；叠不成是 null）
+export function nellyPurpleLuck(g: Game, seat: number): number[] | null {
+  const c = curveOf(g, seat);
+  const run = nellyTripleRun(c.base);
+  const spot = purpleSpot(g, seat, run);
+  if (spot === null) return null;
+  const merged: NellyCurve = { base: c.base, luck: [...c.base], edited: null, purple: null };
+  mergePurple(merged, run, spot);
+  return merged.luck;
+}
+
+// 照这样调曲线，起家会是谁（发牌前的面板标她坐哪几局的庄）：紫峰那一局她坐庄，末尾三连她是起家，别的照原来的
+export function nellyPlannedDealer(g: Game, seat: number, luck: number[], purple: number | null): number {
+  return curveDealer(g, seat, { base: luck, luck, edited: null, purple }) ?? g.firstDealer;
+}
+
+// 这一局的运势（运势曲线版；没到红线的局才有，正红、紫峰的局和别的版本是 0）
+export function nellyLuck(g: Game, seat: number): number {
+  if (!nellyWave(g, seat) || between(g)) return 0;
+  tierOf(g, seat);
+  return stateOf(g, seat).luck ?? 0;
+}
+
 const planTotal = (g: Game, seat: number) => (nellyRemade(g, seat) ? NELLY_REMAKE.total : NELLY.plan!.total);
 
 // （以前）重做的电脑排法，现在开局盲押（nellyBlindPlan）不用了：一局押 1 点（叠着押只会晚和），坐庄的局先（三倍满庄家 36000），剩下的从最后一局往前排，别人最强的局不排。
@@ -331,6 +581,28 @@ function tierOf(g: Game, seat: number): number {
   if (st.bet !== undefined) return st.bet;
   if (between(g)) return 0;
   const gs = gameStateOf(g, seat);
+  // 运势曲线版：正红的局第一次打的那一本场押 1 点（连庄、荒牌流局重打的本场照常）；紫峰那一局 0 本场、1 本场押 1 点
+  // （第几手记在 chain 里），2 本场起手进张好三成；没到红线的局照运势手气好一点、差一点
+  if (nellyWave(g, seat)) {
+    const c = curveOf(g, seat);
+    gs.used ??= [];
+    const slot = g.roundWind * 4 + g.roundNumber;
+    const k = uses(gs, slot);
+    let bet = 0;
+    if (c.purple === slot) {
+      if (k < 2) {
+        bet = 1;
+        st.chain = k;
+      } else if (k === 2) st.boost = NELLY_WAVE.purpleBoost;
+    } else if (redLuck(c.luck[slot])) {
+      if (k === 0) bet = 1;
+    } else st.luck = c.luck[slot] ?? 0;
+    gs.used.push(slot);
+    st.bet = bet;
+    gs.spent! += bet;
+    gs.log!.push(bet);
+    return bet;
+  }
   if (NELLY.plan) {
     // 开局排好的：照这一局排的押；这一局用过了（连庄、流局重打的本场）就不再押。玩家没排就是一点都没排
     gs.plan ??= g.manual[seat] && !nellyRemade(g, seat) ? [] : planFor(g, seat);
@@ -376,11 +648,15 @@ export function nellySisters(g: Game, seat: number): number {
 
 // 被七姐妹软封印的人：这一局摸不到和了牌（自摸不了），荣和照样可以
 export function nellyBlocked(g: Game, seat: number): number[] {
+  // 运势曲线版没有软封印：骑士挡下的那一次谁也看不见（被挡的人只觉得「明明感觉能和牌」）
+  if (nellyWave(g, seat)) return [];
   return stateOf(g, seat).blocked!;
 }
 
 // 被七姐妹软封印的人在等的牌（涅莉看得见；能力管不到的人不算）
 export function nellySealedWaits(g: Game, seat: number): Set<number> {
+  // 运势曲线版的骑士挡下的人荣和、自摸都不行，不用躲他们等的牌
+  if (nellyWave(g, seat)) return new Set();
   const st = stateOf(g, seat);
   return new Set(st.blocked!.flatMap((o) => (g.binds(seat, o) ? waitingKinds(toCounts(g.players[o].hand), g.players[o].melds.length) : [])));
 }
@@ -418,7 +694,7 @@ export function nellySensesTenpai(g: Game, target: number, viewer?: number): boo
 
 // 七姐妹：押了运势的局，每有一家听牌用掉一次给他上软封印
 function sweep(g: Game, seat: number): void {
-  if (tierOf(g, seat) <= 0) return;
+  if (nellyWave(g, seat) || tierOf(g, seat) <= 0) return;
   const gs = gameStateOf(g, seat);
   const st = stateOf(g, seat);
   // 押几点这一局最多封几家
@@ -520,6 +796,8 @@ export function nellyRecipePlan(g: Game, seat: number): { plan: number[]; win: n
 }
 
 export function nellyDue(g: Game, seat: number): number {
+  // 运势曲线版：第 8 巡（每放铳一次早一巡，最早第 4 巡），紫峰第二手再晚 3 巡
+  if (nellyWave(g, seat)) return tierOf(g, seat) > 0 ? Math.max(NELLY_WAVE.minTurn, NELLY_WAVE.turn - (gameStateOf(g, seat).dealIns ?? 0)) + NELLY_WAVE.purpleStep * (stateOf(g, seat).chain ?? 0) : 0;
   if (nellyRemade(g, seat)) return tierOf(g, seat) > 0 ? NELLY_REMAKE.turn + NELLY_REMAKE.delay * (tierOf(g, seat) - 1) : 0;
   return NELLY.turn[tierOf(g, seat)] ?? 0;
 }
@@ -837,7 +1115,9 @@ function remakeAsk(g: Game, seat: number, hand: TileId[], live: TileId[], budget
   // 能换成宝牌指示牌的牌：还没翻的王牌、没发出去的牌山
   const doraFrom = free ? [w.doraIndicators[0], ...w.doraIndicators.slice(w.doraRevealed), ...w.uraIndicators, ...w.rinshan, ...w.live.slice(52)].filter(open) : [];
   const uraFrom = [w.uraIndicators[0], ...w.uraIndicators.slice(1), ...w.live, ...w.rinshan].filter(open);
-  const noUra = !w.uraIndicators.length || w.locked.has(w.uraIndicators[0]) || kuroBlocks(g, seat);
+  // 点数不到 1000（放铳多了）立直不了：挑默听自摸就够三倍满的一手，里宝牌也用不上
+  const dama = !g.players[seat].riichi && g.players[seat].score < 1000;
+  const noUra = dama || !w.uraIndicators.length || w.locked.has(w.uraIndicators[0]) || kuroBlocks(g, seat);
   const gs = gameStateOf(g, seat);
   const salt = (gs.recipes?.length ?? 0) * 977 + live.length;
   const rng = new Rng((g.seed * 17 + g.round * 131 + g.honba * 7 + seat * 3 + salt) ^ 0x72656369);
@@ -852,7 +1132,8 @@ function remakeAsk(g: Game, seat: number, hand: TileId[], live: TileId[], budget
     isDealer: seat === g.dealer,
     dora: free ? { free: true, kinds: [...new Set(doraFrom.map((t) => doraFromIndicator(kindOf(t))))] } : { free: false, kinds: w.visibleDoraIndicators().map((d) => doraFromIndicator(kindOf(d))) },
     ura: noUra ? null : [...new Set(uraFrom.map((t) => doraFromIndicator(kindOf(t))))],
-    kan: kanRoute(g, seat),
+    kan: kanRoute(g, seat) && !dama,
+    dama,
     used: (gs.recipes ?? []).filter((_, i) => i !== st.logged),
     jitter: () => rng.next(),
     bigHan: NELLY.bigHan,
@@ -920,8 +1201,9 @@ function remakeDeal(g: Game, seat: number): void {
     // 宝牌换不成：照现在的宝牌重挑
     if (!ok) r = pickRecipe(g, seat, remakeAsk(g, seat, g.dealHand(seat), live(), budget, false), Math.max(budget, NELLY_REMAKE.far)) ?? r;
   }
-  // 缺得太多：手里用不上的牌换成缺的牌（最后自摸的那张留着摸）
-  let over = r.missing - draws;
+  // 缺得太多：手里用不上的牌换成缺的牌（最后自摸的那张留着摸）。
+  // 运势曲线版放铳以后早和的局：照样留一次摸牌的余地（第 8 巡和的局最多缺 7 张，也是这样）
+  let over = r.missing - (nellyWave(g, seat) ? Math.min(budget, draws - 1) : draws);
   if (over > 0) {
     const have = toCounts(g.dealHand(seat));
     for (const i of idx) {
@@ -1310,7 +1592,11 @@ const dueText = (bet: number) => {
   const d = NELLY_REMAKE.turn + NELLY_REMAKE.delay * (bet - 1);
   return d >= 18 ? '最后一次摸牌' : `第 ${d} 巡`;
 };
-const dueLabel = (g: Game, seat: number) => dueText(tierOf(g, seat));
+const dueLabel = (g: Game, seat: number) => {
+  if (!nellyWave(g, seat)) return dueText(tierOf(g, seat));
+  const d = nellyDue(g, seat);
+  return d >= 18 ? '最后一次摸牌' : `第 ${d} 巡`;
+};
 
 // 一手牌写成 234m 456p 77z 这样（技能栏里给玩家看要做成哪一手）
 const planText = (plan: number[]) =>
@@ -1335,10 +1621,98 @@ const BLIND_TEXT = `开局盲押：${NELLY_REMAKE.total} 点运势自动押在�
 export const NELLY_REMAKE_TEXT = `${BLIND_TEXT}。押了运势的局${dueText(1)}（前一巡立直）一发自摸三倍满，役种照配牌换着做（平和、断幺九、三色、一气通贯、全带幺九、三暗刻、役牌、七对子……），宝牌、里宝牌只补差的番数，这一局她的和牌别人挡不住，七姐妹封一家。手里还有运势就看得出别人听没听牌。七姐妹一场 ${NELLY.sisters} 次、不恢复：押了运势的局自动开着，每有一家听牌用掉一次给他上软封印，这一局他摸不到和了牌（自摸不了），别人打出来的照样能荣和。押了运势的局别人一向听时也摸不到让她听牌的牌。`;
 export const NELLY_CLASSIC_TEXT = `${NELLY.plan ? `开场 ${NELLY.plan.total} 点运势，东一局发牌前分到这一场的各局（每局最多 ${NELLY.maxBet} 点），之后不能改；连庄、荒牌流局重打的本场不再用（途中流局押的退回来，重打的本场照样押着），比赛提前结束后面的就浪费了` : NELLY.charge ? `运势是攒出来的：开场 ${NELLY.charge.start} 点，每忍一局（没押运势的局）打完攒 ${NELLY.charge.gain} 点，最多攒 ${NELLY.charge.cap} 点` : `开场 ${NELLY.start} 点运势，每打满 ${NELLY.every} 局恢复 1 点`}。押了运势的局（配牌照常发）：1 点进张朝 3 番到满贯发展，第 ${NELLY.turn[1]} 巡左右和；2 点朝跳满，第 ${NELLY.turn[2]} 巡左右和；3 点朝三倍满（混一色加宝牌刻子，玄在场做清一色），第 ${NELLY.turn[3]} 巡左右立直一发自摸，这一局她的和牌别人挡不住。手里还有运势就看得出别人听没听牌。七姐妹一场 ${NELLY.sisters} 次、不恢复：押了运势的局自动开着，每有一家听牌用掉一次给他上软封印，这一局他摸不到和了牌（自摸不了），别人打出来的照样能荣和；押几点最多封几家。押了运势的局别人一向听时也摸不到让她听牌的牌，听牌慢一些。`;
 
+// ---------- 运势曲线版：七姐妹的骑士、没到红线的局的手气 ----------
+
+// 格鲁吉亚语报数：运势和牌一次报一个（原作半决赛连和三手三倍满时一边报数）
+export const NELLY_COUNT = ['ერთი', 'ორი', 'სამი', 'ოთხი', 'ხუთი', 'ექვსი', 'შვიდი'];
+
+// 召唤七姐妹：这一局骑士站在她背后（还剩骑士才召唤得出来；一局召唤一次就够了）
+function summonKnights(g: Game, seat: number): void {
+  const gs = gameStateOf(g, seat);
+  const st = stateOf(g, seat);
+  if (st.guard || gs.sisters! <= 0) return;
+  st.guard = true;
+  // 不写 target：召唤是她自己的事（只有她看得见骑士，界面上只给她自己放）
+  g.emit({ type: 'ability', seat, ability: 'nelly', text: '七姐妹' });
+}
+
+// 七姐妹：还剩几名骑士、这一局召唤了没有、碎掉的是谁打碎的
+export function nellyKnights(g: Game, seat: number): { left: number; summoned: boolean; broken: string[] } {
+  const gs = gameStateOf(g, seat);
+  return { left: gs.sisters!, summoned: !between(g) && !!stateOf(g, seat).guard, broken: [...(gs.broken ?? [])] };
+}
+
+// 电脑的涅莉：正红、紫峰的局，有人听牌（感知得到）或者立直了，召唤七姐妹护着自己的三倍满
+function knightsAi(g: Game, seat: number): void {
+  const gs = gameStateOf(g, seat);
+  if (g.manual[seat] || stateOf(g, seat).guard || gs.sisters! <= 0 || between(g)) return;
+  if (tierOf(g, seat) <= 0 && !stateOf(g, seat).boost) return;
+  const danger = [0, 1, 2, 3].some((o) => o !== seat && g.binds(seat, o) && (nellySensesTenpai(g, o, seat) || (g.players[o].riichi && g.seesRiichi(o, seat))));
+  if (danger) summonKnights(g, seat);
+}
+
+// 没到红线的局：零线以上有机会来进张，零线以下有机会把进张换走；紫峰第三手进张好三成
+function luckDraw(g: Game, seat: number, rinshan: boolean): void {
+  const st = stateOf(g, seat);
+  const luck = st.luck ?? 0;
+  const up = st.boost ?? Math.max(0, luck * NELLY_WAVE.lift);
+  const down = st.boost ? 0 : Math.max(0, -luck * NELLY_WAVE.sag);
+  if (up <= 0 && down <= 0) return;
+  const w = g.wall;
+  const next = rinshan ? w.rinshan[0] : w.live[0];
+  if (next === undefined || w.locked.has(next)) return;
+  const good = useful(g, seat);
+  const bring = (pred: (t: TileId) => boolean) => (rinshan ? w.bringToRinshan(pred, g.rng) : w.bringToLive(0, pred, g.rng));
+  if (up > 0 && !good(next)) {
+    if (g.rng.chance(up)) bring(good);
+  } else if (down > 0 && good(next) && g.rng.chance(down)) bring((t) => !good(t));
+}
+
+// 紫峰第三手：配牌好三成（三次机会，每次有这么大的机会把一张配牌换成进张）
+function boostDeal(g: Game, seat: number, chance: number): void {
+  const w = g.wall;
+  for (let n = 0; n < 3; n++) {
+    if (!g.rng.chance(chance)) continue;
+    const hand = g.dealHand(seat);
+    const counts = toCounts(hand);
+    const sh = shanten(counts, 0);
+    if (sh <= 0) return;
+    for (const i of g.dealIndices(seat)) {
+      const k = kindOf(w.live[i]);
+      const better = (t: TileId) => {
+        const x = kindOf(t);
+        if (x === k) return false;
+        counts[k]--;
+        counts[x]++;
+        const after = shanten(counts, 0);
+        counts[x]--;
+        counts[k]++;
+        return after < sh;
+      };
+      if (w.bringToLive(i, better, g.rng, (j) => j >= 52)) break;
+    }
+  }
+}
+
+// 这一局是什么样的运势（技能栏、发牌前那一行字）
+function waveLabel(g: Game, seat: number): string {
+  const c = curveOf(g, seat);
+  const st = stateOf(g, seat);
+  const slot = g.roundWind * 4 + g.roundNumber;
+  if (c.purple === slot) return tierOf(g, seat) > 0 ? (st.chain ? '紫峰第二手' : '紫峰') : st.boost ? '紫峰第三手' : '紫峰过了';
+  if (tierOf(g, seat) > 0) return '正红';
+  const v = st.luck ?? 0;
+  return v > 0.05 ? '运势好一点' : v < -0.05 ? '运势差一点' : '运势平平';
+}
+
+// 运势曲线版：发牌前面板上的说明、选人页的说明
+export const NELLY_CURVE_NOTE = `开局随机生成的运势曲线：零线以上手气好一点，零线以下差一点；冲过红线的局是正红（第 ${NELLY_WAVE.turn - 1} 巡立直、第 ${NELLY_WAVE.turn} 巡一发自摸三倍满，别人挡不住）。只能拖动一局：半庄最多 3 个正红，总和要在零以上；正红正好是南二到南四就必定东起。自然生成的曲线有三连峰的话，可以叠成一座紫峰：那一局坐庄，0 本场、1 本场必定自摸三倍满（第二手晚 ${NELLY_WAVE.purpleStep} 巡），2 本场起手、进张好三成。`;
+export const NELLY_WAVE_TEXT = `开局随机生成整场的运势曲线（她天生运气好，总和在零以上）：零线以上手气好一点，零线以下差一点；冲过红线的局是正红，第 ${NELLY_WAVE.turn - 1} 巡立直、第 ${NELLY_WAVE.turn} 巡一发自摸三倍满，役种照配牌换着做，别人挡不住。开局前可以动一局（半庄最多 3 个正红，东风战 2 个）；正红正好是南二到南四就必定东起（优希在场时生成的曲线南二到南四最多一个正红）；自然生成三连峰的话可以叠成一座紫峰：那一局她坐庄，0 本场、1 本场必定自摸三倍满（第二手晚 ${NELLY_WAVE.purpleStep} 巡），2 本场不保证和，起手、进张好三成。后面还有正红就看得出别人听没听牌；正红的局别人一向听时摸不到听牌的牌。七姐妹：一场 ${NELLY_WAVE.knights} 名骑士，按技能召唤，召唤的这一局骑士站在她背后：别人每要和一次（自摸、荣和），一名骑士挡下、碎掉，用完就挡不住了。骑士只有她自己看得见。`;
+
 export const nellyAbility: Ability = {
   id: 'nelly',
   name: '运势·七姐妹',
-  description: `（重做）${NELLY_REMAKE_TEXT}【初版】${NELLY_CLASSIC_TEXT}`,
+  description: `（运势曲线）${NELLY_WAVE_TEXT}【盲押版】${NELLY_REMAKE_TEXT}【初版】${NELLY_CLASSIC_TEXT}`,
   priority: PRIORITY.nelly,
 
   // 三倍满的局别人挡不住她（别人的能力管不到她）
@@ -1350,6 +1724,32 @@ export const nellyAbility: Ability = {
   // 途中流局（别人九种九牌、四风连打、四家立直、四杠散了、三家和了）：这一局等于没打，押的运势退回来，
   // 本场重打的这一局照样押着（荒牌流局、连庄不退）
   onRoundEnd(g, seat, result) {
+    // 运势曲线版：途中流局这一本场等于没打（正红、紫峰的这一手留给重打的本场）；放铳记一次（后面正红的局早一巡和）；
+    // 运势和牌用格鲁吉亚语报数
+    if (nellyWave(g, seat)) {
+      const gs = gameStateOf(g, seat);
+      const st = stateOf(g, seat);
+      if (result.kind === 'abortive') {
+        const slot = g.roundWind * 4 + g.roundNumber;
+        const at = gs.used?.lastIndexOf(slot) ?? -1;
+        if (at >= 0) gs.used!.splice(at, 1);
+        const bet = st.bet ?? 0;
+        if (bet > 0) {
+          gs.spent = Math.max(0, gs.spent! - bet);
+          gs.log![gs.log!.length - 1] = 0;
+          if (st.logged !== undefined && gs.recipes && st.logged === gs.recipes.length - 1) gs.recipes.pop();
+        }
+        return;
+      }
+      if (result.kind !== 'win') return;
+      if (result.wins.some((w) => w.from === seat)) gs.dealIns = (gs.dealIns ?? 0) + 1;
+      // 被封印的局（爽的蛇神威之类）运势没动：自己和的牌不报数
+      if ((st.bet ?? 0) > 0 && g.active(seat) && result.wins.some((w) => w.seat === seat)) {
+        gs.counted = (gs.counted ?? 0) + 1;
+        g.emit({ type: 'ability', seat, ability: 'nelly', text: NELLY_COUNT[gs.counted - 1] ?? String(gs.counted) });
+      }
+      return;
+    }
     if (result.kind !== 'abortive' || !NELLY.plan) return;
     const st = stateOf(g, seat);
     const bet = st.bet ?? 0;
@@ -1371,6 +1771,34 @@ export const nellyAbility: Ability = {
     return (p.riichi || p.riichiPending) && nellyDrawsToWin(g, seat) === 1;
   },
 
+  // 运势曲线版的七姐妹：骑士刚挡下的那一次自摸，摸到的那张还在他手里，这一巡和不了
+  forbidsWin(g, seat, target) {
+    if (!nellyWave(g, seat) || between(g)) return false;
+    const v = stateOf(g, seat).vetoed;
+    return !!v && v.seat === target && g.players[target].drawn === v.tile;
+  },
+
+  // 运势曲线版的七姐妹：召唤的这一局，别人每真要和一次，一名骑士挺身挡下、碎掉（只有她看得见）
+  vetoWin(g, seat, target, win) {
+    if (!nellyWave(g, seat) || between(g)) return false;
+    const gs = gameStateOf(g, seat);
+    const st = stateOf(g, seat);
+    if (!st.guard || gs.sisters! <= 0) return false;
+    gs.sisters!--;
+    (gs.broken ??= []).push(g.abilities[target]?.id ?? '');
+    if (win.tsumo) st.vetoed = { seat: target, tile: win.tile };
+    g.emit({ type: 'ability', seat, ability: 'nelly', text: '骑士', target });
+    return true;
+  },
+
+  // 运势曲线版的电脑：开局就把曲线调好（动一局、或者叠紫峰）；紫峰那一局要坐庄，末尾三连必定东起
+  seatDraw(g, seat) {
+    if (!nellyWave(g, seat) || g.manual[seat]) return null;
+    const c = curveOf(g, seat);
+    aiTune(g, seat, c, new Rng(curveSeed(g, seat) ^ 0x74756e65));
+    return curveDealer(g, seat, c);
+  },
+
   dealRules(g, seat) {
     tierOf(g, seat);
   },
@@ -1379,6 +1807,8 @@ export const nellyAbility: Ability = {
   // （玄在的话宝牌是玄的，不换）
   beforeDeal(g, seat) {
     const v = tierOf(g, seat);
+    // 运势曲线版紫峰第三手：配牌好三成
+    if (v <= 0 && nellyWave(g, seat) && stateOf(g, seat).boost) boostDeal(g, seat, stateOf(g, seat).boost!);
     if (v <= 0) return;
     // 重做：照配牌挑好三倍满，宝牌指向定好的那种牌
     if (nellyRemade(g, seat)) {
@@ -1405,12 +1835,14 @@ export const nellyAbility: Ability = {
     // 押了几点只有她自己知道：电脑的涅莉不报
     const v = tierOf(g, seat);
     if (!g.manual[seat] || v <= 0) return;
-    g.emit({ type: 'ability', seat, ability: 'nelly', text: nellyRemade(g, seat) ? `运势·三倍满（${dueLabel(g, seat)}）` : `运势·${TIER_NAMES[v]}` });
+    g.emit({ type: 'ability', seat, ability: 'nelly', text: nellyWave(g, seat) ? `运势·${waveLabel(g, seat)}（${dueLabel(g, seat)}）` : nellyRemade(g, seat) ? `运势·三倍满（${dueLabel(g, seat)}）` : `运势·${TIER_NAMES[v]}` });
   },
 
   // 每次有人摸牌前看一眼：谁听牌了就用七姐妹给他上软封印
   beforeAnyDraw(g, seat, drawer, rinshan) {
-    sweep(g, seat);
+    const wave = nellyWave(g, seat);
+    if (wave) knightsAi(g, seat);
+    else sweep(g, seat);
     if (drawer === seat) return;
     // 押 3 点听着三倍满：别人摸不走她要和的牌
     let mine: number[] = [];
@@ -1444,6 +1876,11 @@ export const nellyAbility: Ability = {
         else w.bringToLive(0, (t) => !mine.includes(kindOf(t)), g.rng);
       }
     }
+    // 运势曲线版：没有软封印（骑士挡下的人荣和、自摸都不行），只留她要的牌别人摸不走、一向听的人慢点听牌
+    if (wave) {
+      const slow = slowKinds(g, seat, drawer);
+      return mine.length || slow.length ? { seat, ability: 'nelly', text: '运势', deny: (t: TileId) => mine.includes(kindOf(t)) || slow.includes(kindOf(t)) } : undefined;
+    }
     // 七姐妹的软封印：被封的人要和的牌谁都摸不到（被封的人自摸不了；别人也摸不到、点不了给她们，她们只能荣和别人手里本来就有的牌）。
     // 换牌时也别把她要和的牌换进去
     const theirs = NELLY.hide ? nellySealedWaits(g, seat) : new Set<number>();
@@ -1473,6 +1910,8 @@ export const nellyAbility: Ability = {
 
   beforeDraw(g, seat, rinshan) {
     const v = tierOf(g, seat);
+    // 运势曲线版没到红线的局：照运势手气好一点、差一点
+    if (v <= 0 && nellyWave(g, seat)) luckDraw(g, seat, rinshan);
     if (v <= 0) return;
     const w = g.wall;
     const p = g.players[seat];
@@ -1584,6 +2023,12 @@ export const nellyAbility: Ability = {
   // 发牌前押运势：不选就是不押
   preDeal(g, seat): PreDealOption[] {
     const gs = gameStateOf(g, seat);
+    // 运势曲线版：东一局发牌前弹一次运势曲线的面板（界面上画曲线、拖一局；见 app 的 nellyCurveHtml）
+    if (nellyWave(g, seat)) {
+      if (!g.manual[seat] || gs.chosen || g.round > 0 || nellySlots(g) <= 1) return [];
+      curveOf(g, seat);
+      return [{ id: 'curve', name: '运势曲线', desc: NELLY_CURVE_NOTE, enabled: true, picked: false }];
+    }
     if (NELLY.plan) {
       // 重做：盲押，自动押最后三局，不用排
       if (nellyRemade(g, seat)) {
@@ -1622,6 +2067,14 @@ export const nellyAbility: Ability = {
 
   // 开局排运势：加起来要正好是那一笔（局太少排不完就排满）
   preDealCheck(g, seat, values) {
+    // 运势曲线版：luck0…luck7 是每一局的运势（乘了 100），purple 是紫峰落在第几局（加 1，0 是不叠）
+    if (nellyWave(g, seat)) {
+      const c = curveOf(g, seat);
+      const luck = c.base.map((v, i) => (values[`luck${i}`] !== undefined ? values[`luck${i}`] / 100 : v));
+      const purple = values.purple ? values.purple - 1 : null;
+      if (purple !== null && purple !== nellyPurpleSpot(g, seat)) return '叠不成紫峰';
+      return nellyCurveCheck(c.base, luck, purple, yuukiHere(g));
+    }
     if (!NELLY.plan) return null;
     const slots = nellySlots(g);
     if (nellyRemade(g, seat)) {
@@ -1639,6 +2092,25 @@ export const nellyAbility: Ability = {
   },
 
   setPreDeal(g, seat, picked, values) {
+    // 运势曲线版：照面板上调好的定下来（不合规矩就照自然生成的）；紫峰那一局让她坐庄，末尾三连必定东起
+    if (nellyWave(g, seat)) {
+      const gs = gameStateOf(g, seat);
+      const c = curveOf(g, seat);
+      gs.chosen = true;
+      if (values && !nellyAbility.preDealCheck!(g, seat, values)) {
+        const purple = values.purple ? values.purple - 1 : null;
+        if (purple !== null) mergePurple(c, nellyTripleRun(c.base), purple);
+        else {
+          c.luck = c.base.map((v, i) => (values[`luck${i}`] !== undefined ? round2(values[`luck${i}`] / 100) : v));
+          const changed = c.luck.findIndex((v, i) => Math.abs(v - c.base[i]) > 0.005);
+          c.edited = changed >= 0 ? changed : null;
+          c.purple = null;
+        }
+      }
+      const d = curveDealer(g, seat, c);
+      if (d !== null) g.firstDealer = d;
+      return;
+    }
     if (NELLY.plan) {
       // 没给数（没排）就留着，下一局发牌前还会问
       if (values) gameStateOf(g, seat).plan = Array.from({ length: nellySlots(g) }, (_, i) => Math.max(0, Math.min(NELLY.maxBet, values[`slot${i}`] ?? 0)));
@@ -1650,6 +2122,32 @@ export const nellyAbility: Ability = {
 
   skill(g, seat) {
     const gs = gameStateOf(g, seat);
+    // 运势曲线版：技能栏画这一场的曲线和七副骑士盔甲；按钮召唤七姐妹
+    if (nellyWave(g, seat)) {
+      const c = curveOf(g, seat);
+      const at = g.round === 0 ? 0 : g.roundWind * 4 + g.roundNumber;
+      const v = between(g) ? 0 : tierOf(g, seat);
+      const st = stateOf(g, seat);
+      const r = v > 0 ? st.recipe : undefined;
+      const here = between(g)
+        ? '还没开局'
+        : v > 0
+          ? `这一局${waveLabel(g, seat)}：${dueLabel(g, seat)}自摸三倍满，别人挡不住${r ? `（照这一手做：${planText(r.plan)}，${r.yaku.join('、') || '立直一发自摸'}${r.ura ? `，里宝牌补 ${r.ura} 番` : ''}）` : ''}`
+          : st.boost
+            ? '紫峰第三手：不保证和，起手、进张好三成'
+            : `这一局${waveLabel(g, seat)}`;
+      const guard = !between(g) && !!st.guard;
+      const playing = g.phase === 'turn' || g.phase === 'calls';
+      // 骑士还剩几名画在技能栏里（一排盔甲），这里只写这一局的运势
+      return {
+        label: '七姐妹',
+        note: here,
+        enabled: playing && !guard && gs.sisters! > 0,
+        active: v > 0 || !!st.boost || guard,
+        knights: { left: gs.sisters!, max: NELLY_WAVE.knights, summoned: guard },
+        curve: { luck: [...c.luck], red: NELLY_WAVE.red, at, purple: c.purple },
+      };
+    }
     const pool = nellyPool(g, seat);
     const v = between(g) ? 0 : tierOf(g, seat);
     const remade = nellyRemade(g, seat);
@@ -1665,10 +2163,17 @@ export const nellyAbility: Ability = {
     return { label: '运势', note, enabled: false, meter: { value: pool, max: Math.max(NELLY.plan ? planTotal(g, seat) : NELLY.charge ? NELLY.charge.cap : NELLY.start, pool), label: '运势' }, active: v > 0 };
   },
 
+  // 运势曲线版：召唤七姐妹（这一局骑士站在她背后）
+  pressSkill(g, seat) {
+    if (!nellyWave(g, seat) || between(g)) return;
+    summonKnights(g, seat);
+  },
+
   // 押了几点只有她自己知道：电脑的涅莉不挂
   badge(g, seat) {
     if (!g.manual[seat] || between(g)) return null;
     const v = tierOf(g, seat);
+    if (nellyWave(g, seat)) return v > 0 ? (curveOf(g, seat).purple === g.roundWind * 4 + g.roundNumber ? '紫峰' : '正红') : null;
     if (nellyRemade(g, seat)) return v > 0 ? '三倍满' : null;
     return v > 0 ? TIER_NAMES[v] : null;
   },
@@ -1685,6 +2190,15 @@ export const nellyAbility: Ability = {
   insight(g, seat) {
     const gs = gameStateOf(g, seat);
     const v = between(g) ? 0 : tierOf(g, seat);
+    if (nellyWave(g, seat)) {
+      const c = curveOf(g, seat);
+      const names = c.luck.map((x, i) => `${'东南西北'[Math.floor(i / 4)]}${(i % 4) + 1}${c.purple === i ? '紫峰' : redLuck(x) ? '正红' : x >= 0 ? '+' : '−'}`);
+      return [
+        `运势曲线：${names.join(' ')}`,
+        between(g) ? '还没开局' : v > 0 ? `这一局${waveLabel(g, seat)}，${dueLabel(g, seat)}自摸三倍满` : `这一局${waveLabel(g, seat)}`,
+        `${!between(g) && stateOf(g, seat).guard ? '这一局召唤了七姐妹，' : ''}还剩 ${gs.sisters} 名骑士`,
+      ];
+    }
     return [
       `运势还剩 ${nellyPool(g, seat)} 点${gs.log!.length ? `（押过：${gs.log!.join('、')}）` : ''}`,
       v > 0 ? (nellyRemade(g, seat) ? `这一局押了 ${v} 点，${dueLabel(g, seat)}自摸三倍满` : `这一局押了 ${v} 点，冲${TIER_NAMES[v]}`) : '这一局没押',

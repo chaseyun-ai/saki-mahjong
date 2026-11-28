@@ -19,6 +19,7 @@ export interface RecipeAsk {
   dora: { free: boolean; kinds: Kind[] };
   ura: Kind[] | null; // 和牌时里宝牌能变成哪几种（null：中不了里宝牌，玄在场）
   haitei?: boolean; // 最后一张是海底
+  dama?: boolean; // 点数不到 1000 立直不了：不算立直、一发、里宝牌，默听自摸凑够三倍满
   kan?: boolean; // 开杠路线：要有一组刻子，第四张牌山里摸得到
   used?: string[][]; // 这一场前面几手三倍满的役（换着做）
   jitter?: () => number; // [0, 1)，一样好的挑哪手
@@ -199,7 +200,7 @@ export function planRecipe(a: RecipeAsk): Recipe | null {
   const { have, budget } = a;
   // 只用一门花色和字牌：别的牌当没有
   const cap = a.suit === undefined ? a.cap : a.cap.map((n, k) => (k >= 27 || suitOf(k) === a.suit ? n : 0));
-  const base = 3 + (a.haitei ? 1 : 0); // 立直、一发、自摸（海底）
+  const base = (a.dama ? 1 : 3) + (a.haitei ? 1 : 0); // 立直、一发、自摸（海底）；默听只有自摸
   const keep: Cand[] = [];
   let floor = -Infinity;
   const push = (c: Cand) => {
@@ -305,8 +306,8 @@ export function planRecipe(a: RecipeAsk): Recipe | null {
         seatWind: a.seatWind,
         roundWind: a.roundWind,
         isDealer: a.isDealer,
-        riichi: true,
-        ippatsu: true,
+        riichi: !a.dama,
+        ippatsu: !a.dama,
         haitei: a.haitei,
         doraIndicators: [],
         uraIndicators: [],

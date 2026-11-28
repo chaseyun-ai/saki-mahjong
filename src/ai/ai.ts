@@ -24,7 +24,7 @@ import { yuukiActive } from '../abilities/yuuki';
 import { makoDanger, makoSuit } from '../abilities/mako';
 import { KYOUKO, kyoukoTargets } from '../abilities/kyouko';
 import { takamiHarvest, takamiSeeds } from '../abilities/takami';
-import { NELLY, nellyBig, nellyBigDiscard, nellyBigReady, nellyDrawsLeft, nellyDrawsToWin, nellyRecipePlan, nellyRemade, nellyDue, nellyFlush, nellyLiveWaits, nellySealedWaits, nellySenses, nellySensesTenpai, nellySuit, nellyTarget, nellyTier, nellyTurn } from '../abilities/nelly';
+import { NELLY, NELLY_WAVE, nellyBig, nellyBigDiscard, nellyBigReady, nellyDrawsLeft, nellyDrawsToWin, nellyLuck, nellyRecipePlan, nellyRemade, nellyDue, nellyFlush, nellyLiveWaits, nellySealedWaits, nellySenses, nellySensesTenpai, nellySuit, nellyTarget, nellyTier, nellyTurn } from '../abilities/nelly';
 import { sawayaActive, sawayaFocus } from '../abilities/sawaya';
 import { harvestShanten, komakiActiveGod, komakiHarvestSuit } from '../abilities/komaki';
 import { toyoneLurks, toyoneMode } from '../abilities/toyone';
@@ -827,7 +827,8 @@ function chooseTurn(g: Game, seat: number, legal: Action[], style: AiStyle): Act
   }
 
   // 别人立直而自己离听牌还远：弃和。团体赛里少失点就是帮队伍：一向听就弃，听牌了手里这张也危险也弃
-  const careful = teamCareful(g, seat) || leadCareful(g, seat);
+  // 涅莉（运势曲线版）运势很差的局：以防守为主（和团体赛里少失点一样，有人立直一向听就弃）
+  const careful = teamCareful(g, seat) || leadCareful(g, seat) || (!!style.waves && nellyLuck(g, seat) <= NELLY_WAVE.fold);
   // 不弃和：涅莉的宣言局；诚子鸣满三次听牌了（两巡内必和）；尧深收获的局离听牌不远
   let declared =
     g.canWin(seat) &&

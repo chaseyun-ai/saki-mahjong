@@ -20,11 +20,12 @@ const LINEUPS = [
   ['nodoka', 'mihoko', 'hiroe', 'nelly'],
 ];
 
+// 这里测的是盲押版（选人页的「盲押」，variant: 'blind'）；默认的运势曲线版见 nelly-wave.test.ts
 // classic：玩家选了初版（startForm）；plan：照这个排运势（第一局开打以后才放进去，所以从第二局起算）
 function play(seed: number, ids: string[], setup: (g: Game, me: number) => void, opts: { classic?: boolean; plan?: number[]; format?: 'east' | 'south' | 'one' } = {}) {
   const seats = ids.map(byId);
   const me = ids.indexOf('nelly');
-  const g = new Game({ seed, format: opts.format ?? 'south', players: seats.map((c, i) => ({ name: c.id, ability: c.ability, startForm: !!opts.classic && i === me })) });
+  const g = new Game({ seed, format: opts.format ?? 'south', players: seats.map((c, i) => ({ name: c.id, ability: c.ability, startForm: !!opts.classic && i === me, variant: 'blind' })) });
   if (opts.plan) (g.abilityGameState[me] as { plan?: number[] }).plan = opts.plan;
   setup(g, me);
   let steps = 0;
@@ -49,7 +50,7 @@ describe('涅莉（重做）', () => {
   });
 
   it('开场 3 点，开局盲押在最后三局（玩家也不用分）；分运势的检查还在（一局战押 1 到 3 点都行），不能多分；电脑和没选初版的玩家都是重做，选了初版是原来的 10 点', () => {
-    const g = new Game({ seed: 3, format: 'south', players: LINEUPS[0].map((id, i) => ({ name: id, ability: byId(id).ability, manual: i === 0 })) });
+    const g = new Game({ seed: 3, format: 'south', players: LINEUPS[0].map((id, i) => ({ name: id, ability: byId(id).ability, manual: i === 0, variant: 'blind' })) });
     const ab = g.abilities[0]!;
     expect(nellyRemade(g, 0)).toBe(true);
     expect(nellyPool(g, 0)).toBe(3);
@@ -64,11 +65,11 @@ describe('涅莉（重做）', () => {
     expect(ab.preDealCheck!(g, 0, vals([0, 0, 0, 0, 0, 3, 0, 0]))).toBeNull();
     expect(ab.preDealCheck!(g, 0, vals([0, 1, 0, 0, 0, 0, 0, 1]))).toBe('还有 1 点没分');
     expect(ab.preDealCheck!(g, 0, vals([1, 1, 0, 0, 0, 1, 0, 1]))).toBe('多分了 1 点');
-    const one = new Game({ seed: 3, format: 'one', players: LINEUPS[0].map((id, i) => ({ name: id, ability: byId(id).ability, manual: i === 0 })) });
+    const one = new Game({ seed: 3, format: 'one', players: LINEUPS[0].map((id, i) => ({ name: id, ability: byId(id).ability, manual: i === 0, variant: 'blind' })) });
     expect(ab.preDealCheck!(one, 0, vals([1]))).toBeNull();
     expect(ab.preDealCheck!(one, 0, vals([3]))).toBeNull();
     expect(ab.preDealCheck!(one, 0, vals([0]))).toBe('还有 1 点没分');
-    const old = new Game({ seed: 3, format: 'south', players: LINEUPS[0].map((id, i) => ({ name: id, ability: byId(id).ability, manual: i === 0, startForm: i === 0 })) });
+    const old = new Game({ seed: 3, format: 'south', players: LINEUPS[0].map((id, i) => ({ name: id, ability: byId(id).ability, manual: i === 0, startForm: i === 0, variant: 'blind' })) });
     expect(nellyRemade(old, 0)).toBe(false);
     expect(nellyPool(old, 0)).toBe(NELLY.plan!.total);
   });
