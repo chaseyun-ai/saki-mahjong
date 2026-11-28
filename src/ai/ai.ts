@@ -40,7 +40,7 @@ import { kaoriYakuman } from '../abilities/kaori';
 import { hirokoBias, hirokoDisrupt } from '../abilities/hiroko';
 import { haruRush } from '../abilities/haru';
 import { aislinnAiBrush, aislinnExtra, aislinnPlan } from '../abilities/aislinn';
-import { SAKI, sakiAwaiFeed, sakiKanOk, sakiLine, sakiLineShanten } from '../abilities/saki';
+import { SAKI, bloomGap, sakiAwaiFeed, sakiKanAhead, sakiKanOk, sakiLine, sakiLineShanten } from '../abilities/saki';
 import { HUIYU, type HuiyuPlan, huiyuCallOk, huiyuMinFanOn, huiyuMissingAfter, huiyuPlan, huiyuWaitFans } from '../abilities/huiyu';
 import type { Action, Game } from '../engine/game';
 import { evaluateWin, type WinResult } from '../engine/score';
@@ -1569,11 +1569,14 @@ function chooseCall(g: Game, seat: number, legal: Action[], style: AiStyle): Act
   }
 
   const kan = legal.find((a) => a.type === 'daiminkan');
+  // 咲：感觉到的杠材再过一两次摸牌就到她手里，自己吃、碰、大明杠都会把它错开：杠了就开花的大明杠照杠，别的不鸣
+  const kanAhead = style.rinshan && !g.isSealed(seat) && sakiKanAhead(g, seat).length > 0;
   if (kan && style.rinshan) {
     const after = counts.slice();
     after[k] = 0;
-    if (sakiKanOk(g, seat, after, p.melds.length + 1)) return kan;
+    if (sakiKanOk(g, seat, after, p.melds.length + 1) && (!kanAhead || bloomGap(after.slice(), p.melds.length + 1, sakiLine(g, seat)) === 0)) return kan;
   } else if (kan && style.kanEager) return kan;
+  if (kanAhead) return pass;
   // 初美：坐北家的局风牌能碰就碰、能杠就杠（东北鸣出来才有里鬼门）。
   // 不坐北家的局没有鬼门，客风碰了没役，照一般的打法（役牌风照样碰）
   const windy = style.winds && !g.isSealed(seat) && hatsumiNorth(g, seat);
@@ -1653,6 +1656,8 @@ function chooseCall(g: Game, seat: number, legal: Action[], style: AiStyle): Act
   const disrupt = (style.disrupt && !g.isSealed(seat) && g.wall.remaining >= KYOUKO.aiMinWall && kyoukoTargets(g, seat).length > 0) || !!scout?.urgent;
   // 浩子不为打断做没役的鸣牌（鸣了和不了，只会一直放铳）
   const disruptAny = !!style.disrupt && disrupt && kyoukoTargets(g, seat).some((s) => g.seesRiichi(s, seat));
+  // 恭子看得穿咲：咲感觉到的杠材照现在的牌序还是咲摸，鸣一手不退向听的牌就把它错开（没役也鸣；退向听的不鸣）
+  const dodge = !!style.disrupt && g.active(seat)?.id === 'kyouko' && [0, 1, 2, 3].some((s) => s !== seat && g.abilities[s]?.id === 'saki' && sakiKanAhead(g, s).length > 0);
   // 纯：别人立直了、牌山还多时，有役不退向听就鸣，错开流向（别人一巡不进张，立直的人摸不到和了牌）
   const jam = !!style.jam && !sealedMe && g.wall.remaining >= JUN.aiMinWall && [0, 1, 2, 3].some((s) => s !== seat && g.seesRiichi(s, seat));
   // 智叶：别人连庄的局，碰了能跳过庄家摸牌的，有役不退向听就碰（斩连庄）
@@ -1696,17 +1701,17 @@ function chooseCall(g: Game, seat: number, legal: Action[], style: AiStyle): Act
     if (kimonGoal && p.melds.length >= 3) continue;
     if (fuujinFlush !== null && k < 27 && Math.floor(k / 9) !== fuujinFlush) continue;
     if (enSlots && p.melds.length + 1 + enSlots > 3) continue;
-    if (a.type === 'pon' && !(yakuhai || tanyaoOk || yakuSecured || toitoi || disruptAny || honitsuOk)) continue;
-    if (a.type === 'chi' && !(tanyaoOk || yakuSecured || disruptAny || honitsuOk)) continue;
+    if (a.type === 'pon' && !(yakuhai || tanyaoOk || yakuSecured || toitoi || disruptAny || dodge || honitsuOk)) continue;
+    if (a.type === 'chi' && !(tanyaoOk || yakuSecured || disruptAny || dodge || honitsuOk)) continue;
     if (a.type === 'chi' && toitoi) continue;
     // 夕：门清做大，不吃，只碰役牌
     if (style.firepower && (a.type === 'chi' || !yakuhai)) continue;
     // 憧：速攻，向听多也吃
-    if (a.type === 'chi' && !yakuSecured && cur > 2 && !speedy && !disrupt && !jam) continue;
+    if (a.type === 'chi' && !yakuSecured && cur > 2 && !speedy && !disrupt && !jam && !dodge) continue;
     const c = counts.slice();
     for (const t of a.tiles) c[kindOf(t)]--;
     const sh = callSh(c, p.melds.length + 1);
-    if (sh < bestSh || ((style.fish && a.type === 'pon') || disrupt || jam || (cut && a.type === 'pon') || tomobiki || (teruStart && a.type === 'pon' && yakuhai)) && sh <= callCur && best === pass) {
+    if (sh < bestSh || ((style.fish && a.type === 'pon') || disrupt || dodge || jam || (cut && a.type === 'pon') || tomobiki || (teruStart && a.type === 'pon' && yakuhai)) && sh <= callCur && best === pass) {
       best = a;
       bestSh = sh;
     }

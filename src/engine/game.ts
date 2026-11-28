@@ -84,7 +84,8 @@ export type GameEvent =
   | { type: 'call'; seat: number; call: string }
   // target：能力作用在谁的摸牌上（没写就是发动能力的人自己）
   // moved：不是换下一张要摸的牌，是在摸牌以外的时刻挪了牌山里的牌（咲成刻时杠材的第四张落位）
-  | { type: 'ability'; seat: number; ability: string; text: string; target?: number; moved?: boolean }
+  // quiet：悄悄挪的，谁都察觉不到（咲还没感觉到的杠材）：界面上不出字、不放演出、不出声，只给能力痕迹记一笔
+  | { type: 'ability'; seat: number; ability: string; text: string; target?: number; moved?: boolean; quiet?: boolean }
   | { type: 'roundEnd'; result: RoundResult };
 
 export interface PlayerConfig {

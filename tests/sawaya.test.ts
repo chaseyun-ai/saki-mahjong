@@ -324,8 +324,8 @@ describe('狮子原爽', () => {
             if (!g.rulesBind(me, t)) return;
             const waits = g.waits(me);
             const hit = waits.includes(kindOf(g.players[t].drawn!));
-            // 牌山里已经没有她的和了牌时挡不了
-            if (!hit && !g.wall.live.some((x) => waits.includes(kindOf(x)))) return;
+            // 牌山里已经没有她的和了牌时挡不了；剩下的和了牌都被别人的能力锁着（比如咲的杠材第四张）时也换不过来
+            if (!hit && !g.wall.live.some((x) => waits.includes(kindOf(x)) && !g.wall.locked.has(x))) return;
             draws++;
             if (hit) hits++;
           });

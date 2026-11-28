@@ -185,7 +185,12 @@ export function playBrawl(chars: Character[], seed: number, stats: BrawlStats): 
       const was = lockPos.get(t);
       // 大星淡转角暗杠的第四张（和杠完要摸的和了牌）被鸣牌错开以后会跟着她挪（awai.ts 的 followCorner）
       const awaiFollows = who === 'awai' && g.abilityState.some((st, s) => g.abilities[s]?.id === 'awai' && ((st as { corner?: TileId }).corner === t || (st as { winKeep?: TileId }).winKeep === t));
-      if (was === undefined || was.who !== who || awaiFollows) lockPos.set(t, { pos: front + k, who });
+      // 宫永咲还没感觉到的杠材第四张（她自己看不见的那把锁）被鸣牌错开以后也会跟着她挪回原来的那一次摸牌（saki.ts 的 follow）；
+      // 感觉到以后换成看得见的锁，位置就锁死了，照样对账
+      const sakiFollows = g.abilityState.some(
+        (st, s) => g.abilities[s]?.id === 'saki' && who === `saki-hold-${s}` && ((st as { plans?: { tile: TileId; sensed: boolean }[] }).plans ?? []).some((p) => p.tile === t && !p.sensed),
+      );
+      if (was === undefined || was.who !== who || awaiFollows || sakiFollows) lockPos.set(t, { pos: front + k, who });
       else if (was.pos !== front + k) problem(`锁住的牌 ${t} 被挪了：第 ${was.pos} 张 → 第 ${front + k} 张（${who}）`);
     });
     for (const t of [...lockPos.keys()]) if (!g.wall.locked.has(t)) lockPos.delete(t);

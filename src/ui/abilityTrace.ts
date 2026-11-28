@@ -217,7 +217,9 @@ const NOTE_TEXT: Record<string, (who: string) => string> = {
   ...Object.fromEntries(
     MOON_PHASES.map((m) => [`koromo-${m.name}`, (who: string) => `今晚是${m.name}${m.icon}，月亮越圆${who}越强；别人的能力有 ${Math.round(KOROMO.resist * m.power * 100)}% 干扰不到她。`]),
   ),
-  'saki-杠的气息': (who) => `${who}手里成了刻子：第四张落在她摸牌的路上，从这一刻起她看得见它。`,
+  'saki-杠材落位': (who) => `${who}手里成了刻子：第四张悄悄落在她摸牌的路上，她自己还不知道在哪。`,
+  'saki-杠材跟着她': (who) => `有人鸣牌错开了牌序：${who}还没感觉到的杠材跟着挪回她的摸牌路上。`,
+  'saki-杠的气息': (who) => `${who}感觉到了杠材：第四张再过一两次摸牌就到她手里。从这一刻起位置锁死，谁鸣牌都可能把它错开。`,
   'saki-岭上开花': (who) => `${who}开杠，岭上牌正是她等的那一张。这张岭上牌配牌时就定好了，没有换过。`,
   'hatsumi-鬼门': (who) => `${who}坐北家：鬼门打开，配牌里东风、北风各两张。`,
   'hatsumi-里鬼门': (who) => `${who}把东风、北风都鸣了出来：里鬼门，西风、南风会接着来。`,

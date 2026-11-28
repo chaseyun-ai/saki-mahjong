@@ -15,8 +15,13 @@ import type { Ability } from './types';
 //   第二张是搭子牌、孤张牌：杠了现成的刻子摸到它，对子已经长成暗刻的话接着再杠，再摸第二张开花。
 //   开杠那一刻不换牌：杠了摸到的就是看到的那张。玩家和电脑都朝着“杠完正好听岭上那张”做牌
 // - 杠材：刻子形成之前，第四张在哪不显示、也不安排。手里成刻（或者碰出来）的那一刻，第四张还在牌山里的话，
-//   落到她的摸牌路上：配牌就有的刻子落在这一局她第 2–8 次摸牌，后来摸成（碰成）的落在之后第 3–6 次摸牌（范围里随机），
-//   从此看得见（透明、牌山前面投影）、不再动。别人鸣牌把它错开就错开
+//   悄悄落到她的摸牌路上（SAKI.kanDeal：配牌就有的刻子落在这一局她第几次摸牌；SAKI.kanDraw：后来摸成、碰成的落在之后第几次摸牌，
+//   范围里随机）。这时她自己也不知道它在哪，位置也没定死：别人鸣牌错开了牌序，它跟着挪回她的路上（还是她原来那一次摸牌）。
+//   离她还有一两次摸牌时，有 SAKI.sense 的机会提前感觉到它（杠的气息，提前几次按 SAKI.senseLead 随机）：
+//   从这一刻起它的位置锁死、看得见（透明、牌山前面投影），谁鸣牌（有意无意）都可能把它错开；没感觉到的一直跟着她，直到摸进手里。
+//   她控牌山被压住、削弱时（淡的高维领域、稳乃的深山，或者那张牌别人锁着）不安排也不跟着挪，第四张在自然的位置上，碰巧走到她路上离得近了照样感觉得到；
+//   恭子鸣牌封住她的那一小段时间里也不跟着挪（封印过了、她再摸牌时才挪回她路上，那时还没摸到的话）
+//   除了她自己，只有末原恭子看得见她感觉到的杠材（恭子可以鸣牌把它错开，见 ai.ts 里的恭子）
 // - 天意的手（看不见的引导）：配牌偏对子，偶尔带一两个现成的刻子（SAKI.dealTrip，第四张留在牌山里、不进岭上）；
 //   对子的另外两张留在牌山里（不发进别人的配牌）；对子容易长成刻子；
 //   有杠材、快做成的时候，容易摸到让手牌正好听岭上那张的牌
@@ -41,8 +46,14 @@ export const SAKI = {
   ],
   chain: 0.6, // 配牌有现成的刻子、另外还有对子时，这一局是连杠局的概率
   keepPairs: 1, // 配牌时把她对子的另外两张留在牌山里（发到别人配牌里的换出来）
-  kanDeal: [2, 8], // 配牌就有的刻子：第四张落在这一局她第几次摸牌上（这个范围里随机）
-  kanDraw: [3, 6], // 后来摸成、碰成的刻子：第四张落在她之后第几次摸牌上
+  // 杠材第四张悄悄落在她第几次摸牌上（这个范围里随机）。kanDeal：配牌就有的刻子，从这一局开头数；kanDraw：后来摸成、碰成的，从成刻那一刻数。
+  // 杠材改成跟着她走（别人鸣牌错不开）以后，原来的 [2,8]、[3,6] 岭上开花从 18.6%/局涨到 20.7%，挪远一档回到原来的水平：
+  // 随机对手 1200 半庄、同一批种子，原版 18.6%/局、平均顺位 1.59、一位 58.7%；现在 18.4%、1.53、60.8%
+  // （试过近的 2 次、远的 10–12 次那样拉开的：17.6%，近的杠得太早、开不了花）
+  kanDeal: [3, 11],
+  kanDraw: [4, 9],
+  sense: 0.5, // 提前感觉到杠材的机会（感觉不到的摸进手里才知道）
+  senseLead: [1, 2], // 提前感觉到时，离她还有几次摸牌（这个范围里随机）
   pairTile: 0.3, // 没立直时，对子长成刻子
   guide: 0.35, // 有杠材时，摸到让手牌往“听岭上那张”前进的牌
   guideWithin: 2, // 离“开杠就和”还差这么几张以内才引导
@@ -57,8 +68,8 @@ export const SAKI = {
   band: 500,
   pushBelow: 8000, // 比目标少这么多：天意发力
   calmAbove: 8000, // 比目标多这么多：收手
-  push: { kanDeal: [1, 6], kanDraw: [2, 4], pairTile: 0.5, guide: 0.6 },
-  calm: { kanDeal: [3, 10], kanDraw: [4, 8], pairTile: 0.12, guide: 0.15 },
+  push: { kanDeal: [2, 9], kanDraw: [3, 7], pairTile: 0.5, guide: 0.6 },
+  calm: { kanDeal: [4, 13], kanDraw: [5, 11], pairTile: 0.12, guide: 0.15 },
   // 加强版（选人页咲头像旁边的“标准 / 加强”切换，只管玩家自己用的咲；PlayerConfig.startForm）：暗里的助力更重、连杠局更多。
   // 随机对手 400 半庄：标准版岭上开花 18.3%/局、平均顺位 1.56、一位 63%；加强版 22.3%、1.43、70%。
   // （调到 5 费以前标准版是 pairTile 0.2、guide 0.22、chain 0.5：15.4%、1.75、50%，现在的标准版是那时的加强版）
@@ -108,9 +119,22 @@ function power(g: Game, seat: number) {
   return { ...base, pairTile: up.pairTile, guide: up.guide };
 }
 
+// 一张安排好的杠材（第四张）
+interface KanPlan {
+  tile: TileId;
+  // 离她还有几次摸牌时感觉到它。0：不提前感觉，摸进手里才知道
+  lead: number;
+  // 感觉到了：位置锁死，看得见
+  sensed: boolean;
+  // 安排进她的路上、跟着她走的。false：被压住、被削弱、别人锁着时没安排，第四张在自然的位置上（走到她路上离得近了照样感觉得到）
+  held: boolean;
+}
+
 interface SakiState {
   // 已经安排过第四张的杠材（一种牌只安排一次）
   placed?: Kind[];
+  // 还在牌山里的杠材第四张
+  plans?: KanPlan[];
 }
 const stateOf = (g: Game, seat: number) => g.abilityState[seat] as SakiState;
 
@@ -131,11 +155,49 @@ export function sakiKanKinds(g: Game, seat: number): Kind[] {
 // 她看见的牌都锁着，记着是她看见的（别人的锁可以同时在）
 const lockOf = (seat: number) => `saki-${seat}`;
 const mine = (g: Game, seat: number, t: TileId) => g.wall.locked.ownersOf(t).includes(lockOf(seat));
+// 安排好、还没感觉到的杠材也锁着（别人的能力挪不走），用另一把锁：她自己看不见
+const holdOf = (seat: number) => `saki-hold-${seat}`;
 
-// 牌山里她看得见的杠材第四张（成刻那一刻定下来的）
+// 还算数的杠材安排：第四张还在牌山里，她手里（副露里）还是那个刻子
+function livePlans(g: Game, seat: number): KanPlan[] {
+  const kinds = sakiKanKinds(g, seat);
+  return (stateOf(g, seat).plans ?? []).filter((p) => g.wall.live.includes(p.tile) && kinds.includes(kindOf(p.tile)));
+}
+
+// 不算数的安排清掉：摸走了、挪进王牌的；她拆了那个刻子（打掉一张、吃牌用掉）的，第四张不再是杠材，锁也松开
+function prune(g: Game, seat: number): void {
+  const st = stateOf(g, seat);
+  if (!st.plans?.length) return;
+  const keep = livePlans(g, seat);
+  for (const p of st.plans) {
+    if (keep.includes(p)) continue;
+    g.wall.locked.delete(p.tile, holdOf(seat));
+    g.wall.locked.delete(p.tile, lockOf(seat));
+  }
+  st.plans = keep;
+}
+
+// 牌山里她看得见的杠材第四张：感觉到的那几张
 export function sakiKanTiles(g: Game, seat: number): Set<TileId> {
   const placed = stateOf(g, seat).placed ?? [];
-  return new Set(g.wall.live.filter((t) => placed.includes(kindOf(t)) && mine(g, seat, t)));
+  const kinds = sakiKanKinds(g, seat);
+  return new Set(g.wall.live.filter((t) => placed.includes(kindOf(t)) && kinds.includes(kindOf(t)) && mine(g, seat, t)));
+}
+
+// 牌山里安排给她的杠材第四张（感觉到的、还没感觉到的都算）：电脑的咲照这个做牌（她信自己的刻子会长成杠），天意也照这个引导
+export function sakiKanComing(g: Game, seat: number): Set<TileId> {
+  return new Set([...livePlans(g, seat).map((p) => p.tile), ...sakiKanTiles(g, seat)]);
+}
+
+// 她感觉到的杠材里，照现在的牌序（没人再鸣牌）还是她摸的那几张：恭子要错开的就是这些
+export function sakiKanAhead(g: Game, seat: number): TileId[] {
+  return [...sakiKanTiles(g, seat)].filter((t) => g.drawerOf(g.wall.live.indexOf(t)) === seat);
+}
+
+// viewer 看不看得见座位 sakiSeat 的咲感觉到的杠材（和「杠的气息」）：她自己，和能力起作用的末原恭子
+export function sakiSenseSeenBy(g: Game, sakiSeat: number, viewer: number): boolean {
+  if (viewer === sakiSeat) return true;
+  return g.abilities[viewer]?.id === 'kyouko' && !!g.active(viewer);
 }
 
 // 她看得见的岭上牌（按摸的顺序）
@@ -199,10 +261,10 @@ export interface KanSource {
   ready: boolean; // 第四张已经在手里
 }
 
-// 她能开（或者等第四张来了就能开）的杠。counts 是手牌张数，wallOnly：第四张不在手里的，只算牌山里看得见第四张的
+// 她能开（或者等第四张来了就能开）的杠。counts 是手牌张数，wallOnly：第四张不在手里的，只算牌山里安排给她的（sakiKanComing）
 export function sakiKanSources(g: Game, seat: number, counts: readonly number[], wallOnly = true): KanSource[] {
   const p = g.players[seat];
-  const coming = new Set([...sakiKanTiles(g, seat)].map(kindOf));
+  const coming = new Set([...sakiKanComing(g, seat)].map(kindOf));
   const out: KanSource[] = [];
   for (let k = 0; k < 34; k++) {
     if (counts[k] < 3) continue;
@@ -362,42 +424,102 @@ function setLine(g: Game, seat: number): void {
 
 // ---------- 杠材 ----------
 
-// 手里成刻了（或者碰出来了）：第四张还在牌山里的话，落到她接下来某一次摸牌的位置上，从此看得见、不再动。
-// first：假设没人鸣牌，她下一次摸的是 live 的第几张。dealt：配牌就有的刻子（开局时）。被压住、削弱时不挪，在原来的位置现出来
+// 第四张换到 live[to]：她自己那把没感觉到的锁先松开再锁回去，别人锁着的牌（这张、那个位置上的）不动
+function moveHeld(g: Game, seat: number, t: TileId, to: number): boolean {
+  const w = g.wall;
+  const at = w.live.indexOf(t);
+  if (at < 0 || to < 0 || to >= w.live.length - 1) return false;
+  if (at === to) return true;
+  w.locked.delete(t, holdOf(seat));
+  const ok = w.swapLive(at, to);
+  w.locked.add(t, holdOf(seat));
+  return ok;
+}
+
+// 离她还有几次摸牌时感觉到它：没感觉到的、照现在的牌序在她路上的，离得够近就感觉到了，从此锁死、看得见。
+// first：她下一次摸的是 live 的第几张（假设没人鸣牌）
+function sense(g: Game, seat: number, first: number): void {
+  const w = g.wall;
+  for (const p of livePlans(g, seat)) {
+    if (p.sensed || p.lead <= 0) continue;
+    const at = w.live.indexOf(p.tile);
+    if (at < first || (at - first) % 4 !== 0 || (at - first) / 4 + 1 > p.lead) continue;
+    p.sensed = true;
+    w.locked.delete(p.tile, holdOf(seat));
+    w.locked.add(p.tile, lockOf(seat));
+    g.emit({ type: 'ability', seat, ability: 'saki', text: '杠的气息', moved: true });
+  }
+}
+
+// 牌序错开了：还没感觉到的杠材跟着挪回她的路上，还是她原来的那一次摸牌。
+// from、to：错开前、错开后她下一次摸的是 live 的第几张。被压住时挪不动（淡的高维领域）
+function follow(g: Game, seat: number, from: number, to: number): void {
+  const w = g.wall;
+  if (g.quelled(seat)) return;
+  const want: { tile: TileId; j: number }[] = [];
+  for (const p of livePlans(g, seat)) {
+    if (p.sensed || !p.held) continue;
+    if (!w.locked.ownersOf(p.tile).includes(holdOf(seat))) w.locked.add(p.tile, holdOf(seat));
+    const at = w.live.indexOf(p.tile);
+    // 她原来的第几次摸牌（本来就不在她路上的，算最近的那一次）
+    const n = Math.max(0, Math.round((at - from) / 4));
+    const j = to + 4 * n;
+    if (j !== at) want.push({ tile: p.tile, j });
+  }
+  // 削弱（稳乃的深山）按一次发动算：真要挪的时候才掷
+  if (!want.length || g.damped(seat)) return;
+  let moved = false;
+  // 那个位置被别人锁着：往后、往前挪一次摸牌
+  for (const { tile, j } of want) if ([j, j + 4, j - 4].some((x) => x >= to && moveHeld(g, seat, tile, x))) moved = true;
+  if (moved) g.emit({ type: 'ability', seat, ability: 'saki', text: '杠材跟着她', moved: true, quiet: true });
+}
+
+// 手里成刻了（或者碰出来了）：第四张还在牌山里的话，悄悄落到她接下来某一次摸牌的位置上，锁着（别人的能力挪不走），她自己还看不见。
+// first：假设没人鸣牌，她下一次摸的是 live 的第几张。dealt：配牌就有的刻子（开局时）。
+// 别人锁着的（看见了、预定了）、被压住、被削弱时不安排：第四张照自然的位置走，也不跟着她；碰巧走到她路上、离得近了照样感觉得到
 function placeKan(g: Game, seat: number, first: number, dealt = false): void {
   const st = stateOf(g, seat);
   st.placed ??= [];
+  st.plans ??= [];
   const w = g.wall;
+  let moved = false;
   for (const k of sakiKanKinds(g, seat)) {
     if (st.placed.includes(k)) continue;
     st.placed.push(k);
     const at = w.live.findIndex((t) => kindOf(t) === k);
     if (at < 0) continue;
     const t = w.live[at];
+    const [near1, near2] = SAKI.senseLead;
+    const plan: KanPlan = { tile: t, lead: g.rng.chance(SAKI.sense) ? near1 + g.rng.int(near2 - near1 + 1) : 0, sensed: false, held: false };
+    st.plans.push(plan);
+    if (w.locked.has(t) || g.quelled(seat) || g.damped(seat)) continue;
     const pw = power(g, seat);
     const [lo, hi] = dealt ? pw.kanDeal : pw.kanDraw;
     // 本来就在她这几次摸牌的路上：不动
     const near = at >= first && (at - first) % 4 === 0 && (at - first) / 4 < hi;
-    if (!near && !w.locked.has(t) && !g.quelled(seat) && !g.damped(seat)) {
+    if (!near) {
       const n = lo + g.rng.int(hi - lo + 1);
       // 抽到的那一次摸牌的位置换不了（锁着、牌山不够长）：先在范围里往近处、往远处找，再出范围找
       const down = (a: number, b: number) => Array.from({ length: Math.max(0, a - b + 1) }, (_, i) => a - i);
       const tries = [n, ...down(n - 1, lo), ...down(hi, n + 1).reverse(), ...down(lo - 1, 1), hi + 1, hi + 2];
-      for (const d of tries) {
+      // 一个位置也换不进去：不安排
+      const put = (d: number) => {
         const j = first + 4 * (d - 1);
-        if (j >= w.live.length - 1) continue;
-        if (w.swapLive(at, j)) break;
-      }
+        return j < w.live.length - 1 && w.swapLive(at, j);
+      };
+      if (!tries.some(put)) continue;
+      moved = true;
     }
-    w.locked.add(t, lockOf(seat));
-    g.emit({ type: 'ability', seat, ability: 'saki', text: '杠的气息', moved: true });
+    w.locked.add(t, holdOf(seat));
+    plan.held = true;
   }
+  if (moved) g.emit({ type: 'ability', seat, ability: 'saki', text: '杠材落位', moved: true, quiet: true });
 }
 
 export const sakiAbility: Ability = {
   id: 'saki',
   name: '岭上开花',
-  description: `岭上的线：四张岭上牌配牌时就定好、一直看得见（鼠标移到岭上牌上投影出来），开杠时不会变，杠了摸到的就是看到的那张；越靠前的越贴着她的配牌（搭子缺的那张、孤张的同种牌），靠后的会混进字牌、杂牌；配牌有现成刻子的局，有时第一张是她另一个对子的同种牌，可以连着开两杠。朝着“杠完正好听岭上那张”做牌，开杠就是岭上开花。杠材：手里成刻（或碰出来）时，牌山里的第四张落到她的摸牌路上（配牌就有的刻子：这一局第 ${SAKI.kanDeal[0]}–${SAKI.kanDeal[1]} 次摸牌；后来成的：之后第 ${SAKI.kanDraw[0]}–${SAKI.kanDraw[1]} 次摸牌），变透明、牌山前面投影出牌面；别人鸣牌会把它错开。天意的手：配牌偏对子，偶尔带现成的刻子，对子容易长成刻子，快做成时容易摸到要的牌。淡的时间迟滞只压到 ${SAKI.awaiLag} 向听。天意：往正负零（返点：${SAKI.base} 点起是 ${SAKI.target - SAKI.band}–${SAKI.target + SAKI.band}）打，落后 ${SAKI.pushBelow} 以上时天意发力，领先 ${SAKI.calmAbove} 以上收手；起始点数不同时这些都按比例换算：50000 点起的正负零是 ${sakiZero(50000).target}，100000 点起（团体赛也是）是 ${sakiZero(100000).target}。她的杠一般不给自己加宝牌、里宝牌（岭上的赤宝牌照拿）。自己用她时，选人页头像上可以切到“加强”：对子更容易成刻、快成时更容易摸到要的牌、连杠局更多。`,
+  description: `岭上的线：四张岭上牌配牌时就定好、一直看得见（鼠标移到岭上牌上投影出来），开杠时不会变，杠了摸到的就是看到的那张；越靠前的越贴着她的配牌（搭子缺的那张、孤张的同种牌），靠后的会混进字牌、杂牌；配牌有现成刻子的局，有时第一张是她另一个对子的同种牌，可以连着开两杠。朝着“杠完正好听岭上那张”做牌，开杠就是岭上开花。杠材：手里成刻（或碰出来）时，牌山里的第四张悄悄落到她的摸牌路上（配牌就有的刻子：这一局第 ${SAKI.kanDeal[0]}–${SAKI.kanDeal[1]} 次摸牌；后来成的：之后第 ${SAKI.kanDraw[0]}–${SAKI.kanDraw[1]} 次摸牌），她自己也不知道在哪，别人鸣牌错开了牌序它也跟着她走；离她还有 ${SAKI.senseLead[0]}–${SAKI.senseLead[1]} 次摸牌时，有 ${Math.round(SAKI.sense * 100)}% 的机会提前感觉到（杠的气息）：从这一刻起它变透明、牌山前面投影出牌面，位置锁死，谁鸣牌都可能把它错开。除了她自己，只有末原恭子看得见她感觉到的杠材。天意的手：配牌偏对子，偶尔带现成的刻子，对子容易长成刻子，快做成时容易摸到要的牌。淡的时间迟滞只压到 ${SAKI.awaiLag} 向听。天意：往正负零（返点：${SAKI.base} 点起是 ${SAKI.target - SAKI.band}–${SAKI.target + SAKI.band}）打，落后 ${SAKI.pushBelow} 以上时天意发力，领先 ${SAKI.calmAbove} 以上收手；起始点数不同时这些都按比例换算：50000 点起的正负零是 ${sakiZero(50000).target}，100000 点起（团体赛也是）是 ${sakiZero(100000).target}。她的杠一般不给自己加宝牌、里宝牌（岭上的赤宝牌照拿）。自己用她时，选人页头像上可以切到“加强”：对子更容易成刻、快成时更容易摸到要的牌、连杠局更多。`,
 
   lagShanten: SAKI.awaiLag,
 
@@ -413,16 +535,35 @@ export const sakiAbility: Ability = {
     // 配牌时被深山削弱、线没排成：岭上牌照样看得见，看见了就不再变
     for (const t of g.wall.rinshan) g.wall.locked.add(t, lockOf(seat));
     // 配牌就有暗刻
-    placeKan(g, seat, (seat - g.dealer + 4) % 4, true);
+    const first = (seat - g.dealer + 4) % 4;
+    placeKan(g, seat, first, true);
+    sense(g, seat, first);
   },
 
-  // 摸成了刻子：打完这张，别人各摸一张，她再摸的是 live[3]
+  // 打完这张，别人各摸一张，她再摸的是 live[3]：
+  // 没感觉到的杠材不在这条路上（她被封住时有人鸣牌错开了）就挪回来，摸成了刻子就安排第四张（岭上摸成的不安排），离得近了就感觉到
   afterDraw(g, seat) {
+    prune(g, seat);
+    follow(g, seat, 3, 3);
     if (!g.rinshanDraw) placeKan(g, seat, 3);
+    sense(g, seat, 3);
   },
 
+  // 打掉一张刻子的牌：那个刻子拆了，第四张不再是杠材
+  afterDiscard(g, seat) {
+    prune(g, seat);
+  },
+
+  // 吃、碰、大明杠错开了牌序：鸣牌前她下一次摸的是打牌的人下家起第几张，鸣牌后是鸣牌的人下家起第几张。
+  // 暗杠、加杠不错开（开杠的人摸岭上牌，打完照样是他的下家摸）
   onCall(g, seat, caller, call) {
-    if (caller === seat && call === '碰') placeKan(g, seat, 3);
+    const d = g.lastDiscard?.seat;
+    if (caller === seat) prune(g, seat);
+    if ((call === '吃' || call === '碰' || call === '杠') && d !== undefined && d !== caller) follow(g, seat, (seat - d + 3) % 4, (seat - caller + 3) % 4);
+    if (caller === seat && call === '碰') {
+      placeKan(g, seat, 3);
+      sense(g, seat, 3);
+    }
   },
 
   beforeDraw(g: Game, seat: number, rinshan: boolean) {

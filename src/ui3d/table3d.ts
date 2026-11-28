@@ -1579,6 +1579,8 @@ export class Table3D {
         }
       }
     } else if (e.type === 'ability') {
+      // 悄悄挪的（咲还没感觉到的杠材）、咲自己心里的杠的气息：桌上谁都没反应
+      if (e.quiet || (e.ability === 'saki' && e.text === '杠的气息')) return;
       // 衣摸到了海底牌：这一张不照常飞，从海里捞上来
       if (e.ability === 'koromo' && e.text === '海底自摸') this.startScoop(g, e.seat);
       // 咲开杠、岭上那张正好和：记下来，等她摸这张岭上牌时牌上先亮一下

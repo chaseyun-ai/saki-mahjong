@@ -3,6 +3,7 @@ import { CHARACTERS as ALL } from '../src/abilities/characters';
 
 // 原来的四个人：咲、玄、怜、和
 const CHARACTERS = ALL.slice(0, 4);
+import { sakiSenseSeenBy } from '../src/abilities/saki';
 import { chooseAction } from '../src/ai/ai';
 import { Game, GameEvent } from '../src/engine/game';
 import { foresee } from '../src/ui/foresee';
@@ -28,7 +29,10 @@ describe('看下一巡', () => {
             : e.type === 'call'
               ? [{ kind: 'call', seat: e.seat, call: e.call }]
               : e.type === 'ability'
-                ? [{ kind: 'ability', seat: e.seat, text: e.text }]
+                ? // 怜察觉不到的不算：悄悄挪的（咲还没感觉到的杠材）、咲的杠的气息（只有咲自己和末原恭子察觉得到）
+                  e.quiet || (e.ability === 'saki' && e.text === '杠的气息' && !sakiSenseSeenBy(g, e.seat, toki))
+                  ? []
+                  : [{ kind: 'ability', seat: e.seat, text: e.text }]
                 : e.type === 'draw' && e.seat === toki
                   ? [{ kind: 'draw', tile: g.players[toki].drawn }]
                   : e.type === 'roundEnd'

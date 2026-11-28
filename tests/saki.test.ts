@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { CHARACTERS } from '../src/abilities/characters';
-import { SAKI, bloomGap, sakiKanKinds, sakiKanOk, sakiKanTiles, sakiLine, sakiMood, sakiRinshan, sakiSeesThrough, sakiStrong, sakiZero } from '../src/abilities/saki';
+import { SAKI, bloomGap, sakiKanAhead, sakiKanComing, sakiKanKinds, sakiKanOk, sakiKanTiles, sakiLine, sakiMood, sakiRinshan, sakiSeesThrough, sakiSenseSeenBy, sakiStrong, sakiZero } from '../src/abilities/saki';
+import type { Ability } from '../src/abilities/types';
 import { chooseAction } from '../src/ai/ai';
 import { Game } from '../src/engine/game';
-import { kindOf, parseKinds, parseTiles, toCounts } from '../src/engine/tiles';
+import { Rng } from '../src/engine/rng';
+import { shanten } from '../src/engine/shanten';
+import { type TileId, kindOf, parseKinds, parseTiles, toCounts } from '../src/engine/tiles';
 
 const byId = (id: string) => CHARACTERS.find((c) => c.id === id)!;
 
@@ -79,51 +82,212 @@ describe('宫永咲', () => {
     expect(rinshanWins).toBeGreaterThan(wins * 0.1);
   }, 120000);
 
-  it('杠材：成刻之前不显示；成刻那一刻第四张落在她摸牌的路上，之后不再动', () => {
-    let shown = 0;
-    let onPath = 0;
-    for (let seed = 1; seed <= 12; seed++) {
+  it('杠材：成刻之前不显示；成刻以后悄悄落在她的路上（别人鸣牌也跟着她走）；感觉到时离她 1–2 次摸牌，之后锁死不动', () => {
+    let hiddenChecks = 0;
+    let hiddenOnPath = 0;
+    let sensed = 0;
+    let senseNear = 0;
+    let reached = 0;
+    let reachedSensed = 0;
+    for (let seed = 1; seed <= 24; seed++) {
       play(seed, ['saki', 'nodoka', 'mihoko', 'hisa'], (g, me) => {
-        // 看得见的第四张：它在牌山里从头数第几张（摸走的也算），现出来以后不该变
-        const where = new Map<number, number>();
-        // 刚现出来、还没看过在不在她路上的（等下一次有人打牌时看：那一刻谁接着摸是定的）
-        let fresh: number[] = [];
-        const check = () => {
+        // 看得见的第四张：它在牌山里从头数第几张（摸走的也算），感觉到以后不该变
+        const where = new Map<TileId, number>();
+        // 这一局安排给她的、感觉到的
+        const planned = new Set<TileId>();
+        const felt = new Set<TileId>();
+        // 刚感觉到、还没量过离她多远的（等下一次有人打牌时量：那一刻谁接着摸是定的）
+        let fresh: TileId[] = [];
+        g.onEvent((e) => {
+          if (e.type === 'roundStart') {
+            where.clear();
+            planned.clear();
+            felt.clear();
+            fresh = [];
+          }
+          if (e.type === 'roundEnd') return;
           const w = g.wall;
-          const kinds = sakiKanKinds(g, me);
-          for (const t of sakiKanTiles(g, me)) {
+          const seen = sakiKanTiles(g, me);
+          const coming = sakiKanComing(g, me);
+          for (const t of coming) planned.add(t);
+          for (const t of seen) {
+            // 看得见的是她的杠材（手里成刻或者碰了），安排给她的
+            expect(coming.has(t)).toBe(true);
+            expect(sakiKanKinds(g, me)).toContain(kindOf(t));
             const at = w.frontDrawn + w.live.indexOf(t);
             if (!where.has(t)) {
               where.set(t, at);
-              shown++;
-              // 现出来的那一刻是她的杠材（手里成刻或者碰了）
-              expect(kinds).toContain(kindOf(t));
+              felt.add(t);
               fresh.push(t);
+              sensed++;
             }
             expect(at).toBe(where.get(t));
           }
           // 没成刻的牌不显示
-          for (const t of w.live) if (!where.has(t)) expect(sakiKanTiles(g, me).has(t)).toBe(false);
-        };
-        g.onEvent((e) => {
-          if (e.type === 'roundStart') {
-            where.clear();
-            fresh = [];
-          }
+          for (const t of w.live) if (!where.has(t)) expect(seen.has(t)).toBe(false);
           if (e.type === 'discard') {
-            for (const t of fresh) if (g.wall.live.includes(t) && (e.seat + 1 + g.wall.live.indexOf(t)) % 4 === me) onPath++;
+            // 刚感觉到的：照现在的牌序，她再摸一两次就摸到
+            for (const t of fresh) {
+              const at = w.live.indexOf(t);
+              if (at < 0) continue;
+              let n = 0;
+              for (let j = 0; j <= at; j++) if ((e.seat + 1 + j) % 4 === me) n++;
+              if ((e.seat + 1 + at) % 4 === me && n >= 1 && n <= SAKI.senseLead[1]) senseNear++;
+            }
             fresh = [];
+            // 还没感觉到的：一直在她的路上
+            for (const t of coming) {
+              if (seen.has(t)) continue;
+              hiddenChecks++;
+              if ((e.seat + 1 + w.live.indexOf(t)) % 4 === me) hiddenOnPath++;
+            }
           }
-          // 成刻那一下发「杠的气息」，那一刻就看得见了
-          if (e.type !== 'roundEnd') check();
+          if (e.type === 'draw' && e.seat === me && !g.rinshanDraw && planned.has(g.players[me].drawn!)) {
+            reached++;
+            if (felt.has(g.players[me].drawn!)) reachedSensed++;
+          }
         });
       });
     }
-    console.log({ shown, onPath });
-    expect(shown).toBeGreaterThan(20);
-    // 现出来时都在她摸牌的路上（刚好被别人锁着、挪不了的除外）
-    expect(onPath).toBeGreaterThan(shown * 0.9);
+    console.log({ hiddenChecks, hiddenOnPath, sensed, senseNear, reached, reachedSensed });
+    expect(sensed).toBeGreaterThan(40);
+    expect(hiddenChecks).toBeGreaterThan(400);
+    // 没感觉到的杠材别人鸣牌也错不开（刚好被别人锁着、挪不了的除外）
+    expect(hiddenOnPath).toBeGreaterThan(hiddenChecks * 0.97);
+    // 感觉到的那一刻离她 1–2 次摸牌
+    expect(senseNear).toBeGreaterThan(sensed * 0.9);
+    // 一半的杠材能提前感觉到；感觉到的锁死了、鸣牌会错开一些，所以她摸到的里面略少于一半是提前感觉到的
+    expect(reached).toBeGreaterThan(80);
+    expect(reachedSensed / reached).toBeGreaterThan(0.25);
+    expect(reachedSensed / reached).toBeLessThan(0.65);
   }, 120000);
+
+  it('控牌山被压住时：杠材不安排、不跟着她走（第四张在自然的位置上），碰巧走到她路上、离得近了照样感觉得到', () => {
+    // 一直压着别人控牌山的能力（淡的高维领域那样）
+    const quell: Ability = { id: 'quell-test', name: '压住', description: '', quells: () => true };
+    const ids = ['saki', 'nodoka', 'mihoko', 'hisa'];
+    let held = 0;
+    let coming = 0;
+    let sensed = 0;
+    let near = 0;
+    for (let seed = 1; seed <= 24; seed++) {
+      const seats = ids.map(byId);
+      const g = new Game({ seed, players: seats.map((c, i) => ({ name: c.id, ability: i === 2 ? quell : c.ability })) });
+      const me = 0;
+      const felt = new Set<TileId>();
+      // 刚感觉到、还没量过离她多远的（等下一次有人打牌时量：那一刻谁接着摸是定的）
+      let fresh: TileId[] = [];
+      g.onEvent((e) => {
+        if (e.type === 'roundStart') {
+          felt.clear();
+          fresh = [];
+        }
+        if (e.type === 'roundEnd') return;
+        const w = g.wall;
+        for (const t of w.live) if (w.locked.ownersOf(t).some((o) => o.startsWith('saki-hold'))) held++;
+        const all = sakiKanComing(g, me);
+        coming += all.size;
+        for (const t of sakiKanTiles(g, me)) {
+          expect(all.has(t)).toBe(true);
+          if (felt.has(t)) continue;
+          felt.add(t);
+          fresh.push(t);
+          sensed++;
+        }
+        if (e.type === 'discard') {
+          // 感觉到的：照现在的牌序是她摸，再摸一两次就到
+          for (const t of fresh) {
+            const at = w.live.indexOf(t);
+            let n = 0;
+            for (let j = 0; j <= at; j++) if ((e.seat + 1 + j) % 4 === me) n++;
+            if (at >= 0 && (e.seat + 1 + at) % 4 === me && n >= 1 && n <= SAKI.senseLead[1]) near++;
+          }
+          fresh = [];
+        }
+      });
+      let steps = 0;
+      while (g.phase !== 'gameEnd' && ++steps < 20000) {
+        if (g.phase === 'roundEnd') {
+          g.nextRound();
+          continue;
+        }
+        const s = g.waitingSeats()[0];
+        g.act(s, chooseAction(g, s, seats[s].ai));
+      }
+    }
+    console.log({ held, coming, sensed, near });
+    // 一张也没安排（没有她那把悄悄的锁），可是成了刻子的第四张还记着
+    expect(held).toBe(0);
+    expect(coming).toBeGreaterThan(100);
+    expect(sensed).toBeGreaterThan(3);
+    expect(near).toBeGreaterThan(sensed * 0.8);
+  }, 120000);
+
+  it('感觉到的杠材：只有她自己和能力起作用的末原恭子看得见', () => {
+    const ids = ['saki', 'kyouko', 'nodoka', 'mihoko'];
+    const g = new Game({ seed: 1, players: ids.map(byId).map((c) => ({ name: c.id, ability: c.ability })) });
+    expect(sakiSenseSeenBy(g, 0, 0)).toBe(true);
+    expect(sakiSenseSeenBy(g, 0, 1)).toBe(true);
+    expect(sakiSenseSeenBy(g, 0, 2)).toBe(false);
+    expect(sakiSenseSeenBy(g, 0, 3)).toBe(false);
+  });
+
+  it('末原恭子：咲感觉到的杠材还在咲的路上时，鸣一手不退向听的牌把它错开；退向听的不鸣', () => {
+    let chances = 0;
+    let keepable = 0;
+    let dodged = 0;
+    let retreat = 0;
+    let stolen = 0;
+    for (let seed = 1; seed <= 16; seed++) {
+      const seats = new Rng(seed).shuffle(['saki', 'kyouko', 'nodoka', 'hisa']).map(byId);
+      const g = new Game({ seed, format: 'south', players: seats.map((c) => ({ name: c.id, ability: c.ability })) });
+      const me = seats.findIndex((c) => c.id === 'saki');
+      const ky = seats.findIndex((c) => c.id === 'kyouko');
+      const felt = new Set<TileId>();
+      g.onEvent((e) => {
+        if (e.type === 'roundStart') felt.clear();
+        for (const t of sakiKanTiles(g, me)) felt.add(t);
+        if (e.type === 'draw' && e.seat !== me && !g.rinshanDraw && felt.has(g.players[e.seat].drawn!)) stolen++;
+      });
+      let steps = 0;
+      while (g.phase !== 'gameEnd' && ++steps < 20000) {
+        if (g.phase === 'roundEnd') {
+          g.nextRound();
+          continue;
+        }
+        const s = g.waitingSeats()[0];
+        const style = s === ky ? { ...seats[s].ai, mistakeRate: 0 } : seats[s].ai;
+        if (s === ky && g.phase === 'calls' && g.callKind === 'discard' && sakiKanAhead(g, me).length > 0) {
+          const p = g.players[s];
+          const cur = shanten(toCounts(p.hand), p.melds.length);
+          const after = (a: { tiles: TileId[] }) => {
+            const c = toCounts(p.hand);
+            for (const t of a.tiles) c[kindOf(t)]--;
+            return shanten(c, p.melds.length + 1);
+          };
+          const calls = g.legalActions(s).filter((a) => a.type === 'pon' || a.type === 'chi');
+          if (calls.length) {
+            chances++;
+            const keep = calls.some((a) => (a.type === 'pon' || a.type === 'chi') && after(a) <= cur);
+            if (keep) keepable++;
+            const a = chooseAction(g, s, style);
+            if (a.type === 'pon' || a.type === 'chi') {
+              if (keep) dodged++;
+              if (after(a) > cur) retreat++;
+            }
+            g.act(s, a);
+            continue;
+          }
+        }
+        g.act(s, chooseAction(g, s, style));
+      }
+    }
+    console.log({ chances, keepable, dodged, retreat, stolen });
+    expect(keepable).toBeGreaterThan(10);
+    expect(dodged).toBeGreaterThan(keepable * 0.9);
+    expect(retreat).toBe(0);
+    expect(stolen).toBeGreaterThan(0);
+  }, 180000);
 
   it('配牌偏对子：没人动她配牌时，配牌至少 2 个对子', () => {
     let deals = 0;
@@ -145,7 +309,7 @@ describe('宫永咲', () => {
     expect(paired).toBeGreaterThan(deals * 0.9);
   }, 60000);
 
-  it('配牌偶尔带现成的刻子：比自然发牌（约 9%）多，但不是每局都有；第四张开局就落在牌山里现出来（连杠局里第二个刻子的第四张在岭上第一张）', () => {
+  it('配牌偶尔带现成的刻子：比自然发牌（约 9%）多，但不是每局都有；第四张开局就悄悄安排进牌山（连杠局里第二个刻子的第四张在岭上第一张）', () => {
     let deals = 0;
     let one = 0;
     let two = 0;
@@ -166,7 +330,7 @@ describe('宫永咲', () => {
           deals++;
           if (kinds.length >= 1) one++;
           if (kinds.length >= 2) two++;
-          const seen = [...sakiKanTiles(g, me)].map(kindOf);
+          const seen = [...sakiKanComing(g, me)].map(kindOf);
           // 进了岭上的第四张：只会是连杠局的第一张岭上牌，而且另外还有一个刻子留在牌山里
           const inRinshan = kinds.filter((k) => g.wall.rinshan.some((t) => kindOf(t) === k));
           expect(inRinshan.length).toBeLessThanOrEqual(Math.max(0, kinds.length - 1));
@@ -184,7 +348,7 @@ describe('宫永咲', () => {
     expect(one / deals).toBeGreaterThan(0.15);
     expect(one / deals).toBeLessThan(0.4);
     expect(two / deals).toBeLessThan(0.1);
-    // 第四张被别人抓进配牌、翻成宝牌指示牌的时候现不出来，其余的开局就看得见
+    // 第四张被别人抓进配牌、翻成宝牌指示牌的时候安排不了，其余的开局就安排好
     expect(shown).toBeGreaterThan(trips * 0.7);
   }, 180000);
 
@@ -228,34 +392,35 @@ describe('宫永咲', () => {
     expect(junk3).toBeLessThan(deals);
   }, 180000);
 
-  it('第四张落在哪：配牌就有的刻子在这一局第 2–8 次摸牌，后来成的在之后第 3–6 次摸牌', () => {
+  it(`第四张落在哪：配牌就有的刻子在这一局第 ${SAKI.kanDeal[0]}–${SAKI.kanDeal[1]} 次摸牌，后来成的在之后第 ${SAKI.kanDraw[0]}–${SAKI.kanDraw[1]} 次摸牌`, () => {
     const dealt = { n: 0, ok: 0 };
     const later = { n: 0, ok: 0 };
     for (let seed = 1; seed <= 30; seed++) {
       play(seed, ['saki', 'nodoka', 'mihoko', 'hisa'], (g, me) => {
-        let draws = -1;
+        let fresh = false;
         const known = new Set<number>();
-        g.onEvent((e) => {
-          if (e.type === 'roundStart') {
-            draws = 0;
-            known.clear();
-          }
-          if (draws < 0) return;
-          if (e.type === 'draw') draws++;
-          if (e.type !== 'ability' || e.seat !== me || e.text !== '杠的气息' || sakiMood(g, me) !== 'even') return;
-          // 开局（还没人摸牌）：她第一次摸的是 live 的第 (座位 − 庄家) 张；摸完牌、碰完：下一次摸的是 live[3]
-          const start = draws === 0;
-          const first = start ? (me - g.dealer + 4) % 4 : 3;
-          for (const t of sakiKanTiles(g, me)) {
+        const measure = (first: number, bonus: number, bucket: { n: number; ok: number }, [lo, hi]: number[]) => {
+          for (const t of sakiKanComing(g, me)) {
             if (known.has(t)) continue;
             known.add(t);
-            const at = g.wall.live.indexOf(t);
-            const [lo, hi] = start ? SAKI.kanDeal : SAKI.kanDraw;
-            const d = (at - first) / 4 + 1;
-            const bucket = start ? dealt : later;
+            if (sakiMood(g, me) !== 'even') continue;
+            const d = (g.wall.live.indexOf(t) - first) / 4 + 1 + bonus;
             bucket.n++;
             if (Number.isInteger(d) && d >= lo && d <= hi) bucket.ok++;
           }
+        };
+        g.onEvent((e) => {
+          if (e.type === 'roundStart') {
+            fresh = true;
+            known.clear();
+          }
+          // 开局：庄家摸完第一张时量。她下一次摸的是 live 的第 (座位 − 庄家 − 1) 张；她坐庄的话这一张已经是她第 1 次摸牌
+          if (e.type === 'draw' && fresh) {
+            fresh = false;
+            measure((me - g.dealer + 3) % 4, me === g.dealer ? 1 : 0, dealt, SAKI.kanDeal);
+          }
+          // 摸成、碰成以后打牌时量：她下一次摸的是 live[3]
+          if (e.type === 'discard' && e.seat === me) measure(3, 0, later, SAKI.kanDraw);
         });
       });
     }

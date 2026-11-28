@@ -1,3 +1,4 @@
+import { sakiSenseSeenBy } from '../abilities/saki';
 import type { Game, GameEvent } from '../engine/game';
 import { audio, duckMusic } from './audioBus';
 import { playDraw, playDrawGame, playGameStart, playMyWin, playPrompt, playRank, playTally, playTenpai, playUiTick } from './jingles';
@@ -96,7 +97,9 @@ export function soundtrackEvent(e: GameEvent, g: Game, s: Scene): void {
     }
   } else if (e.type === 'ability') {
     // 换别人牌的那种悄悄发动的不压；同一个能力一局里只压第一次（之后只出小字，不放切入）
-    if (e.target !== undefined && e.target !== e.seat) return;
+    if (e.quiet || (e.target !== undefined && e.target !== e.seat)) return;
+    // 咲的杠的气息：只有她自己和末原恭子察觉得到
+    if (e.ability === 'saki' && e.text === '杠的气息' && !sakiSenseSeenBy(g, e.seat, s.me)) return;
     const key = `${e.seat}-${e.text}`;
     if (round.ducked.has(key)) return;
     round.ducked.add(key);

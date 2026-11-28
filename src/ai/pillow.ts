@@ -551,6 +551,8 @@ export class PillowSearch {
       if (this.result.acts >= this.maxActs) break;
       if (c.phase === 'calls') {
         const mine = watch && c.lastDiscard?.seat === seat && c.callKind === 'discard';
+        const melds = c.players[seat].melds.length;
+        const stepsBefore = steps.length;
         for (const s of c.waitingSeats()) {
           if (s === seat) decide();
           else {
@@ -560,6 +562,10 @@ export class PillowSearch {
             this.result.acts++;
           }
         }
+        // 她要吃（碰）的牌被别人碰走了：没鸣成的那一手不进路线。照路线打时按她打了几张、鸣了几组数到第几步，
+        // 留着这一手的话之后每一步都错开一格，路线就乱了
+        const last = steps[steps.length - 1];
+        if (steps.length > stepsBefore && last && isCall(last.act) && c.players[seat].melds.length === melds) steps.length = stepsBefore;
         if (mine) {
           if (!called) return true;
           watch = false;

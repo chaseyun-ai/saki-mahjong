@@ -12,7 +12,7 @@ import { NELLY_COUNT, NELLY_CURVE_NOTE, NELLY_WAVE, nellyBlocked, nellyCurve, ne
 import { type CurveView, curveMiniSvg, curvePanelSvg, initCurveDrag, knightBreakFx, knightBreakOf, knightsRowHtml, slotName } from './nellyWave';
 import { CUTIN, CUTIN_TIME, playAwaiCutIn, preloadAwaiCutIn } from '../ui3d/awaiCutIn';
 import { awaiCornerKan, awaiDomainOn, awaiFields, awaiKanUra, awaiKanUraHit, awaiSourceOn, awaiStars, awaiWaveTiles } from '../abilities/awai';
-import { sakiKanKinds, sakiKanTiles, sakiRinshan, sakiSeesThrough } from '../abilities/saki';
+import { sakiKanKinds, sakiKanTiles, sakiRinshan, sakiSeesThrough, sakiSenseSeenBy } from '../abilities/saki';
 import { mihokoEyeOpen } from '../abilities/mihoko';
 import { shiromiRipple } from '../abilities/shiromi';
 import { MAYOIGA_FX } from '../ui3d/mayoigaFx';
@@ -1611,6 +1611,9 @@ export class App {
       // 玄打出宝牌、能力失效时出一行小字。咲的杠的气息、岭上开花：这一局第一次放切入，之后只出小字
       // 控场能力换掉别人要摸的牌：悄悄换，结算时能力痕迹里再讲
       // （淡的高维领域、加速驱动例外：2D 牌桌上那一家的头像闪一下封印 / 粉光；3D、2.5D 在牌桌里放）
+      // 悄悄挪的（咲还没感觉到的杠材）：谁都察觉不到。咲的「杠的气息」只有她自己和末原恭子看得见
+      if (e.quiet) return;
+      if (e.ability === 'saki' && e.text === '杠的气息' && !sakiSenseSeenBy(this.game!, e.seat, this.me)) return;
       // 涅莉（运势曲线版）的七姐妹：骑士只有她自己看得见。她的画面里，骑士在被挡的那一家前面现身、照打碎的人碎掉；
       // 被挡的是自己只出一行「明明感觉能和牌……」；召唤也只有她自己看得到。格鲁吉亚语报数出一行大字
       if (e.ability === 'nelly' && this.game && nellyWave(this.game, e.seat) && this.nellyWaveEvent(e.seat, e.text, e.target)) return;
@@ -3750,7 +3753,7 @@ export class App {
       airDraw: this.airDraw(),
       tintBacks: this.eyeOpen() && !this.vision ? new Set([1, 2, 3].flatMap((d) => g.players[(this.me + d) % 4].hand)) : undefined,
       akaBacks: this.vision ? undefined : this.akaSpots(),
-      kanSeen: this.sakiSees() && sakiKanTiles(this.game!, this.me),
+      kanSeen: (this.sakiSees() && sakiKanTiles(this.game!, this.me)) || this.kyoukoSees(),
       rinshanSeen: this.sakiSees() && new Set(sakiRinshan(this.game!, this.me)),
       waveBacks: this.vision || (g.phase !== 'turn' && g.phase !== 'calls') ? undefined : awaiWaveTiles(g, this.me),
       gravity: (g.phase === 'turn' || g.phase === 'calls') && awaiSourceOn(g),
@@ -4275,7 +4278,7 @@ export class App {
       <div class="remain">余 ${g.phase === 'predeal' ? '—' : g.wall.remaining}</div>
       <div class="sticks">立直棒 ×${g.shownSticks(this.me)}</div>
       <div class="dora">${dora}</div>
-      ${this.sakiPeekHtml()}
+      ${this.sakiPeekHtml()}${this.kyoukoPeekHtml()}
       ${scores}${tableColors().clock ? this.clockHtml() : ''}`;
   }
 
@@ -4330,9 +4333,34 @@ export class App {
       const who = g.drawerOf(i);
       return `${kindLabel(kindOf(t))}（再摸 ${i + 1} 张，${who === this.me ? '轮到你' : `错开了，轮到${this.chars[who].name}`}）`;
     });
-    const note = kan.length ? `杠材：${kan.join('、')}` : sakiKanKinds(g, this.me).length ? '杠材不在牌山里' : '';
+    // 成了刻子、第四张还没感觉到（悄悄跟着她，或者不在牌山里）：只写还没感觉到
+    const note = kan.length ? `杠材：${kan.join('、')}` : sakiKanKinds(g, this.me).length ? '还没感觉到杠材' : '';
     // 杠材有两项时字多，另外排紧一点（style.css 的 .kan-peek.multi），免得压到上下两家的点数
     return `<div class="rinshan-peek" title="王牌感知"><span>岭上</span>${tiles}</div>${note ? `<div class="kan-peek${kan.length > 1 ? ' multi' : ''}">${note}</div>` : ''}`;
+  }
+
+  // 末原恭子看得穿宫永咲的感知（2D）：咲感觉到的杠材在牌山第几张、照现在的牌序轮到谁摸，写在中间那块
+  private kyoukoPeekHtml(): string {
+    const see = this.kyoukoSees();
+    if (!see?.size) return '';
+    const g = this.game!;
+    const kan = [...see].map((t) => {
+      const i = g.wall.live.indexOf(t);
+      const saki = [0, 1, 2, 3].find((s) => g.abilities[s]?.id === 'saki' && sakiKanTiles(g, s).has(t))!;
+      const who = g.drawerOf(i);
+      return `${kindLabel(kindOf(t))}（再摸 ${i + 1} 张，${who === saki ? `轮到${this.chars[saki].name}` : `错开了，轮到${who === this.me ? '你' : this.chars[who].name}`}）`;
+    });
+    return `<div class="kan-peek${kan.length > 1 ? ' multi' : ''}" title="凡人的抗争">咲的杠材：${kan.join('、')}</div>`;
+  }
+
+  // 末原恭子（能力起作用、在打牌）看得见的：桌上的宫永咲感觉到的杠材
+  private kyoukoSees(): Set<TileId> | undefined {
+    const g = this.game;
+    if (!g || this.chars[this.me]?.id !== 'kyouko' || this.vision || (g.phase !== 'turn' && g.phase !== 'calls')) return undefined;
+    if (!sakiSenseSeenBy(g, -1, this.me)) return undefined;
+    const out = new Set<TileId>();
+    for (let s = 0; s < 4; s++) if (s !== this.me && g.abilities[s]?.id === 'saki') for (const t of sakiKanTiles(g, s)) out.add(t);
+    return out;
   }
 
   // 宫永咲的王牌感知开着没有（是她、能力没被封住、在打牌），开着时是她看得穿的牌（岭上牌、牌山里杠材的第四张）

@@ -1,3 +1,4 @@
+import { sakiSenseSeenBy } from '../abilities/saki';
 import { chooseAction } from '../ai/ai';
 import type { AiStyle } from '../abilities/characters';
 import type { Game, RoundResult } from '../engine/game';
@@ -33,7 +34,11 @@ export function readSteps(c: Game, start: number, seat: number, rons: CanRon[]):
       seen.push({ kind: 'discard', seat: e.seat, tile: e.tile, riichi: e.riichi });
       if (left[0]?.tile === e.tile && left[0].from === e.seat) seen.push(left.shift()!);
     } else if (e.type === 'call') seen.push({ kind: 'call', seat: e.seat, call: e.call });
-    else if (e.type === 'ability') seen.push({ kind: 'ability', seat: e.seat, text: e.text });
+    // 悄悄挪的（咲还没感觉到的杠材）看不出来；咲的杠的气息只有她自己和末原恭子察觉得到
+    else if (e.type === 'ability') {
+      if (e.quiet || (e.ability === 'saki' && e.text === '杠的气息' && !sakiSenseSeenBy(c, e.seat, seat))) continue;
+      seen.push({ kind: 'ability', seat: e.seat, text: e.text });
+    }
     else if (e.type === 'draw' && e.seat === seat) {
       const t = c.players[seat].drawn;
       if (t !== null) seen.push({ kind: 'draw', tile: t });
