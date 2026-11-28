@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { crc32, readZip, writeZip } from '../src/assets/zip';
 import { inspectGlb, sniff } from '../src/assets/sniff';
 import { buildPack, readPack } from '../src/assets/pack';
-import { parseManifest } from '../src/assets/slots';
+import { artSig, parseManifest } from '../src/assets/slots';
 
 const bytes = (s: string) => new TextEncoder().encode(s);
 
@@ -152,5 +152,34 @@ describe('素材包：清单', () => {
     expect(Object.keys(m.assets)).toEqual(['saki']);
     expect(Object.keys(m.assets.saki)).toEqual(['win']);
     expect(m.assets.saki.win.w).toBeUndefined();
+  });
+
+  it('头像动画的图记着是照哪张头像做的（base）：清单里留着，写得不对的丢掉', () => {
+    const face = { file: 'awai/face.png', mime: 'image/png', media: 'image', size: 342653, w: 600, h: 800 };
+    expect(artSig(face)).toBe('342653:600x800');
+    expect(artSig({ size: 12 })).toBe('12:0x0');
+    const m = parseManifest({
+      format: 'saki-mahjong-assets',
+      version: 1,
+      assets: {
+        awai: {
+          face,
+          shut: { file: 'awai/shut.png', mime: 'image/png', media: 'image', size: 2100, w: 600, h: 800, base: '342653:600x800' },
+          halfshut: { file: 'awai/halfshut.png', mime: 'image/png', media: 'image', size: 1900, w: 600, h: 800, base: '<img onerror=x>' },
+        },
+      },
+    })!;
+    expect(m.assets.awai.shut.base).toBe(artSig(m.assets.awai.face));
+    expect(m.assets.awai.halfshut.base).toBeUndefined();
+    expect(m.assets.awai.face.base).toBeUndefined();
+  });
+
+  it('素材包里带着眨眼的两张：导出再导入，记号还在', async () => {
+    const files = [
+      { owner: 'awai', slot: 'face', entry: { file: 'awai/face.png', mime: 'image/png', media: 'image' as const, size: 3, w: 600, h: 800 }, data: new Uint8Array([1, 2, 3]) },
+      { owner: 'awai', slot: 'shut', entry: { file: 'awai/shut.png', mime: 'image/png', media: 'image' as const, size: 2, w: 600, h: 800, base: '3:600x800' }, data: new Uint8Array([4, 5]) },
+    ];
+    const back = await readPack(buildPack(files));
+    expect(back.files.map((f) => `${f.slot}:${f.entry.base ?? ''}`).sort()).toEqual(['face:', 'shut:3:600x800']);
   });
 });

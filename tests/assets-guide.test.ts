@@ -10,7 +10,7 @@ const mediaOf = (file: string) => (/\.(png|gif)$/.test(file) ? 'image' : /\.(vrm
 
 // 素材导入页上的说明：每一类要几个、建议文件名
 describe('素材导入：说明和建议文件名', () => {
-  it('每个格子都归到八类里的一类，每一类都有格子', () => {
+  it('每个格子都归到九类里的一类，每一类都有格子', () => {
     const seen = new Set<string>();
     for (const o of OWNERS) for (const d of slotsFor(o, CHARACTERS)) seen.add(kindOf(d));
     expect([...seen].sort()).toEqual(KINDS.map((k) => k.id).sort());
@@ -19,6 +19,7 @@ describe('素材导入：说明和建议文件名', () => {
 
   it('要几个：头像每人 3 张、切入每人 6 张、提示音和背景音乐各 5 个', () => {
     expect(kindAmount('portrait', CHARACTERS)).toBe('每个角色 3 张');
+    expect(kindAmount('anim', CHARACTERS)).toBe('每个角色 2 张');
     expect(kindAmount('cutin', CHARACTERS)).toBe('每个角色 6 张');
     expect(kindAmount('model', CHARACTERS)).toBe('每个角色 1 个');
     expect(kindAmount('sfx', CHARACTERS)).toBe('5 个');
@@ -44,6 +45,8 @@ describe('素材导入：说明和建议文件名', () => {
   it('建议文件名举例', () => {
     const f = (owner: string, slot: string) => suggestedFile(owner, slotsFor(owner, CHARACTERS).find((d) => d.slot === slot)!, CHARACTERS);
     expect(f('awai', 'face')).toBe('大星淡/头像.png');
+    expect(f('awai', 'shut')).toBe('大星淡/闭眼头像.png');
+    expect(f('awai', 'halfshut')).toBe('大星淡/半闭眼头像.png');
     expect(f('awai', 'riichi')).toBe('大星淡/立直切入.png');
     expect(f('awai', 'eyes')).toBe('大星淡/睁眼特写.png');
     expect(f('awai', 'voice-riichi')).toBe('大星淡/语音-立直.mp3');
@@ -61,6 +64,26 @@ describe('素材导入：说明和建议文件名', () => {
     expect(slotGuide('saki', slotsFor('saki', CHARACTERS).find((d) => d.slot === 'call')!, CHARACTERS).fallback).toBe('只有色带和「咲」字');
     expect(slotGuide('awai', slotsFor('awai', CHARACTERS).find((d) => d.slot === 'call')!, CHARACTERS).fallback).toBe('用自带的立绘');
     expect(slotGuide('saki', slotsFor('saki', CHARACTERS).find((d) => d.slot === 'result')!, CHARACTERS).fallback).toBe('用「和牌切入」');
+    expect(slotGuide('awai', slotsFor('awai', CHARACTERS).find((d) => d.slot === 'shut')!, CHARACTERS).fallback).toBe('头像不眨眼');
+  });
+
+  it('头像动画（眨眼）的两张：文件名里写闭眼、半闭眼才对上，光写头像还是头像', () => {
+    const g = (file: string) => guessSlot(file, 'image', CHARACTERS).slot;
+    expect(g('大星淡/头像.png')).toBe('face');
+    expect(g('大星淡/闭眼头像.png')).toBe('shut');
+    expect(g('大星淡/半闭眼头像.png')).toBe('halfshut');
+    expect(g('大星淡/闭眼.png')).toBe('shut');
+    expect(g('awai-shut.png')).toBe('shut');
+    expect(g('awai-half-closed.png')).toBe('halfshut');
+    expect(g('awai-half-shut.png')).toBe('halfshut');
+    // 「半身」之类的图不会被认成半闭眼
+    expect(g('awai-half-body.png')).not.toBe('halfshut');
+    expect(g('awai-halfshut.png')).toBe('halfshut');
+    // 睁眼特写不会被认成闭眼
+    expect(g('大星淡/睁眼特写.png')).toBe('eyes');
+    const shut = slotsFor('awai', CHARACTERS).find((d) => d.slot === 'shut')!;
+    expect(kindOf(shut)).toBe('anim');
+    expect(shut.media).toEqual(['image']);
   });
 
   it('只换了和牌切入：吃碰杠照旧放原版，结算图用换上的和牌切入', () => {

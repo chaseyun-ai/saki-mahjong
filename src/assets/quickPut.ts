@@ -28,7 +28,7 @@ export async function importTarget(): Promise<Target> {
 }
 
 // 清单里的一条：存成 <主人>/<格子>.<扩展名>，name 是原来的文件名（给人看）
-export function entryOf(owner: string, slot: string, s: Sniffed, name?: string): Entry {
+export function entryOf(owner: string, slot: string, s: Sniffed, name?: string, base?: string): Entry {
   return {
     file: fileOf(owner, slot, s.ext),
     mime: s.mime,
@@ -37,6 +37,7 @@ export function entryOf(owner: string, slot: string, s: Sniffed, name?: string):
     ...(s.w && s.h ? { w: s.w, h: s.h } : {}),
     ...(s.model?.vrm != null ? { vrm: s.model.vrm } : {}),
     ...(name ? { name } : {}),
+    ...(base ? { base } : {}),
   };
 }
 

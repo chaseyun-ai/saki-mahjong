@@ -1,7 +1,7 @@
 import { type SkinArt, type SkinSlot, type Skins, setHandOverride, setModelOverrides, setSkinLayer } from '../ui3d/looks';
 import { type LineSource, setCustomVoices } from '../ui/voice';
 import { type SfxName, setCustomSfx } from '../ui/customSfx';
-import { GLOBAL, MUSIC, type Entry, type Manifest, emptyManifest, parseManifest, voiceKey } from './slots';
+import { GLOBAL, MUSIC, type Entry, type Manifest, artSig, emptyManifest, parseManifest, voiceKey } from './slots';
 import { type Mine, listMine, mineEnabled } from './store';
 
 // 把导入的素材接到游戏里。两层：
@@ -30,9 +30,10 @@ function projectPlaced(): Placed[] {
   const out: Placed[] = [];
   for (const [owner, slots] of Object.entries(project.assets)) {
     for (const [slot, entry] of Object.entries(slots)) {
-      // 模型下载过会按网址存在浏览器里（modelCache.ts）：同一格换了文件网址不变，就一直是旧的那个。
-      // 网址后面带上文件大小，换了模型网址跟着变
-      const tag = entry.media === 'model' ? `?v=${entry.size}` : '';
+      // 同一格换了文件网址不变：模型下载过会按网址存在浏览器里（modelCache.ts），就一直是旧的那个；图片、视频在这一页里
+      // 显示过一次，浏览器也不再重新取，换了头像格子里、牌桌上还是旧的那张（照新头像做的眨眼就对不上了）。
+      // 网址后面带上文件大小，换了文件网址跟着变
+      const tag = entry.media === 'model' || entry.media === 'image' || entry.media === 'video' ? `?v=${entry.size}` : '';
       out.push({ owner, slot, entry, url: PROJECT_DIR + entry.file.split('/').map(encodeURIComponent).join('/') + tag });
     }
   }
@@ -73,7 +74,7 @@ function push(layer: 'mine' | 'project', placed: Placed[]): void {
       continue;
     }
     if (p.entry.media === 'image' || p.entry.media === 'video') {
-      const art: SkinArt = { url: p.url, w: p.entry.w ?? 3, h: p.entry.h ?? 4, ...(p.entry.media === 'video' ? { video: true } : {}) };
+      const art: SkinArt = { url: p.url, w: p.entry.w ?? 3, h: p.entry.h ?? 4, sig: artSig(p.entry), ...(p.entry.media === 'video' ? { video: true } : {}), ...(p.entry.base ? { base: p.entry.base } : {}) };
       (skins[p.owner] ??= {})[p.slot as SkinSlot] = art;
     }
   }

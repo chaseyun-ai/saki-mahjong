@@ -1,0 +1,10 @@
+/* 头像框动画（src/ui/faceFx.ts）：叠在头像上面的几层图。大小、位置跟头像的那张 <img> 完全一样（各处头像框自己的
+   .portrait img 规则对它们同样生效），平时全透明，轮到哪层露哪层。不用过渡：眨眼就是一格一格跳的 */
+img.ffx {
+  opacity: 0;
+  pointer-events: none;
+}
+
+img.ffx.on {
+  opacity: 1;
+}

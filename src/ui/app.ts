@@ -99,6 +99,7 @@ import { WaitInfo, drawWaits, hanLabel, waitInfo, waitStatus } from './waitInfo'
 import { AbilityTrace, traceLine } from './abilityTrace';
 import { CutinKind, Cutins } from './cutin';
 import { EyeShots, eyePortraitUrl } from './eyeShot';
+import { FaceFx } from './faceFx';
 import { SkinEditor, canEditSkins, onSkinsChange } from './skins';
 import { AssetImporter } from '../assets/importer';
 import { onCustomAssets } from '../assets/layers';
@@ -305,6 +306,8 @@ export class App {
   // 2.5D 头像框里每家现在的表情，到 until（毫秒时间戳）变回平常；一局结束时的表情留到下一局开始
   private faces: { face: Face; until: number }[] = [];
   private faceTimer: number | null = null;
+  // 头像框动画（faceFx.ts）：换上的头像自己眨眼。视觉设置里能关
+  private faceFx: FaceFx;
   // 2.5D 的切入演出；能力的切入每局每种只放第一次（宝牌聚集这种一局会发动好多次），之后只出小字
   private cutins: Cutins | null = null;
   // 能力发动的睁眼特写（eyeShot.ts），和切入共用一层
@@ -370,6 +373,7 @@ export class App {
     private openLab: () => void,
   ) {
     this.root = root;
+    this.faceFx = new FaceFx(root, () => this.settings.faceFx);
     root.addEventListener('click', (e) => this.onClick(e));
     this.initLens();
     this.initCurve();
@@ -3216,8 +3220,8 @@ export class App {
     }
     if (el.dataset.ui === 'match-reset') {
       // 只换规则和对手；透华的常态 / 治水、咲的标准 / 加强、动画开关是别处的设置，留着
-      const { chisui, sakiStrong, awaiClassic, nellyClassic, nellyBlind, drawPath, vary, discardFx, riichiFx, pondFx, spotlight, winZoom, awaiCutIn, eyeShot, layout, hand, topHand, topTilt, topAlpha, slam, slamOrder, slamStyle, xfade, venue } = this.settings;
-      this.settings = { ...DEFAULT_SETTINGS, opponents: [...DEFAULT_SETTINGS.opponents], chisui, sakiStrong, awaiClassic, nellyClassic, nellyBlind, drawPath, vary, discardFx, riichiFx, pondFx, spotlight, winZoom, awaiCutIn, eyeShot, layout, hand, topHand, topTilt, topAlpha, slam, slamOrder, slamStyle, xfade, venue };
+      const { chisui, sakiStrong, awaiClassic, nellyClassic, nellyBlind, drawPath, vary, discardFx, riichiFx, pondFx, spotlight, winZoom, awaiCutIn, eyeShot, faceFx, layout, hand, topHand, topTilt, topAlpha, slam, slamOrder, slamStyle, xfade, venue } = this.settings;
+      this.settings = { ...DEFAULT_SETTINGS, opponents: [...DEFAULT_SETTINGS.opponents], chisui, sakiStrong, awaiClassic, nellyClassic, nellyBlind, drawPath, vary, discardFx, riichiFx, pondFx, spotlight, winZoom, awaiCutIn, eyeShot, faceFx, layout, hand, topHand, topTilt, topAlpha, slam, slamOrder, slamStyle, xfade, venue };
       saveSettings(this.settings);
       this.renderPanel();
       return;
@@ -3859,7 +3863,7 @@ export class App {
     const src = power || powered ? powerPortraitUrl(c.id) || eyePortraitUrl(c.id, c.color) : portraitUrl(c.id, this.faceOf(s));
     return `
       <div class="seat-frame ${POS[s]} ${active} ${g.seesRiichi(s, this.me) ? 'riichi' : ''}${power ? ' power' : ''}" data-seat="${s}" style="--c:${c.color}">
-        <div class="portrait"><span class="face">${c.name.slice(-1)}</span><img src="${src}" alt="" onerror="this.remove()" />${this.badgeHtml(s)}${this.bulbHtml(s)}${this.fjHtml(s)}${this.mgHtml(s)}${this.distHtml(s)}${this.mirrorHtml(s)}${this.lensMark(s)}${this.riiLockHtml(s, 'seat')}</div>
+        <div class="portrait"><span class="face">${c.name.slice(-1)}</span><img src="${src}" alt="" onerror="this.remove()" />${this.faceFx.html(String(s), c.id, src)}${this.badgeHtml(s)}${this.bulbHtml(s)}${this.fjHtml(s)}${this.mgHtml(s)}${this.distHtml(s)}${this.mirrorHtml(s)}${this.lensMark(s)}${this.riiLockHtml(s, 'seat')}</div>
         ${this.towerHtml(s)}
         <div class="seat-info">${c.name}</div>${this.teamPlateHtml(s)}${s === this.me ? this.bladeBarHtml() : ''}
       </div>`;

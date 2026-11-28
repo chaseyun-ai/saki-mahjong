@@ -12,7 +12,7 @@ import { type SfxName, withSynthSfx } from '../ui/customSfx';
 import { type Sniffed, sizeLabel, sniff } from './sniff';
 import { guessSlot } from './match';
 import { eyePortraitUrl, eyeTemplateUrl } from '../ui/eyeShot';
-import { GLOBAL, MAX_BYTES, MAX_VOICE_BYTES, MEDIA_LABEL, MUSIC, type Entry, type SlotDef, fileOf, slotDef, slotsFor } from './slots';
+import { GLOBAL, MAX_BYTES, MAX_VOICE_BYTES, MEDIA_LABEL, MUSIC, type Entry, type SlotDef, artSig, fileOf, slotDef, slotsFor } from './slots';
 import { type PackFile, buildPack, downloadZip, isZip, packName, readPack } from './pack';
 import { clearMine, deleteMine, mineAvailable, mineEnabled, putMine, setMineEnabled } from './store';
 import { type Placed, mineAssets, mineRecords, onCustomAssets, projectAssets, reloadMine, reloadProject } from './layers';
@@ -21,14 +21,17 @@ import { type CropSpec, KINDS, type Kind, PLAIN_CROP, checklistCsv, cropOf, kind
 import { type CropOptions, type CropResult, type CropSource, canCrop, cropImage, croppedName } from './cropper';
 import { importEyes } from './eyeImport';
 import { avatarSources, entryOf } from './quickPut';
+import { loadMarks, makeBlink, saveMarks } from './blinkMaker';
+import { FaceFx } from '../ui/faceFx';
 
 // 素材导入页。从上到下：
 //   放到哪里：这个浏览器（store.ts，人人都能用，只影响自己），或者项目文件夹（只在本地开发时有，devApi.ts →
 //            scripts/vite-custom-assets.ts，写进 public/custom/）；
-//   一共能换这些：八类素材各一张卡片，写着用在哪、要几个、什么规格、已经换了几个（说明的字在 guide.ts）；
+//   一共能换这些：九类素材各一张卡片，写着用在哪、要几个、什么规格、已经换了几个（说明的字在 guide.ts）；
 //   逐个格子看：左边角色名单（带进度），右边这个角色的每一格，现在用的是什么（原版的图能看、声音能试听），
 //              点「放进来」或者把文件拖到格子上就换上；图先弹出裁剪框（cropper.ts）按格子的比例裁，也可以不裁；
 //              换上的图能再裁；「睁眼特写」那格能直接拿头像图框住眼睛裁（eyeImport.ts）；
+//              换上的头像能点「做眨眼」：框住两只眼睛，自动做出闭眼、半闭眼两张（blinkMaker.ts），格子里的头像跟着眨给人看；
 //   一次放很多：文件、整个文件夹、素材包拖进来，照文件名对上是谁的哪一格，先列一张对照表给人看、能改（图能裁），确认了再存。
 // 用不用全看玩家：不打开这一页，游戏照原样。
 
@@ -47,6 +50,7 @@ interface Pending {
   seconds?: number; // 音频有声的长度（只量语音、提示音）
   include: boolean;
   cropped?: boolean; // 在对照表里裁过
+  base?: string; // 头像动画的图：照着哪张头像做的（slots.ts 的 artSig）
 }
 
 interface Check {
@@ -72,7 +76,9 @@ function slotName(owner: string, slot: string): string {
   const label = slotDef(owner, slot, WHO)?.label ?? slot;
   return owner === GLOBAL ? label : `${ownerName(owner)}「${label}」`;
 }
-const UNIT: Record<Kind, string> = { portrait: '张', cutin: '张', skill: '段', model: '个', voice: '句', sfx: '个', music: '首', hand: '个' };
+const UNIT: Record<Kind, string> = { portrait: '张', anim: '张', cutin: '张', skill: '段', model: '个', voice: '句', sfx: '个', music: '首', hand: '个' };
+const UNBLINKED = '照旧头像做的眨眼对不上了，一起删掉了；要眨眼再点一次「做眨眼」';
+const sigOf = (s: Sniffed): string => artSig({ size: s.bytes.length, w: s.w, h: s.h });
 const SFX_SYNTH: Record<SfxName, () => void> = { click: () => playClick(), call: () => playCall(), riichi: () => playRiichi(), win: () => playWin(), chime: () => playChime() };
 
 function loadKey(key: string): string | null {
@@ -186,6 +192,8 @@ export class AssetImporter {
   private builtinMusic = new Set<string>();
   // 背景音乐试听（一次只放一首）
   private player: { el: HTMLAudioElement; key: string; url: string | null } | null = null;
+  // 做过眨眼的头像在格子里跟着眨（和牌桌上是同一套，src/ui/faceFx.ts）
+  private fx: FaceFx;
   private off: () => void;
   private events: [string, (e: Event) => void][] = [
     ['click', (e) => this.onClick(e)],
@@ -200,6 +208,7 @@ export class AssetImporter {
     private back: () => void,
   ) {
     for (const [type, f] of this.events) root.addEventListener(type, f);
+    this.fx = new FaceFx(root);
     this.off = onCustomAssets(() => this.renderHave());
     root.innerHTML = `
       <div class="skin-screen imp-screen">
@@ -209,7 +218,7 @@ export class AssetImporter {
           <p class="skin-status" role="status"></p>
         </header>
         <div class="imp-body">
-          <p class="imp-intro">不导入任何东西，游戏照样能玩。这一页先列出能换的八类素材：<b>用在哪、要几个、什么规格</b>；再往下一个角色一个角色地看每一格<b>现在用的是什么</b>，
+          <p class="imp-intro">不导入任何东西，游戏照样能玩。这一页先列出能换的九类素材：<b>用在哪、要几个、什么规格</b>；再往下一个角色一个角色地看每一格<b>现在用的是什么</b>，
             点格子上的「放进来」或者把文件拖到格子上就换上。手上已经有一大堆文件，拖到最下面「一次放很多」。</p>
           <section class="imp-where"></section>
           <section class="imp-kinds"></section>
@@ -257,6 +266,7 @@ export class AssetImporter {
   private close(): void {
     for (const [type, f] of this.events) this.root.removeEventListener(type, f);
     this.off();
+    this.fx.stop();
     stopVoices();
     this.stopPlayer();
     for (const p of this.pending) if (p.thumb) URL.revokeObjectURL(p.thumb);
@@ -329,7 +339,7 @@ export class AssetImporter {
   private async addZip(path: string, bytes: Uint8Array): Promise<number> {
     try {
       const pack = await readPack(bytes);
-      for (const f of pack.files) await this.addOne(`${path} › ${f.entry.name ?? f.entry.file}`, f.data, { owner: f.owner, slot: f.slot });
+      for (const f of pack.files) await this.addOne(`${path} › ${f.entry.name ?? f.entry.file}`, f.data, { owner: f.owner, slot: f.slot, base: f.entry.base });
       for (const e of pack.loose) await this.addOne(`${path} › ${e.name}`, e.data);
       if (pack.missing.length) this.say(`素材包里少了 ${pack.missing.length} 个文件：${pack.missing.slice(0, 3).join('、')}`);
       return pack.files.length + pack.loose.length;
@@ -339,11 +349,11 @@ export class AssetImporter {
     }
   }
 
-  private async makePending(path: string, bytes: Uint8Array, known?: { owner: string; slot: string; why?: string }): Promise<Pending> {
+  private async makePending(path: string, bytes: Uint8Array, known?: { owner: string; slot: string; why?: string; base?: string }): Promise<Pending> {
     const s = sniff(bytes);
     const name = path.split(' › ').pop() ?? path;
     const guess = known ? { owner: known.owner, slot: known.slot, why: known.why ?? '素材包里写好的' } : s ? guessSlot(name, s.media, WHO, { vrm: s.model?.vrm != null }) : { owner: null, slot: null, why: '' };
-    const p: Pending = { n: ++this.seq, path, size: bytes.length, s, owner: guess.owner, slot: guess.slot, why: guess.why, fromPack: !!known, thumb: null, include: !!s };
+    const p: Pending = { n: ++this.seq, path, size: bytes.length, s, owner: guess.owner, slot: guess.slot, why: guess.why, fromPack: !!known, thumb: null, include: !!s, ...(known?.base ? { base: known.base } : {}) };
     if (s && (s.media === 'image' || s.media === 'video')) {
       p.thumb = URL.createObjectURL(new Blob([s.bytes as BlobPart], { type: s.mime }));
       if (s.media === 'video') Object.assign(s, await videoSize(p.thumb));
@@ -353,7 +363,7 @@ export class AssetImporter {
     return p;
   }
 
-  private async addOne(path: string, bytes: Uint8Array, known?: { owner: string; slot: string }): Promise<void> {
+  private async addOne(path: string, bytes: Uint8Array, known?: { owner: string; slot: string; base?: string }): Promise<void> {
     this.pending.push(await this.makePending(path, bytes, known));
   }
 
@@ -429,6 +439,27 @@ export class AssetImporter {
     if (done.length > 1) this.say(`${ownerName(owner)}的睁眼特写和头像都换上了。`);
   }
 
+  // 「做眨眼」：在换上的头像上框住两只眼睛（blinkMaker.ts），做出闭眼、半闭眼两张，存进「闭眼头像」「半闭眼头像」两格，
+  // 记上是照哪张头像做的（base）。存到现在选的那一层，和头像在一起
+  private async blinkFor(owner: string): Promise<void> {
+    if (this.busy) return;
+    const key = keyOf(owner, 'shut');
+    const face = this.placed().get(keyOf(owner, 'face'));
+    if (!face) return this.tell(key, { level: 'bad', text: `先在${this.target === 'mine' ? '这个浏览器' : '项目文件夹'}里换上「头像」，再做眨眼` });
+    if (face.entry.media !== 'image' || !canCrop(face.entry.mime)) return this.tell(key, { level: 'bad', text: '换上的头像是视频、动图，本来就会动，做不了眨眼' });
+    const sig = artSig(face.entry);
+    const r = await makeBlink({ title: `做眨眼：${ownerName(owner)}`, faceUrl: face.url, color: ownerColor(owner), marks: loadMarks(owner, sig) });
+    if (!r) return this.say(`${ownerName(owner)}的眨眼没做：取消了。`);
+    saveMarks(owner, sig, r.marks);
+    // 框眼睛的时候头像被换掉了（别的窗口）：不存
+    const now = this.placed().get(keyOf(owner, 'face'));
+    if (!now || artSig(now.entry) !== sig) return this.say('头像刚才换过了，再点一次「做眨眼」。');
+    const done =
+      (await this.putBytes(owner, 'shut', new Uint8Array(await r.shut.arrayBuffer()), '闭眼（自动做的）.png', sig)) &&
+      (await this.putBytes(owner, 'halfshut', new Uint8Array(await r.half.arrayBuffer()), '半闭眼（自动做的）.png', sig));
+    if (done) this.say(`${ownerName(owner)}的眨眼做好了：牌桌上头像框里隔几秒眨一下（对局设置里「头像眨眼」能关）。${this.target === 'mine' && !mineEnabled() ? '「用我导入的素材」关着，打开才看得到。' : ''}`);
+  }
+
   // 鸣牌切入「直接用和牌切入」：换上的和牌切入（先看现在存的这一层，再看游戏里正在用的）
   private winArt(owner: string, map: Map<string, Placed>): { url: string; name: string; size?: number } | null {
     const p = map.get(keyOf(owner, 'win'));
@@ -455,9 +486,9 @@ export class AssetImporter {
   }
 
   // 放进这一格（格子上放、裁好的都走这里）。返回存成了没有
-  private async putBytes(owner: string, slot: string, bytes: Uint8Array, name: string): Promise<boolean> {
+  private async putBytes(owner: string, slot: string, bytes: Uint8Array, name: string, base?: string): Promise<boolean> {
     const key = keyOf(owner, slot);
-    const p = await this.makePending(name, bytes, { owner, slot, why: '放进这一格' });
+    const p = await this.makePending(name, bytes, { owner, slot, why: '放进这一格', base });
     const checks = this.checks(p);
     const bad = checks.find((c) => c.level === 'bad');
     if (bad) {
@@ -467,12 +498,12 @@ export class AssetImporter {
       return false;
     }
     const warn = checks.find((c) => c.level === 'warn');
-    const { ok, failed } = await this.store([p]);
+    const { ok, failed, unblinked } = await this.store([p]);
     if (p.thumb) URL.revokeObjectURL(p.thumb);
     // 存的时候对照表的按钮暂时停用了，放好了恢复
     this.renderReview();
     const where = this.target === 'mine' ? '这个浏览器' : '项目文件夹';
-    this.say(ok ? `${slotName(owner, slot)}换上了：${name}（存在${where}）${this.target === 'mine' && !mineEnabled() ? '。「用我导入的素材」关着，打开才看得到' : ''}` : `没放进去：${failed.join('；')}`);
+    this.say(ok ? `${slotName(owner, slot)}换上了：${name}（存在${where}）${this.target === 'mine' && !mineEnabled() ? '。「用我导入的素材」关着，打开才看得到' : ''}${unblinked.length ? `。${UNBLINKED}` : ''}` : `没放进去：${failed.join('；')}`);
     // 换上了不用再说（格子上已经写着换上的文件），只留要注意的
     if (ok && !warn) this.slotMsg.delete(key);
     this.tell(key, ok ? (warn ?? { level: 'ok', text: '' }) : { level: 'bad', text: failed[0] ?? '没存成' });
@@ -617,26 +648,40 @@ export class AssetImporter {
   }
 
   // 一批存进去（对照表的「导入」、格子上放一个都走这里）
-  private async store(todo: Pending[]): Promise<{ ok: number; failed: string[] }> {
+  private async store(todo: Pending[]): Promise<{ ok: number; failed: string[]; unblinked: string[] }> {
     this.busy = true;
     this.renderReview();
     let ok = 0;
     let music = false;
     const failed: string[] = [];
+    // 头像先缩好：存的时候缩小、转了格式的头像记号会变，同一批里照它做的眨眼图（素材包带来的）跟着改，不然就对不上了
+    const shrunk = new Map<Pending, Sniffed>();
+    const resig = new Map<string, string>();
+    if (this.shrink) {
+      for (const p of todo) {
+        if (p.slot !== 'face' || p.s?.media !== 'image') continue;
+        const s = await shrinkImage(p.s);
+        shrunk.set(p, s);
+        if (s !== p.s) resig.set(`${p.owner}:${sigOf(p.s)}`, sigOf(s));
+      }
+    }
+    const faces = new Set<string>();
     for (const [i, p] of todo.entries()) {
       if (todo.length > 1) this.say(`正在导入 ${i + 1} / ${todo.length}：${p.path}`);
       let s = p.s!;
-      if (this.shrink && s.media === 'image') s = await shrinkImage(s);
+      if (this.shrink && s.media === 'image') s = shrunk.get(p) ?? (await shrinkImage(s));
       const owner = p.owner!;
       const slot = p.slot!;
       const base = p.path.split(/[\\/]| › /).pop() ?? '';
-      const entry: Entry = entryOf(owner, slot, s, p.cropped ? croppedName(base, s.ext) : base);
+      const madeFrom = p.base ? (resig.get(`${owner}:${p.base}`) ?? p.base) : undefined;
+      const entry: Entry = entryOf(owner, slot, s, p.cropped ? croppedName(base, s.ext) : base, madeFrom);
       try {
         if (this.target === 'project') await devPut(owner, slot, entry, s.bytes);
         else if (owner === MUSIC) await setCustomTrack(slot as MusicSlot, entry.name ?? '', s.bytes.slice().buffer);
         else if (!(await putMine({ owner, slot, entry, data: s.bytes.slice().buffer }))) throw new Error('浏览器不让存（空间不够？）');
         ok++;
         if (owner === MUSIC) music = true;
+        if (slot === 'face') faces.add(owner);
         p.include = false;
       } catch (err) {
         failed.push(`${p.path}（${err instanceof Error ? err.message : '没存成'}）`);
@@ -644,20 +689,43 @@ export class AssetImporter {
     }
     if (this.target === 'project') await reloadProject();
     else await reloadMine();
+    const unblinked = await this.dropStaleBlink(faces).catch(() => []);
     if (music && this.target === 'project') this.projectMusic = new Set(await devMusic());
     this.busy = false;
-    return { ok, failed };
+    return { ok, failed, unblinked };
+  }
+
+  // 头像换了、删了：照旧头像自动做的闭眼、半闭眼也删掉（对不上了，留着牌桌上也不用）。自己画了放进来的不动。返回删了谁的
+  private async dropStaleBlink(owners: Iterable<string>): Promise<string[]> {
+    const map = this.placed();
+    const gone: string[] = [];
+    for (const owner of new Set(owners)) {
+      const face = map.get(keyOf(owner, 'face'));
+      const sig = face ? artSig(face.entry) : '';
+      let any = false;
+      for (const slot of ['shut', 'halfshut']) {
+        const base = map.get(keyOf(owner, slot))?.entry.base;
+        if (!base || base === sig) continue;
+        if (this.target === 'project') await devDelete(owner, slot);
+        else await deleteMine(owner, slot);
+        this.slotMsg.delete(keyOf(owner, slot));
+        any = true;
+      }
+      if (any) gone.push(owner);
+    }
+    if (gone.length) await (this.target === 'project' ? reloadProject() : reloadMine());
+    return gone;
   }
 
   private async importAll(): Promise<void> {
     const todo = this.pending.filter(this.ready);
     if (!todo.length || this.busy) return;
-    const { ok, failed } = await this.store(todo);
+    const { ok, failed, unblinked } = await this.store(todo);
     // 导入好的从列表里拿掉，没成的留着
     for (const p of this.pending) if (!p.include && p.thumb && todo.includes(p)) URL.revokeObjectURL(p.thumb);
     this.pending = this.pending.filter((p) => !todo.includes(p) || p.include);
     const where = this.target === 'mine' ? '这个浏览器' : '项目的 public/custom/';
-    this.say(`${ok ? `导入了 ${ok} 个，存在${where}。${this.target === 'project' ? '提交到 Git 以后别人也有。' : ''}` : ''}${failed.length ? `没导入成：${failed.join('；')}` : ''}${this.target === 'mine' && ok && !mineEnabled() ? '（「用我导入的素材」关着，打开才看得到）' : ''}`);
+    this.say(`${ok ? `导入了 ${ok} 个，存在${where}。${this.target === 'project' ? '提交到 Git 以后别人也有。' : ''}` : ''}${failed.length ? `没导入成：${failed.join('；')}` : ''}${this.target === 'mine' && ok && !mineEnabled() ? '（「用我导入的素材」关着，打开才看得到）' : ''}${unblinked.length ? `${unblinked.map(ownerName).join('、')}：${UNBLINKED}。` : ''}`);
     this.renderReview();
     this.renderHave();
   }
@@ -677,7 +745,8 @@ export class AssetImporter {
         await reloadMine();
       }
       this.slotMsg.delete(keyOf(owner, slot));
-      this.say(`${slotName(owner, slot)}换回原版了。`);
+      const unblinked = slot === 'face' ? await this.dropStaleBlink([owner]) : [];
+      this.say(`${slotName(owner, slot)}${slotDef(owner, slot, WHO)?.group === 'anim' ? '删掉了。' : '换回原版了。'}${unblinked.length ? UNBLINKED.replace(/；.*$/, '。') : ''}`);
     } catch (err) {
       this.say(`没删成：${err instanceof Error ? err.message : ''}`);
     }
@@ -882,14 +951,16 @@ export class AssetImporter {
   }
 
   // 没换的这一格游戏里实际放什么：同一个人换过的别的格子能顶上就用它（吃惊、能力头像用头像，结算用和牌切入，
-  // 技能动画用能力发动切入），不然是原版的图
+  // 技能动画用能力发动切入），不然是原版的图。头像动画没做时就是换上的头像（不动）
   private standIn(owner: string, d: SlotDef, map: Map<string, Placed>): { url: string; via: string } {
     const own = (slot: string) => map.get(keyOf(owner, slot));
     const by = (slot: string, via: string) => (own(slot)?.entry.media === 'image' ? { url: own(slot)!.url, via } : null);
     const hit =
       d.slot === 'blank' || d.slot === 'power'
         ? by('face', '用头像')
-        : d.slot === 'result'
+        : d.group === 'anim'
+          ? by('face', '没做')
+          : d.slot === 'result'
           ? by('win', '用和牌切入')
           : d.group === 'skill'
             ? d.slot.endsWith('-win')
@@ -918,9 +989,20 @@ export class AssetImporter {
     const label = d.group === 'music' ? (MUSIC_SLOTS.find((m) => m.id === d.slot)?.name ?? d.label) : d.group === 'voice' ? d.label.replace(/^语音 · /, '') : d.label;
     const accept = d.media.includes('video') && !kindInfo(k).accept.includes('video') ? `${kindInfo(k).accept},video/*` : kindInfo(k).accept;
     const put = `<label class="skin-btn imp-put"${this.busy ? ' aria-disabled="true"' : ''}>${done ? '换一个' : '放进来'}<input type="file" accept="${accept}" data-imp-put="${key}"${this.busy ? ' disabled' : ''} /></label>`;
-    const del = done ? `<button class="skin-btn ghost" data-imp-del="${key}"${this.busy ? ' disabled' : ''} title="删掉换上的，回到原版">换回原版</button>` : '';
-    // 换上的静态图能再裁；睁眼特写能拿头像图裁
-    const cut = done && p?.entry.media === 'image' && canCrop(p.entry.mime) ? `<button class="skin-btn ghost" data-imp-recrop="${key}"${this.busy ? ' disabled' : ''} title="在换上的图上重新挑裁哪里">裁剪</button>` : '';
+    const del = done ? `<button class="skin-btn ghost" data-imp-del="${key}"${this.busy ? ' disabled' : ''} title="${k === 'anim' ? '删掉这一张' : '删掉换上的，回到原版'}">${k === 'anim' ? '删掉' : '换回原版'}</button>` : '';
+    // 头像动画：这一层换上的头像（做眨眼照着它；格子里把做出来的那层叠在它上面给人看）
+    const face = k === 'anim' || d.slot === 'face' ? map.get(keyOf(owner, 'face')) : undefined;
+    const faceSig = face ? artSig(face.entry) : '';
+    const shut = face ? map.get(keyOf(owner, 'shut')) : undefined;
+    const blinkMade = !!shut && (!shut.entry.base || shut.entry.base === faceSig);
+    // 自动做的这张照的是旧头像（头像在别处换过）
+    const stale = k === 'anim' && done && !!p?.entry.base && p.entry.base !== faceSig;
+    const blink =
+      d.slot === 'shut' || (d.slot === 'face' && done && p?.entry.media === 'image' && canCrop(p.entry.mime))
+        ? `<button class="skin-btn" data-imp-blink="${owner}"${this.busy ? ' disabled' : ''} title="在换上的头像上框住两只眼睛，自动做出闭眼、半闭眼两张；牌桌上头像框里隔几秒眨一下">${blinkMade ? '重做眨眼' : '做眨眼'}</button>`
+        : '';
+    // 换上的静态图能再裁（自动做的眨眼图不裁，重做就行）；睁眼特写能拿头像图裁
+    const cut = done && p?.entry.media === 'image' && canCrop(p.entry.mime) && !p.entry.base ? `<button class="skin-btn ghost" data-imp-recrop="${key}"${this.busy ? ' disabled' : ''} title="在换上的图上重新挑裁哪里">裁剪</button>` : '';
     const eyes = d.slot === 'eyes' ? `<button class="skin-btn" data-imp-eyes="${owner}"${this.busy ? ' disabled' : ''} title="拿这个人的头像、立绘（或者再选一张头像图）框住眼睛裁一条">导入头像图</button>` : '';
     const peek = d.slot === 'eyes' ? `<a class="imp-peek" href="#eyes" title="去睁眼特写预览页，点一下放一次">看效果 ›</a>` : '';
     // 鸣牌切入：换过和牌切入时，一下用同一张（已经是同一张就不列）
@@ -931,7 +1013,7 @@ export class AssetImporter {
     const playable = audioKind && (done || k === 'sfx' || (owner === MUSIC && musicDefault));
     const playing = this.player?.key === key;
     const play = playable ? `<button class="imp-play${playing ? ' on' : ''}" data-imp-listen="${key}" title="${done ? '试听换上的' : k === 'sfx' ? '试听合成的原版' : '试听原版'}" aria-label="试听">${playing ? '■' : '▶'}</button>` : '';
-    const note = `${other ? `<p class="imp-other">${esc(other)}</p>` : ''}${msg?.text ? `<p class="imp-msg ${msg.level}">${esc(msg.text)}</p>` : ''}`;
+    const note = `${other ? `<p class="imp-other">${esc(other)}</p>` : ''}${stale ? '<p class="imp-msg warn">头像换过了，这张是照旧头像做的，牌桌上不会用。点「做眨眼」重新做</p>' : ''}${msg?.text ? `<p class="imp-msg ${msg.level}">${esc(msg.text)}</p>` : ''}`;
     if (audioKind) {
       return `<div class="imp-slot audio${done ? ' done' : ''}" data-imp-card="${key}">
           <div class="imp-slot-play">${play || '<span class="imp-play none" title="现在没有声音">—</span>'}</div>
@@ -945,22 +1027,27 @@ export class AssetImporter {
           <div class="imp-slot-acts">${put}${del}</div>
         </div>`;
     }
-    const url = done ? (p?.url ?? '') : stand.url;
+    // 换上的头像动画：底下垫着头像，这一层叠在上面（它是透明底的，只有眼睛那里有东西）
+    const under = k === 'anim' && done && face?.entry.media === 'image' ? face.url : '';
+    const url = under || (done ? (p?.url ?? '') : stand.url);
     const glyph = esc(ownerName(owner).slice(-1));
+    // 做过眨眼的头像在格子里跟着眨（游戏里正在用的是这一层的头像时）
+    const live = (d.slot === 'face' && done ? this.fx.html(`imp-${owner}`, owner, url) : '') + (under && p ? `<img src="${p.url}" alt="" loading="lazy" onerror="this.remove()" />` : '');
     const media =
       k === 'model' || k === 'hand'
         ? `<span class="imp-icon">3D</span>`
         : // 没有图（或者图读不出来）才露出名字的字，和牌桌上一样
-          `<span class="imp-ph"${url ? ' hidden' : ''}>${glyph}</span>${url ? (done && p?.entry.media === 'video' ? `<video src="${url}" muted autoplay loop playsinline></video>` : `<img src="${url}" alt="" loading="lazy" onerror="this.previousElementSibling.hidden=false;this.remove()" />`) : ''}`;
+          `<span class="imp-ph"${url ? ' hidden' : ''}>${glyph}</span>${url ? (done && !under && p?.entry.media === 'video' ? `<video src="${url}" muted autoplay loop playsinline></video>` : `<img src="${url}" alt="" loading="lazy" onerror="this.previousElementSibling.hidden=false;this.remove()" />`) : ''}${live}`;
+    const acts = k === 'anim' ? `${blink}${put}${del}` : `${eyes}${sameWin}${put}${cut}${blink}${del}${peek}`;
     return `<div class="imp-slot${done ? ' done' : ''}" data-imp-card="${key}" style="--c:${ownerColor(owner)}">
-        <div class="imp-prev${k === 'portrait' ? ' face' : ''}${!done && (d.group === 'skill' || stand.via) ? ' dim' : ''}">${media}<span class="imp-badge ${done ? 'done' : status === '空着' ? 'none' : ''}">${status}</span></div>
+        <div class="imp-prev${k === 'portrait' || k === 'anim' ? ' face' : ''}${!done && (d.group === 'skill' || stand.via) ? ' dim' : ''}">${media}<span class="imp-badge ${done ? 'done' : status === '空着' ? 'none' : ''}">${status}</span></div>
         <div class="imp-slot-body">
           <div class="imp-slot-title"><b>${esc(label)}</b>${g.key ? '<span class="imp-key">先换</span>' : ''}</div>
           <p class="imp-when">${esc(g.when)}</p>
           <p class="imp-what">${esc(what)}</p>
           <code class="imp-fname" title="照这个起名，拖进来会自动对上这一格">${esc(g.file)}</code>
           ${note}
-          <div class="imp-slot-acts">${eyes}${sameWin}${put}${cut}${del}${peek}</div>
+          <div class="imp-slot-acts">${acts}</div>
         </div>
       </div>`;
   }
@@ -1042,7 +1129,7 @@ export class AssetImporter {
 
   private onClick(e: Event): void {
     const el = (e.target as HTMLElement).closest<HTMLElement>(
-      '[data-imp-back],[data-imp-go],[data-imp-cancel],[data-imp-drop-row],[data-imp-del],[data-imp-export],[data-imp-clear],[data-imp-kind],[data-imp-sel],[data-imp-listen],[data-imp-csv],[data-imp-jump],[data-imp-crop-row],[data-imp-recrop],[data-imp-eyes],[data-imp-win]',
+      '[data-imp-back],[data-imp-go],[data-imp-cancel],[data-imp-drop-row],[data-imp-del],[data-imp-export],[data-imp-clear],[data-imp-kind],[data-imp-sel],[data-imp-listen],[data-imp-csv],[data-imp-jump],[data-imp-crop-row],[data-imp-recrop],[data-imp-eyes],[data-imp-win],[data-imp-blink]',
     );
     if (!el) return;
     const d = el.dataset;
@@ -1067,6 +1154,8 @@ export class AssetImporter {
       void this.eyesFromAvatar(d.impEyes);
     } else if (d.impWin) {
       void this.callFromWin(d.impWin);
+    } else if (d.impBlink) {
+      void this.blinkFor(d.impBlink);
     } else if (d.impDel) {
       const [owner, slot] = d.impDel.split(':');
       void this.remove(owner, slot);

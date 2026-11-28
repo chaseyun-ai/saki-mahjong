@@ -212,13 +212,16 @@ export function defaultCutinArt(id: string, kind: string): { url: string; wide: 
 //   project 项目里 public/custom 的（素材导入在本地开发时写进项目，src/assets/layers.ts 读）
 // face 头像框平时的头像，blank 放铳和终局没拿第一时的“懵逼”，riichi 立直切入，call 鸣牌（吃碰杠）切入，
 // win 和牌切入，ability 能力发动切入，eyes 能力发动的睁眼特写（不换就用 eyeDraw.ts 的眼睛模板现画），result 结算画面，power 能力发动时的头像（怜演算时眼睛发光）；
-// skill-<技能 id> 是单个技能发动时放的动画（只有 Character.skillArts 里列的技能有，比如爽的每朵云、每个神威）
-export type SkinSlot = 'face' | 'blank' | 'power' | 'riichi' | 'call' | 'win' | 'ability' | 'eyes' | 'result' | `skill-${string}`;
+// skill-<技能 id> 是单个技能发动时放的动画（只有 Character.skillArts 里列的技能有，比如爽的每朵云、每个神威）；
+// shut、half 是头像动画（src/ui/faceFx.ts）眨眼用的闭眼、半闭眼两张，叠在「头像」上面
+export type SkinSlot = 'face' | 'blank' | 'power' | 'shut' | 'halfshut' | 'riichi' | 'call' | 'win' | 'ability' | 'eyes' | 'result' | `skill-${string}`;
 export interface SkinArt {
   url: string;
   w: number;
   h: number;
   video?: boolean; // 视频（MP4、WebM），不是图
+  sig?: string; // 这个文件的记号（大小、宽高，slots.ts 的 artSig）：照着某张头像做出来的图靠它认是不是还对得上
+  base?: string; // 照着哪张头像做的（那张头像的 sig）。自己画的闭眼图没有
 }
 export type Skins = Record<string, Partial<Record<SkinSlot, SkinArt>>>;
 export type SkinLayer = 'mine' | 'playtest' | 'project';
@@ -244,6 +247,20 @@ export function skinOf(id: string, slot: SkinSlot): SkinArt | undefined {
 export function portraitUrl(id: string, face: Face): string {
   const own = face === 'neutral' ? skinOf(id, 'face') : face === 'surprised' ? (skinOf(id, 'blank') ?? skinOf(id, 'face')) : skinOf(id, 'face');
   return own?.url ?? defaultPortraitUrl(id, face);
+}
+
+// 眨眼用的两张（faceFx.ts）：和「头像」在同一层换上的闭眼、半闭眼。没换头像、没有闭眼图就是 null（不眨）；
+// 照着头像自动做的（base 记着当时那张头像）在头像换过以后对不上，也不用，免得一眨眼闪出旧的脸
+export function blinkArt(id: string): { face: string; shut: string; half?: string } | null {
+  for (const layer of SKIN_ORDER) {
+    const own = skinLayers[layer][id];
+    const face = own?.face;
+    if (!face) continue;
+    const fits = (a: SkinArt | undefined): a is SkinArt => !!a && !a.video && (!a.base || a.base === face.sig);
+    if (face.video || !fits(own.shut)) return null;
+    return { face: face.url, shut: own.shut.url, ...(fits(own.halfshut) ? { half: own.halfshut.url } : {}) };
+  }
+  return null;
 }
 
 // 能力发动时的头像：没换图就用“认真”的表情（头像框另外发光）；换过“头像”就用换上的头像

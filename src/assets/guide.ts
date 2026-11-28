@@ -7,7 +7,7 @@ import { GLOBAL, MAX_BYTES, MAX_VOICE_BYTES, MUSIC, type SlotDef, type SlotGroup
 // 素材导入页上的说明：每一类素材用在哪个画面、要几个、什么规格、不换会怎样，每个格子建议起什么文件名。
 // 只是给人看的字和数，不碰存取（存取在 importer.ts、layers.ts）。
 
-// 页面上分的八类：slots.ts 的 group，手模单独算一类（它在 GLOBAL 里和提示音放一起）
+// 页面上分的九类：slots.ts 的 group，手模单独算一类（它在 GLOBAL 里和提示音放一起）
 export type Kind = SlotGroup | 'hand';
 export const kindOf = (d: SlotDef): Kind => (d.slot === 'hand' ? 'hand' : d.group);
 
@@ -32,6 +32,16 @@ export const KINDS: KindInfo[] = [
     spec: '竖图 3:4，建议 600×800（至少 300×400），PNG / WebP / JPG。脸放在上半截，头像框会裁掉下面',
     fallback: '自带头像的只有几个人，其他人头像框里是名字的最后一个字',
     tip: '最少换「头像」这一张：另外两张不换就用它',
+    global: false,
+    accept: 'image/*',
+  },
+  {
+    id: 'anim',
+    name: '头像动画',
+    where: '牌桌四角的头像框：换上的头像隔几秒自己眨一下眼',
+    spec: '不用另外找图：在「头像」上点「做眨眼」，框住两只眼睛就自动做出闭眼、半闭眼两张。自己画的也行，要和头像一样大、位置对得上（PNG / WebP）',
+    fallback: '头像不动',
+    tip: '「头像」那一张；换好以后点它上面的「做眨眼」',
     global: false,
     accept: 'image/*',
   },
@@ -135,7 +145,7 @@ export function summary(who: Who[]): string {
   const portrait = kindCount('portrait', who).min;
   const cutin = kindCount('cutin', who).min;
   const v = kindCount('voice', who);
-  return `想让每个角色有自己的样子，最少每人 2 张图（头像、和牌切入）；全套是每人 ${portrait + cutin} 张图（头像 ${portrait}、切入 ${cutin}）、1 个 3D 模型、${v.min}～${v.max} 句语音，有技能动画的 ${kindCount('skill', who).owners} 个人再加几段动画；不分角色的是 ${kindCount('sfx', who).total} 个提示音、${kindCount('music', who).total} 首背景音乐、1 个手模。`;
+  return `想让每个角色有自己的样子，最少每人 2 张图（头像、和牌切入）；全套是每人 ${portrait + cutin} 张图（头像 ${portrait}、切入 ${cutin}）、1 个 3D 模型、${v.min}～${v.max} 句语音，有技能动画的 ${kindCount('skill', who).owners} 个人再加几段动画；不分角色的是 ${kindCount('sfx', who).total} 个提示音、${kindCount('music', who).total} 首背景音乐、1 个手模。头像动画（眨眼）的图不用另外准备，换好头像以后点「做眨眼」自动做。`;
 }
 
 // 有没有自带的头像、立绘（scripts/render-portraits.mjs 用模型渲染的那几张）
@@ -161,7 +171,7 @@ function folderOf(owner: string, k: Kind, who: Who[]): string {
   return `${who.find((c) => c.id === owner)?.name ?? owner}/`;
 }
 
-const EXT: Record<Kind, string> = { portrait: 'png', cutin: 'png', skill: 'gif', model: 'vrm', voice: 'mp3', sfx: 'wav', music: 'mp3', hand: 'glb' };
+const EXT: Record<Kind, string> = { portrait: 'png', anim: 'png', cutin: 'png', skill: 'gif', model: 'vrm', voice: 'mp3', sfx: 'wav', music: 'mp3', hand: 'glb' };
 
 export function suggestedFile(owner: string, d: SlotDef, who: Who[]): string {
   const k = kindOf(d);
@@ -182,6 +192,10 @@ function fallbackOf(owner: string, d: SlotDef, who: Who[]): string {
       return art ? '换了「头像」就用它，没换用自带的吃惊表情' : `换了「头像」就用它，没换显示${glyph}`;
     case 'power':
       return art ? '换了「头像」就用它，没换用自带的认真表情' : EYE_PORTRAIT.has(owner) ? '换了「头像」就用它，没换用游戏现画的睁眼（这个人的瞳色）' : `换了「头像」就用它，没换显示${glyph}`;
+    case 'shut':
+      return '头像不眨眼';
+    case 'halfshut':
+      return '有闭眼头像就直接睁眼、闭眼两张来回';
     case 'riichi':
     case 'call':
     case 'ability':
@@ -200,6 +214,7 @@ function fallbackOf(owner: string, d: SlotDef, who: Who[]): string {
 function specOf(d: SlotDef): string {
   const k = kindOf(d);
   if (k === 'portrait') return '竖图 3:4，建议 600×800';
+  if (k === 'anim') return '和「头像」一样大、对得上；一般不用自己放，点头像上的「做眨眼」';
   if (k === 'cutin') return d.slot === 'result' ? '竖图或横图，建议 1200×1600，透明背景' : d.slot === 'eyes' ? '横图 16:5，建议 1600×500，眼睛放中间；或 MP4 / WebM' : '竖图 3:4，建议 1200×1600，透明背景';
   if (k === 'skill') return 'GIF / MP4 / WebM，最长 6 秒';
   if (k === 'model') return '.vrm，建议 10 MB 以内';
@@ -230,6 +245,9 @@ export function cropOf(d: SlotDef): CropSpec | null {
   const k = kindOf(d);
   if (k === 'portrait')
     return { ratios: [{ label: '3:4 头像框', r: 3 / 4 }, { label: '1:1 方', r: 1 }, FREE_CROP], long: 800, focusY: 0.4, look: 'face', hint: '框住脸，头顶留一点。头像框会铺满这个框' };
+  // 头像动画的图叠在头像上面：要和头像裁得一模一样才对得上，所以一般不裁（放进来就是原图）；要裁也照头像的比例
+  if (k === 'anim')
+    return { ratios: [{ label: '3:4 头像框', r: 3 / 4 }, { label: '1:1 方', r: 1 }, FREE_CROP], long: 800, focusY: 0.4, look: 'face', hint: '要和「头像」裁得一模一样，不然一眨眼整张脸会跳。图本来就和头像一样大的，点「不裁，原图放进去」' };
   if (d.slot === 'eyes')
     return { ratios: [{ label: '16:5 睁眼特写', r: 16 / 5 }, FREE_CROP], long: 1600, focusY: 0.42, look: 'eyes', hint: '框住两只眼睛（眉毛到下眼睑），左右留一点。能力发动时从中间一条缝张开' };
   if (d.slot === 'result') return { ...PLAIN_CROP, hint: '结算画面左边的图，竖的横的都行' };

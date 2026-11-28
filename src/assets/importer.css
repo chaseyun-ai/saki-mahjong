@@ -1,4 +1,4 @@
-/* ---------- 素材导入页（src/assets/importer.ts）：放到哪里、八类素材的总览、逐个格子看、一次放很多和对照表 ---------- */
+/* ---------- 素材导入页（src/assets/importer.ts）：放到哪里、九类素材的总览、逐个格子看、一次放很多和对照表 ---------- */
 
 .imp-screen {
   user-select: text;
@@ -344,7 +344,7 @@
   color: var(--ink);
 }
 
-/* 一共能换这些：先一句话说最少、全套要多少，再八类各一张卡片，点了只看那一类 */
+/* 一共能换这些：先一句话说最少、全套要多少，再九类各一张卡片，点了只看那一类 */
 .imp-sum {
   margin: 0 0 10px;
   padding: 8px 12px;
@@ -355,7 +355,7 @@
   background: color-mix(in srgb, var(--gold) 8%, rgba(0, 0, 0, 0.2));
 }
 
-/* 一共能换这些：八类各一张卡片，点了只看那一类 */
+/* 一共能换这些：九类各一张卡片，点了只看那一类 */
 .imp-kind-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));

@@ -10,7 +10,7 @@ import { MUSIC_SLOTS } from '../ui/musicTracks';
 export const GLOBAL = '_global';
 export const MUSIC = '_music';
 
-export type SlotGroup = 'portrait' | 'cutin' | 'skill' | 'model' | 'voice' | 'sfx' | 'music';
+export type SlotGroup = 'portrait' | 'anim' | 'cutin' | 'skill' | 'model' | 'voice' | 'sfx' | 'music';
 
 export interface SlotDef {
   slot: string;
@@ -31,6 +31,28 @@ export const PORTRAIT_SLOTS: SlotDef[] = [
   { slot: 'face', label: '头像', hint: '头像框里平时的样子，竖图（宽:高 约 3:4）', media: ['image'], group: 'portrait', words: ['face', 'neutral', 'normal', 'avatar', 'portrait', 'icon', '头像', '頭像', '立绘', '立繪', '平常', '通常'] },
   { slot: 'blank', label: '懵逼', hint: '放铳、终局没拿第一时的头像，竖图', media: ['image'], group: 'portrait', words: ['blank', 'surprised', 'shock', 'shocked', '懵逼', '吃惊', '吃驚', '惊讶', '驚き'] },
   { slot: 'power', label: '能力发动头像', hint: '发动能力时的头像（比如怜演算时眼睛发光），竖图', media: ['image'], group: 'portrait', words: ['power', 'awaken', 'awakened', 'serious', '能力头像', '能力发动头像', '觉醒', '覺醒', '认真'] },
+];
+
+// 头像动画（src/ui/faceFx.ts）要的图：叠在「头像」上面，所以要和头像一样大、对得上。
+// 现在只有眨眼的两张；以后加别的动画（说话张嘴……）要的图也列在这里，素材页「头像动画」那一类自动多出格子
+export const ANIM_SLOTS: SlotDef[] = [
+  {
+    slot: 'shut',
+    label: '闭眼头像',
+    hint: '眨眼时闭着眼的那一张：和「头像」一模一样，只是眼睛闭上。在「头像」上点「做眨眼」框住眼睛就自动做出来；也可以放自己画的（要和头像一样大、对得上）',
+    media: ['image'],
+    group: 'anim',
+    words: ['shut', 'blink', 'eyes-closed', 'closed-eyes', '闭眼头像', '閉眼頭像', '闭眼', '閉眼', '眨眼', '目閉じ'],
+  },
+  {
+    // 格子名不叫 half：文件名里单独一个 half（half-body 半身像）不该对到这一格
+    slot: 'halfshut',
+    label: '半闭眼头像',
+    hint: '眨眼中间半闭着的那一张，有了眨得更顺。「做眨眼」会一起做出来',
+    media: ['image'],
+    group: 'anim',
+    words: ['half-closed', 'half-shut', 'half-blink', 'eyes-half', '半闭眼头像', '半閉眼頭像', '半闭眼', '半閉眼', '半闭', '半目'],
+  },
 ];
 
 export const CUTIN_SLOTS: SlotDef[] = [
@@ -135,7 +157,7 @@ export function slotsFor(owner: string, who: Who[]): SlotDef[] {
   if (owner === MUSIC) return MUSIC_DEFS;
   const c = who.find((x) => x.id === owner);
   if (!c) return [];
-  return [...portraitSlots(c), ...CUTIN_SLOTS, ...skillSlots(c.skillArts), MODEL_SLOT, ...voiceSlots(c)];
+  return [...portraitSlots(c), ...ANIM_SLOTS, ...CUTIN_SLOTS, ...skillSlots(c.skillArts), MODEL_SLOT, ...voiceSlots(c)];
 }
 
 export const slotDef = (owner: string, slot: string, who: Who[]): SlotDef | undefined => slotsFor(owner, who).find((d) => d.slot === slot);
@@ -162,7 +184,12 @@ export interface Entry {
   h?: number;
   vrm?: 0 | 1;
   name?: string; // 原来的文件名，只是给人看
+  base?: string; // 照着同一个人的「头像」做出来的图（眨眼的闭眼、半闭眼）：当时那张头像的记号（artSig）。头像换了就对不上，游戏里不再用
 }
+
+// 一个文件的记号：大小和宽高。同一格换了文件，记号跟着变
+export const artSig = (e: Pick<Entry, 'size' | 'w' | 'h'>): string => `${e.size}:${e.w ?? 0}x${e.h ?? 0}`;
+const SAFE_SIG = /^\d{1,12}:\d{1,6}x\d{1,6}$/;
 
 export interface Manifest {
   format: 'saki-mahjong-assets';
@@ -190,6 +217,7 @@ export function parseManifest(x: unknown): Manifest | null {
         ...(Number(e.w) > 0 && Number(e.h) > 0 ? { w: Number(e.w), h: Number(e.h) } : {}),
         ...(e.vrm === 0 || e.vrm === 1 ? { vrm: e.vrm } : {}),
         ...(typeof e.name === 'string' ? { name: e.name.slice(0, 200) } : {}),
+        ...(typeof e.base === 'string' && SAFE_SIG.test(e.base) ? { base: e.base } : {}),
       };
     }
   }
