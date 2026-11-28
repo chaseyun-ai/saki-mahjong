@@ -81,8 +81,10 @@ function curveInner(v: CurveView, geo: Geo, id: string, big: boolean): string {
   out += `<line class="nc-zero" x1="${L}" x2="${R}" y1="${zero}" y2="${zero}"/><line class="nc-red" x1="${L}" x2="${R}" y1="${red}" y2="${red}"/>`;
   if (big) out += `<text class="nc-axis" x="${L - 8}" y="${zero + 4}">0</text><text class="nc-axis red" x="${L - 8}" y="${red + 4}">红线</text>`;
   out += `<path class="nc-area up" d="${area}" clip-path="url(#${id}-up)"/><path class="nc-area dn" d="${area}" clip-path="url(#${id}-dn)"/>`;
-  // 拖动过的局：原来的位置画个淡淡的虚圈
-  if (big && v.base) for (let i = 0; i < n; i++) if (Math.abs(v.base[i] - v.luck[i]) > 0.005) out += `<line class="nc-was-line" x1="${f(xAt(geo, n, i))}" x2="${f(xAt(geo, n, i))}" y1="${f(yAt(geo, v, v.base[i]))}" y2="${f(yAt(geo, v, v.luck[i]))}"/><circle class="nc-was" cx="${f(xAt(geo, n, i))}" cy="${f(yAt(geo, v, v.base[i]))}" r="6"/>`;
+  // 调过的曲线：原来的整条曲线画成淡淡的虚线；拖的那一局原来的位置画个虚圈
+  if (big && v.base && v.base.some((b, i) => Math.abs(b - v.luck[i]) > 0.005)) out += `<path class="nc-ghost" d="${wavePath(geo, v, v.base).line}"/>`;
+  const e = v.edited;
+  if (big && v.base && e !== null && e !== undefined && Math.abs(v.base[e] - v.luck[e]) > 0.005) out += `<line class="nc-was-line" x1="${f(xAt(geo, n, e))}" x2="${f(xAt(geo, n, e))}" y1="${f(yAt(geo, v, v.base[e]))}" y2="${f(yAt(geo, v, v.luck[e]))}"/><circle class="nc-was" cx="${f(xAt(geo, n, e))}" cy="${f(yAt(geo, v, v.base[e]))}" r="6"/>`;
   out += `<path class="nc-line" d="${line}"/>`;
   for (let i = 0; i < n; i++) {
     const x = f(xAt(geo, n, i));

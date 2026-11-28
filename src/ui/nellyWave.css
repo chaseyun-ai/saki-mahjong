@@ -74,6 +74,14 @@
 .nc-svg.dragging .nc-line {
   stroke: #fff;
 }
+/* 调过的曲线：原来的整条曲线（淡虚线） */
+.nc-ghost {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.38);
+  stroke-width: 1.6;
+  stroke-dasharray: 5 5;
+  pointer-events: none;
+}
 .nc-was {
   fill: none;
   stroke: rgba(255, 255, 255, 0.5);

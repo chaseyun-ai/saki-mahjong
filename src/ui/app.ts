@@ -8,7 +8,7 @@ import { playMirrorCut } from './mirrorCut';
 import { tornado2d } from './tornado2d';
 import { flapPages } from '../ui3d/flapBoard';
 import { DARK, FLICK, FLICKER } from '../ui3d/lamp';
-import { NELLY_COUNT, NELLY_CURVE_NOTE, NELLY_WAVE, nellyBlocked, nellyCurve, nellyKnights, nellyMaxReds, nellyPlanNote, nellyPlannedDealer, nellyPurpleLuck, nellyPurpleSpot, nellyReds, nellySenses, nellySensesTenpai, nellyTailRun, nellyWave } from '../abilities/nelly';
+import { NELLY_COUNT, NELLY_CURVE_NOTE, NELLY_WAVE, nellyBlocked, nellyCurve, nellyDragged, nellyKnights, nellyMaxReds, nellyPlanNote, nellyPlannedDealer, nellyPurpleLuck, nellyPurpleSpot, nellyReds, nellySenses, nellySensesTenpai, nellyTailRun, nellyWave } from '../abilities/nelly';
 import { type CurveView, curveMiniSvg, curvePanelSvg, initCurveDrag, knightBreakFx, knightBreakOf, knightsRowHtml, slotName } from './nellyWave';
 import { CUTIN, CUTIN_TIME, playAwaiCutIn, preloadAwaiCutIn } from '../ui3d/awaiCutIn';
 import { awaiCornerKan, awaiDomainOn, awaiFields, awaiKanUra, awaiKanUraHit, awaiSourceOn, awaiStars, awaiWaveTiles } from '../abilities/awai';
@@ -5112,15 +5112,16 @@ export class App {
 
   // ---------- 涅莉（运势曲线版）：东一局发牌前的运势曲线面板 ----------
 
-  // 面板上现在的曲线（pdValues 里 luck0…luck7 是每一局的运势乘 100，purple 是紫峰在第几局加 1，0 是没叠）。不在这个面板上是 null
+  // 面板上现在的曲线（pdValues 里 at 是拖的第几局加 1、0 是没拖，to 是那一局拖到的运势乘 100，别的局照 nellyRipple 跟着动；
+  // purple 是紫峰在第几局加 1，0 是没叠）。不在这个面板上是 null
   private curveView(): CurveView | null {
     const g = this.game;
     if (!g || !this.pdValues || g.phase !== 'predeal' || this.chars[this.me]?.id !== 'nelly' || !nellyWave(g, this.me)) return null;
     const c = nellyCurve(g, this.me);
     const vals = this.pdValues;
-    const luck = c.base.map((b, i) => (vals[`luck${i}`] ?? Math.round(b * 100)) / 100);
     const purple = vals.purple ? vals.purple - 1 : null;
-    const changed = luck.findIndex((x, i) => Math.abs(x - c.base[i]) > 0.005);
+    const luck = purple !== null ? (nellyPurpleLuck(g, this.me) ?? c.base) : nellyDragged(c.base, vals.at ?? 0, vals.to ?? 0);
+    const dragged = purple === null && vals.at && luck.some((x, i) => Math.abs(x - c.base[i]) > 0.005) ? vals.at - 1 : null;
     const first = nellyPlannedDealer(g, this.me, luck, purple);
     return {
       luck,
@@ -5129,12 +5130,12 @@ export class App {
       top: NELLY_WAVE.top,
       floor: NELLY_WAVE.floor,
       purple,
-      edited: purple === null && changed >= 0 ? changed : null,
+      edited: dragged,
       dealer: luck.map((_, i) => (first + (i % 4)) % 4 === this.me),
     };
   }
 
-  // 拖面板上的点：按下哪一局拖哪一局，只能动一局（按下别的局，上一局放回去；叠了紫峰先拆掉）
+  // 拖面板上的点：按下哪一局拖哪一局，整条曲线跟着动；只能拖一局（按下别的局，上一局的影响全没了，从自然生成的重新拖；叠了紫峰先拆掉）
   private initCurve(): void {
     initCurveDrag(this.root, {
       view: () => this.curveView(),
@@ -5142,14 +5143,11 @@ export class App {
         const g = this.game;
         if (!this.curveView() || !g) return false;
         const base = nellyCurve(g, this.me).base;
-        this.pdValues!.purple = 0;
-        base.forEach((b, j) => {
-          if (j !== i) this.pdValues![`luck${j}`] = Math.round(b * 100);
-        });
+        this.pdValues = { at: i + 1, to: Math.round(base[i] * 100), purple: 0 };
         return true;
       },
-      move: (i, v) => {
-        if (this.pdValues) this.pdValues[`luck${i}`] = Math.round(v * 100);
+      move: (_i, v) => {
+        if (this.pdValues) this.pdValues.to = Math.round(v * 100);
       },
       end: () => this.renderPredeal(),
     });
@@ -5159,12 +5157,9 @@ export class App {
   private curveTool(kind: string): void {
     const g = this.game;
     if (!g || !this.pdValues || !this.curveView()) return;
-    const base = nellyCurve(g, this.me).base;
-    const merged = kind === 'purple' && !this.pdValues.purple ? nellyPurpleLuck(g, this.me) : null;
-    const luck = merged ?? base;
-    luck.forEach((v, i) => (this.pdValues![`luck${i}`] = Math.round(v * 100)));
     const spot = nellyPurpleSpot(g, this.me);
-    this.pdValues.purple = merged && spot !== null ? spot + 1 : 0;
+    const merge = kind === 'purple' && !this.pdValues.purple && spot !== null;
+    this.pdValues = { at: 0, to: 0, purple: merge ? spot + 1 : 0 };
     this.renderPredeal();
   }
 
@@ -5172,22 +5167,39 @@ export class App {
     const g = this.game!;
     const ab = this.chars[this.me].ability!;
     const c = nellyCurve(g, this.me);
-    if (!this.pdValues) this.pdValues = { ...Object.fromEntries(c.base.map((v, i) => [`luck${i}`, Math.round(v * 100)])), purple: 0 };
+    if (!this.pdValues) this.pdValues = { at: 0, to: 0, purple: 0 };
     const v = this.curveView()!;
     const err = ab.preDealCheck?.(g, this.me, this.pdValues) ?? null;
     const spot = nellyPurpleSpot(g, this.me);
     const reds = nellyReds(v.luck).filter((i) => i !== v.purple);
     const max = nellyMaxReds(v.luck.length);
-    // 叠紫峰是三座峰的运势叠在一局上（画出来封顶），总和照自然生成的算
+    // 叠紫峰是三座峰的运势叠在一局上（画出来封顶），总和照自然生成的算；拖一局运势总量不变
     const sum = (v.purple !== null ? c.base : v.luck).reduce((a, b) => a + b, 0);
     const first = nellyPlannedDealer(g, this.me, v.luck, v.purple);
+    const who = first === this.me ? '自己' : this.chars[first].name;
     const redNames = reds.map((i) => `${slotName(i)}${v.dealer?.[i] ? '（坐庄）' : ''}`).join('、');
+    // 起家：紫峰那一局她坐庄；三个正红她都不坐庄（末尾三连就是东起），本来就排得开也提一句。优希在场起家换不了，三个正红里有她坐庄的就提一句
+    const yuuki = g.abilities.some((a) => a?.firstDealer);
+    const seatNote =
+      v.purple === null && reds.length >= 3 && first !== g.firstDealer
+        ? nellyTailRun(v.luck)
+          ? '末尾三连：东起，三个正红都是闲家'
+          : `三个正红都不坐庄：起家换成${who}`
+        : first !== g.firstDealer
+          ? `起家换成${who}`
+          : v.purple === null && reds.length >= 3
+            ? reds.some((i) => v.dealer?.[i])
+              ? yuuki
+                ? '优希在场换不了起家'
+                : ''
+              : '三个正红都是闲家'
+            : '';
     const facts = [
       `<span class="red">正红 ${reds.length} / ${max}${redNames ? `：${redNames}` : ''}</span>`,
       v.purple !== null ? `<span class="purple">紫峰：${slotName(v.purple)}坐庄，连和两手三倍满</span>` : '',
       `总和 ${sum > 0 ? '+' : ''}${sum.toFixed(2)}`,
-      v.edited !== null && v.edited !== undefined ? `动了${slotName(v.edited)}` : v.purple === null ? '还没动' : '',
-      nellyTailRun(v.luck) && v.purple === null ? '末尾三连：必定东起' : first !== g.firstDealer ? `起家换成${first === this.me ? '自己' : this.chars[first].name}` : '',
+      v.edited !== null && v.edited !== undefined ? `拖了${slotName(v.edited)}` : v.purple === null ? '还没拖' : '',
+      seatNote,
     ]
       .filter(Boolean)
       .map((x) => (x.startsWith('<') ? x : `<span>${x}</span>`));
@@ -5198,7 +5210,7 @@ export class App {
         ${this.seatMapHtml(first)}
         <p class="pd-sub">${NELLY_CURVE_NOTE}</p>
         <div class="nc-panel">${curvePanelSvg(v, true)}</div>
-        <p class="nc-hint">按住一局的点上下拖（只能动一局）${spot !== null ? '；这条曲线天生有三连峰，可以叠成一座紫峰' : ''}</p>
+        <p class="nc-hint">按住一局的点上下拖，整条曲线跟着动，运势总量不变（只能拖一局，虚线是原来的样子）${spot !== null ? '；这条曲线天生有三连峰，可以叠成一座紫峰' : ''}</p>
         <div class="nc-sum">${facts.join('')}</div>
         <div class="nc-tools">${tools}</div>
         <p class="pd-check-msg${err ? ' bad' : ''}">${err ?? '可以了'}</p>

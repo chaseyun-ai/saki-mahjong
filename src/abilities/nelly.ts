@@ -65,10 +65,12 @@ export function nellyRemade(g: Game, seat: number): boolean {
 // ---------- 运势曲线版（默认的版本；选人页另外留着盲押版、初版） ----------
 // 开局随机生成一条整场的运势曲线（每一局一个点，连成波浪）：零线以上手气好一点，零线以下差一点；她天生运气好，曲线总和在零以上。
 // 冲过红线的局是「正红」：这一局第 7 巡立直、第 8 巡一发自摸三倍满，别人挡不住（做法和盲押版一样）。
-// 开局前她能动一局（玩家用鼠标拖那一局的点），全场最多 3 个正红；自然生成的曲线有三连峰（连着三局正红）的话，
+// 开局前她能拖一局（玩家用鼠标拖那一局的点），牵一发而动全身：旁边的局跟着起伏，别的局让出运势，总量不变（nellyRipple）；
+// 全场最多 3 个正红；自然生成的曲线有三连峰（连着三局正红）的话，
 // 也可以把三座峰叠成一座紫峰：那一局她坐庄，0 本场、1 本场必定自摸三倍满（第二手晚 3 巡），2 本场不保证和，起手、进张好三成。
-// 正红正好是最后三局（南二到南四）就必定东起（她是起家，三手都是闲家三倍满，原作的半决赛）；优希在场她当不了起家，
-// 所以生成的曲线南二到南四最多一个正红（调一局也凑不成末尾三连）。
+// 三个正红时她一局庄都不坐（换起家）；正红正好是最后三局（南二到南四）就是东起（她是起家，三手都是闲家三倍满，原作的半决赛）。
+// 优希在场她当不了起家、换不了坐庄的局：生成的曲线南二到南四最多一个正红（拖一局也凑不成末尾三连），
+// 电脑拖出三个正红时庄只落在最后一个正红上（或者不落在正红上）。
 // 每放铳一次，后面正红的局早一巡和（只在内部记，不显示）。
 // 七姐妹：一场七名骑士。按技能召唤，召唤的这一局骑士站在她背后：别人每真要和一次（摸到能自摸的牌、别人打出他能荣和的牌），
 // 一名骑士挺身挡下、碎掉，骑士用完就挡不住了；下一局要用再召唤。骑士只有她自己看得见，别人只觉得「明明感觉能和牌」
@@ -88,8 +90,46 @@ export const NELLY_WAVE = {
   knights: 7, // 七姐妹：一场几名骑士
   odds8: [0.35, 0.45, 0.2], // 半庄自然生成 1、2、3 个正红的机会（调一局还能再加一个）
   odds4: [0.35, 0.65], // 东风战自然生成 1、2 个正红的机会
-  dealerPick: 1, // 电脑调曲线挑局：她坐庄的局算几倍（三倍满庄家 36000、闲家 24000；1 是不专挑坐庄的局，不然一位率高出盲押版十几个点）
+  ripple: [1, 0.5, 0.2], // 拖一局：拖的那一局、旁边一局、再往外一局跟着走多少（再远的不跟着走，只让出运势）
+  keep: 1, // 拖的时候运势总量守恒多少（1：一点不多，抬一局别的局就让出多少；0：只跟着走、不让）
 };
+
+// 拖一局，整条曲线跟着动（牵一发而动全身）：拖的那一局到 v，旁边的局照 ripple 跟着走一截；运势总量不变：
+// 多出来的（跟着走的那一截也算）从别的局匀出来，离得越远让得越多（拖低了反过来，别的局一起抬起来）。
+// 到顶、到底的局停住，剩下的匀给还能动的局。只看自然生成的曲线：拖别的局时前一局的影响全都没了
+export function nellyRipple(base: number[], at: number, v: number): number[] {
+  const W = NELLY_WAVE;
+  const n = base.length;
+  const clamp = (x: number) => Math.max(W.floor, Math.min(W.top, x));
+  const to = round2(clamp(v));
+  const d = to - base[at];
+  if (n <= 1 || Math.abs(d) < 0.005) return base.map((x, j) => (j === at ? to : x));
+  const k = base.map((_, j) => W.ripple[Math.abs(j - at)] ?? 0);
+  const out = base.map((x, j) => (j === at ? to : clamp(x + d * k[j])));
+  const wt = k.map((x, j) => (j === at ? 0 : 1 - x));
+  let owe = W.keep * out.reduce((a, x, j) => a + x - base[j], 0);
+  for (let pass = 0; pass < 6 && Math.abs(owe) > 1e-9; pass++) {
+    const free = wt.map((w, j) => (w > 0 && (owe > 0 ? out[j] > W.floor + 1e-9 : out[j] < W.top - 1e-9) ? w : 0));
+    const tot = free.reduce((a, b) => a + b, 0);
+    if (tot <= 0) break;
+    const due = owe;
+    for (let j = 0; j < n; j++) {
+      if (!free[j]) continue;
+      const next = clamp(out[j] - (due * free[j]) / tot);
+      owe -= out[j] - next;
+      out[j] = next;
+    }
+  }
+  // 两位小数；四舍五入差的那一点给离得最远、还动得了的局（总和照原来的）
+  const r = out.map(round2);
+  if (W.keep === 1) {
+    const cents = (xs: number[]) => Math.round(xs.reduce((a, b) => a + b, 0) * 100);
+    const gap = (cents(base) - cents(r)) / 100;
+    const far = [...r.keys()].filter((j) => j !== at && r[j] + gap >= W.floor && r[j] + gap <= W.top).sort((a, b) => wt[b] - wt[a] || Math.abs(b - at) - Math.abs(a - at))[0];
+    if (gap && far !== undefined) r[far] = round2(r[far] + gap);
+  }
+  return r;
+}
 
 // 这一位涅莉用运势曲线版（选人页没选盲押版、初版的；电脑的涅莉都是这一版）
 export function nellyWave(g: Game, seat: number): boolean {
@@ -105,7 +145,7 @@ export const nellyMaxReds = (slots: number) => (slots >= 8 ? 3 : slots >= 4 ? 2 
 export interface NellyCurve {
   base: number[]; // 自然生成的（每一局一个点，东 1 是 0）
   luck: number[]; // 调过以后的
-  edited: number | null; // 动过的那一局（只能动一局）
+  edited: number | null; // 拖的那一局（只能拖一局，别的局跟着动）
   purple: number | null; // 三连峰叠成的紫峰在哪一局
 }
 
@@ -150,7 +190,7 @@ export function nellyTripleRun(base: number[]): number {
   return -1;
 }
 
-// 正红正好是最后三局（南二、南三、南四）：必定东起
+// 正红正好是最后三局（南二、南三、南四）：东起（三个正红她都不坐庄，只有她自己当起家排得开）
 export function nellyTailRun(luck: number[]): boolean {
   const reds = nellyReds(luck);
   return luck.length >= 8 && reds.length === 3 && reds.join() === '5,6,7';
@@ -172,26 +212,47 @@ function mergePurple(c: NellyCurve, run: number, spot: number): void {
   c.edited = null;
 }
 
-// 照这条曲线她要坐哪一家的起家：紫峰那一局她坐庄；末尾三连必定东起；都不是是 null（照原来的）
+// 照这条曲线她要坐哪一家的起家（null 是照原来的）：紫峰那一局她坐庄；三个正红她一局庄都不坐：照原来的起家往下数，
+// 第一家排得开的就是（末尾三连就是她自己东起）。四家起家总有一家排得开（三个正红最多占三种坐庄的位置），
+// 万一排不开就让她坐最后一个正红的庄。优希在场起家一定是优希，换不了
 function curveDealer(g: Game, seat: number, c: NellyCurve): number | null {
   if (yuukiHere(g)) return null;
   if (c.purple !== null) return (seat - (c.purple % 4) + 4) % 4;
-  if (nellyTailRun(c.luck)) return seat;
+  const reds = nellyReds(c.luck);
+  if (reds.length < 3) return null;
+  for (let k = 0; k < 4; k++) {
+    const first = (g.firstDealer + k) % 4;
+    if (!reds.some((i) => (first + (i % 4)) % 4 === seat)) return k === 0 ? null : first;
+  }
+  return (seat - (reds[reds.length - 1] % 4) + 4) % 4;
+}
+
+// 曲线是不是自然生成的那条拖了一局拖出来的样子（没拖也算）：拖的是哪一局（没拖是 -1，不是拖出来的是 null）
+export function nellyDragOf(base: number[], luck: number[]): number | null {
+  const changed = luck.map((v, i) => (Math.abs(v - base[i]) > 0.005 ? i : -1)).filter((i) => i >= 0);
+  if (!changed.length) return -1;
+  // 拖的那一局动得最多，先试它
+  changed.sort((a, b) => Math.abs(luck[b] - base[b]) - Math.abs(luck[a] - base[a]));
+  for (const at of changed) if (nellyRipple(base, at, luck[at]).every((x, i) => Math.abs(x - luck[i]) < 0.015)) return at;
   return null;
 }
 
-// 动一局合不合规矩（玩家拖完、电脑挑完都照这个查）：只动了一局（叠紫峰另算），正红不超过上限，总和在零以上，
+// 调的曲线合不合规矩（玩家拖完、电脑挑完都照这个查）：只拖了一局（叠紫峰另算），正红不超过上限，总和在零以上，
 // 优希在场凑不成末尾三连。合规矩是 null，不合给原因。
 // 叠紫峰是把三座峰的运势叠在一局上（画出来封顶），运势没少：总和照自然生成的算，不用再查
 export function nellyCurveCheck(base: number[], luck: number[], purple: number | null, yuuki: boolean): string | null {
   if (luck.length !== base.length) return '局数不对';
   if (luck.some((v) => v < NELLY_WAVE.floor - 1e-6 || v > NELLY_WAVE.top + 1e-6)) return '拖出曲线的范围了';
-  const changed = luck.map((v, i) => (Math.abs(v - base[i]) > 0.005 ? i : -1)).filter((i) => i >= 0);
   if (purple !== null) {
     const run = nellyTripleRun(base);
     if (run < 0 || purple < run || purple > run + 2) return '没有三连峰，叠不成紫峰';
-    if (changed.some((i) => i < run || i > run + 2)) return '叠了紫峰就不能再动别的局';
-  } else if (changed.length > 1) return '只能动一局';
+    if (luck.some((v, i) => (i < run || i > run + 2) && Math.abs(v - base[i]) > 0.005)) return '叠了紫峰就不能再动别的局';
+  } else if (nellyDragOf(base, luck) === null) return '只能拖一局';
+  return curveRules(base, luck, purple, yuuki);
+}
+
+// 拖出来的曲线的规矩（形状对不对上面查）：正红不超过上限，总和在零以上，优希在场凑不成末尾三连
+function curveRules(base: number[], luck: number[], purple: number | null, yuuki: boolean): string | null {
   const reds = nellyReds(luck).filter((i) => i !== purple);
   if (reds.length > nellyMaxReds(base.length)) return `最多 ${nellyMaxReds(base.length)} 个正红`;
   if (purple === null && luck.reduce((a, b) => a + b, 0) <= 0) return '曲线总和要在零以上';
@@ -199,45 +260,68 @@ export function nellyCurveCheck(base: number[], luck: number[], purple: number |
   return null;
 }
 
-// 电脑怎么调：碰上三连峰多半叠成紫峰；正红没到上限就挑一局冲过红线（越往后越好，本来运势高的局先；别人能力最强的局不挑；坐庄的局照 dealerPick 加分）；
-// 正红满了就把她坐庄的局里最低的一局抬到零线上面一点
+// 拖第 at 局到 to（发牌前的面板上的值：at 是第几局加 1，0 是没拖；to 是那一局拖到的运势乘 100）以后的曲线
+export function nellyDragged(base: number[], at: number, to: number): number[] {
+  return at > 0 && at <= base.length ? nellyRipple(base, at - 1, to / 100) : [...base];
+}
+
+// 电脑怎么调（拖一局整条曲线跟着动，照拖完的样子挑）：碰上三连峰多半叠成紫峰；正红没到上限就挑一局拖过红线（拖到刚好多出
+// 一个正红的高度，别的正红不能因此掉下去；越往后越好，本来运势高的局先，别人能力最强的局不挑）；正红满了就把她坐庄的局里
+// 最低的一局拖到零线上面一点（别的正红掉下去就拖低一点，还掉就不拖）。三个正红时她坐庄的局不落在前两个正红上（只有优希在场
+// 换不了起家才会碰上：这样的局不挑，宁可少一个正红），落在最后一个正红上的往后排
 function aiTune(g: Game, seat: number, c: NellyCurve, rng: Rng): void {
+  const W = NELLY_WAVE;
   const slots = c.base.length;
   if (slots <= 1) return;
   const run = nellyTripleRun(c.base);
   const spot = purpleSpot(g, seat, run);
-  if (spot !== null && rng.next() < NELLY_WAVE.merge) {
+  if (spot !== null && rng.next() < W.merge) {
     mergePurple(c, run, spot);
     return;
   }
   const yuuki = yuukiHere(g);
   const hot = (x: number) => [0, 1, 2, 3].some((s) => s !== seat && (HOT[g.abilities[s]?.id ?? '']?.(slots) ?? []).includes(x));
   const reds = nellyReds(c.base);
-  // 冲过红线以后她坐不坐那一局的庄（凑成末尾三连就东起，三局都是闲家）
-  const dealerAt = (luck: number[], x: number) => {
-    const first = !yuuki && nellyTailRun(luck) ? seat : g.firstDealer;
-    return (first + (x % 4)) % 4 === seat;
+  const firstOf = (luck: number[]) => curveDealer(g, seat, { base: c.base, luck, edited: null, purple: null }) ?? g.firstDealer;
+  // 拖完以后原来的正红都还在、正红一共 n 个，规矩也对
+  const keeps = (luck: number[], n: number) => {
+    const now = nellyReds(luck);
+    return now.length === n && reds.every((i) => now.includes(i)) && !curveRules(c.base, luck, null, yuuki);
   };
+  let pick: { at: number; luck: number[]; s: number } | null = null;
   if (reds.length < nellyMaxReds(slots)) {
-    let best = -1;
-    let score = -Infinity;
     for (let i = 0; i < slots; i++) {
       if (reds.includes(i)) continue;
-      const luck = c.base.map((v, j) => (j === i ? round2(NELLY_WAVE.red + 0.2) : v));
-      if (nellyCurveCheck(c.base, luck, null, yuuki)) continue;
-      const v = (dealerAt(luck, i) ? NELLY_WAVE.dealerPick : 1) - (hot(i) ? 0.8 : 0) + 0.03 * i + 0.1 * c.base[i];
-      if (v > score) [best, score] = [i, v];
+      for (let to = round2(W.red + 0.05); to <= W.top + 1e-9; to = round2(to + 0.05)) {
+        const luck = nellyRipple(c.base, i, to);
+        if (!keeps(luck, reds.length + 1)) continue;
+        const now = nellyReds(luck);
+        const first = firstOf(luck);
+        const deals = (x: number) => (first + (x % 4)) % 4 === seat;
+        let s = -(hot(i) ? 0.8 : 0) + 0.03 * i + 0.1 * c.base[i];
+        if (now.length >= 3) {
+          if (now.slice(0, -1).some(deals)) break;
+          if (deals(now[now.length - 1])) s -= 0.05;
+        }
+        if (!pick || s > pick.s) pick = { at: i, luck, s };
+        break;
+      }
     }
-    if (best >= 0) {
-      c.luck = c.base.map((v, j) => (j === best ? round2(NELLY_WAVE.red + 0.2) : v));
-      c.edited = best;
-    }
-    return;
+  } else {
+    const first = firstOf(c.base);
+    const low = [...c.base.keys()].filter((i) => !reds.includes(i) && (first + (i % 4)) % 4 === seat && c.base[i] < 0).sort((a, b) => c.base[a] - c.base[b])[0];
+    if (low !== undefined)
+      for (let to = 0.4; to > 0; to = round2(to - 0.05)) {
+        const luck = nellyRipple(c.base, low, to);
+        if (keeps(luck, reds.length) && firstOf(luck) === first) {
+          pick = { at: low, luck, s: 0 };
+          break;
+        }
+      }
   }
-  const mine = [...c.base.keys()].filter((i) => !reds.includes(i) && dealerAt(c.base, i) && c.base[i] < 0).sort((a, b) => c.base[a] - c.base[b]);
-  if (mine.length) {
-    c.luck = c.base.map((v, j) => (j === mine[0] ? 0.4 : v));
-    c.edited = mine[0];
+  if (pick) {
+    c.luck = pick.luck;
+    c.edited = pick.at;
   }
 }
 
@@ -441,12 +525,14 @@ const uses = (gs: NellyGameState, slot: number) => (gs.used ?? []).filter((i) =>
 // 运势曲线版：生成曲线的种子（不动牌局的随机数）
 const curveSeed = (g: Game, seat: number) => (g.seed * 131 + seat * 17) ^ 0x63757276;
 
-// 运势曲线版：这一场的运势曲线（第一次问到时照种子生成；电脑开局时就调好了，见 seatDraw；玩家在发牌前的面板上调）
+// 运势曲线版：这一场的运势曲线（第一次问到时照种子生成；电脑的生成完就调好，起家在 seatDraw 里换；玩家在发牌前的面板上调）。
+// 优希在场时开局不抽座次（seatDraw 不会被问到），电脑也是在这里调好的
 function curveOf(g: Game, seat: number): NellyCurve {
   const gs = gameStateOf(g, seat);
   if (!gs.curve) {
     const base = nellyCurveGen(nellySlots(g), curveSeed(g, seat), yuukiHere(g));
     gs.curve = { base, luck: [...base], edited: null, purple: null };
+    if (!g.manual[seat] && nellyWave(g, seat)) aiTune(g, seat, gs.curve, new Rng(curveSeed(g, seat) ^ 0x74756e65));
   }
   return gs.curve;
 }
@@ -471,7 +557,7 @@ export function nellyPurpleLuck(g: Game, seat: number): number[] | null {
   return merged.luck;
 }
 
-// 照这样调曲线，起家会是谁（发牌前的面板标她坐哪几局的庄）：紫峰那一局她坐庄，末尾三连她是起家，别的照原来的
+// 照这样调曲线，起家会是谁（发牌前的面板标她坐哪几局的庄）：紫峰那一局她坐庄，三个正红她都不坐庄，别的照原来的
 export function nellyPlannedDealer(g: Game, seat: number, luck: number[], purple: number | null): number {
   return curveDealer(g, seat, { base: luck, luck, edited: null, purple }) ?? g.firstDealer;
 }
@@ -1706,8 +1792,8 @@ function waveLabel(g: Game, seat: number): string {
 }
 
 // 运势曲线版：发牌前面板上的说明、选人页的说明
-export const NELLY_CURVE_NOTE = `开局随机生成的运势曲线：零线以上手气好一点，零线以下差一点；冲过红线的局是正红（第 ${NELLY_WAVE.turn - 1} 巡立直、第 ${NELLY_WAVE.turn} 巡一发自摸三倍满，别人挡不住）。只能拖动一局：半庄最多 3 个正红，总和要在零以上；正红正好是南二到南四就必定东起。自然生成的曲线有三连峰的话，可以叠成一座紫峰：那一局坐庄，0 本场、1 本场必定自摸三倍满（第二手晚 ${NELLY_WAVE.purpleStep} 巡），2 本场起手、进张好三成。`;
-export const NELLY_WAVE_TEXT = `开局随机生成整场的运势曲线（她天生运气好，总和在零以上）：零线以上手气好一点，零线以下差一点；冲过红线的局是正红，第 ${NELLY_WAVE.turn - 1} 巡立直、第 ${NELLY_WAVE.turn} 巡一发自摸三倍满，役种照配牌换着做，别人挡不住。开局前可以动一局（半庄最多 3 个正红，东风战 2 个）；正红正好是南二到南四就必定东起（优希在场时生成的曲线南二到南四最多一个正红）；自然生成三连峰的话可以叠成一座紫峰：那一局她坐庄，0 本场、1 本场必定自摸三倍满（第二手晚 ${NELLY_WAVE.purpleStep} 巡），2 本场不保证和，起手、进张好三成。后面还有正红就看得出别人听没听牌；正红的局别人一向听时摸不到听牌的牌。七姐妹：一场 ${NELLY_WAVE.knights} 名骑士，按技能召唤，召唤的这一局骑士站在她背后：别人每要和一次（自摸、荣和），一名骑士挡下、碎掉，用完就挡不住了。骑士只有她自己看得见。`;
+export const NELLY_CURVE_NOTE = `开局随机生成的运势曲线：零线以上手气好一点，零线以下差一点；冲过红线的局是正红（第 ${NELLY_WAVE.turn - 1} 巡立直、第 ${NELLY_WAVE.turn} 巡一发自摸三倍满，别人挡不住）。只能拖一局，牵一发而动全身：旁边的局跟着起伏，别的局让出运势，总量不变；半庄最多 3 个正红。三个正红时她一局庄都不坐（换起家，正红是南二到南四就是东起）。自然生成的曲线有三连峰的话，可以叠成一座紫峰：那一局坐庄，0 本场、1 本场必定自摸三倍满（第二手晚 ${NELLY_WAVE.purpleStep} 巡），2 本场起手、进张好三成。`;
+export const NELLY_WAVE_TEXT = `开局随机生成整场的运势曲线（她天生运气好，总和在零以上）：零线以上手气好一点，零线以下差一点；冲过红线的局是正红，第 ${NELLY_WAVE.turn - 1} 巡立直、第 ${NELLY_WAVE.turn} 巡一发自摸三倍满，役种照配牌换着做，别人挡不住。开局前可以拖一局，牵一发而动全身：旁边的局跟着起伏，别的局让出运势，总量不变（半庄最多 3 个正红，东风战 2 个）；三个正红时她一局庄都不坐（换起家，正红是南二到南四就是东起；优希在场换不了起家，生成的曲线南二到南四最多一个正红）；自然生成三连峰的话可以叠成一座紫峰：那一局她坐庄，0 本场、1 本场必定自摸三倍满（第二手晚 ${NELLY_WAVE.purpleStep} 巡），2 本场不保证和，起手、进张好三成。后面还有正红就看得出别人听没听牌；正红的局别人一向听时摸不到听牌的牌。七姐妹：一场 ${NELLY_WAVE.knights} 名骑士，按技能召唤，召唤的这一局骑士站在她背后：别人每要和一次（自摸、荣和），一名骑士挡下、碎掉，用完就挡不住了。骑士只有她自己看得见。`;
 
 export const nellyAbility: Ability = {
   id: 'nelly',
@@ -1791,12 +1877,10 @@ export const nellyAbility: Ability = {
     return true;
   },
 
-  // 运势曲线版的电脑：开局就把曲线调好（动一局、或者叠紫峰）；紫峰那一局要坐庄，末尾三连必定东起
+  // 运势曲线版的电脑：开局就把曲线调好（拖一局、或者叠紫峰，见 curveOf）；紫峰那一局要坐庄，三个正红她都不坐庄
   seatDraw(g, seat) {
     if (!nellyWave(g, seat) || g.manual[seat]) return null;
-    const c = curveOf(g, seat);
-    aiTune(g, seat, c, new Rng(curveSeed(g, seat) ^ 0x74756e65));
-    return curveDealer(g, seat, c);
+    return curveDealer(g, seat, curveOf(g, seat));
   },
 
   dealRules(g, seat) {
@@ -2067,12 +2151,14 @@ export const nellyAbility: Ability = {
 
   // 开局排运势：加起来要正好是那一笔（局太少排不完就排满）
   preDealCheck(g, seat, values) {
-    // 运势曲线版：luck0…luck7 是每一局的运势（乘了 100），purple 是紫峰落在第几局（加 1，0 是不叠）
+    // 运势曲线版：at 是拖的第几局（加 1，0 是没拖），to 是那一局拖到的运势（乘了 100；别的局跟着动，照 nellyRipple 算），
+    // purple 是紫峰落在第几局（加 1，0 是不叠）
     if (nellyWave(g, seat)) {
       const c = curveOf(g, seat);
-      const luck = c.base.map((v, i) => (values[`luck${i}`] !== undefined ? values[`luck${i}`] / 100 : v));
       const purple = values.purple ? values.purple - 1 : null;
       if (purple !== null && purple !== nellyPurpleSpot(g, seat)) return '叠不成紫峰';
+      if (purple !== null && values.at) return '叠了紫峰就不能再拖别的局';
+      const luck = purple !== null ? nellyPurpleLuck(g, seat)! : nellyDragged(c.base, values.at ?? 0, values.to ?? 0);
       return nellyCurveCheck(c.base, luck, purple, yuukiHere(g));
     }
     if (!NELLY.plan) return null;
@@ -2092,7 +2178,7 @@ export const nellyAbility: Ability = {
   },
 
   setPreDeal(g, seat, picked, values) {
-    // 运势曲线版：照面板上调好的定下来（不合规矩就照自然生成的）；紫峰那一局让她坐庄，末尾三连必定东起
+    // 运势曲线版：照面板上调好的定下来（不合规矩就照自然生成的）；紫峰那一局让她坐庄，三个正红她都不坐庄
     if (nellyWave(g, seat)) {
       const gs = gameStateOf(g, seat);
       const c = curveOf(g, seat);
@@ -2101,9 +2187,8 @@ export const nellyAbility: Ability = {
         const purple = values.purple ? values.purple - 1 : null;
         if (purple !== null) mergePurple(c, nellyTripleRun(c.base), purple);
         else {
-          c.luck = c.base.map((v, i) => (values[`luck${i}`] !== undefined ? round2(values[`luck${i}`] / 100) : v));
-          const changed = c.luck.findIndex((v, i) => Math.abs(v - c.base[i]) > 0.005);
-          c.edited = changed >= 0 ? changed : null;
+          c.luck = nellyDragged(c.base, values.at ?? 0, values.to ?? 0);
+          c.edited = values.at && c.luck.some((v, i) => Math.abs(v - c.base[i]) > 0.005) ? values.at - 1 : null;
           c.purple = null;
         }
       }
