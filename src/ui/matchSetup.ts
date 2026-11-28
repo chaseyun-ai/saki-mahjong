@@ -47,10 +47,12 @@ export interface MatchSettings {
   sakiStrong: boolean;
   // 自己用大星淡时用初版（连招不限点数、星符汇聚每次都凑得成）：选人页淡头像旁边的“重做 / 初版”切换
   awaiClassic: boolean;
-  // 自己用涅莉时用初版（开场 10 点运势，押 1/2/3 点做 3 番–满贯/跳满/三倍满）：选人页涅莉头像旁边的“曲线 / 盲押 / 初版”切换
+  // 自己用涅莉时用初版（开场 10 点运势，押 1/2/3 点做 3 番–满贯/跳满/三倍满）：选人页涅莉头像旁边的“快慢 / 定巡 / 盲押 / 初版”切换
   nellyClassic: boolean;
   // 自己用涅莉时用盲押版（开场 3 点运势自动押最后三局；运势曲线版之前的重做）。nellyClassic 是 true 时照初版
   nellyBlind: boolean;
+  // 自己用涅莉时用运势曲线的定巡版（正红都是第 7 巡立直、第 8 巡自摸；快慢版之前的曲线）。nellyClassic、nellyBlind 是 true 时照那两个
+  nellyFixed: boolean;
   // 2.5D 牌桌的布局：classic 是原版；improved 是参考雀魂的试做版（只在改良里改，原版不动，试砸了就换回原版）
   layout: 'classic' | 'improved';
   // 改良布局里自己手牌的画法：B 没有透视、单独一层（雀魂那样）；C 同 B，牌往前倾、牌顶露得多
@@ -101,6 +103,7 @@ export const DEFAULT_SETTINGS: MatchSettings = {
   awaiClassic: false,
   nellyClassic: false,
   nellyBlind: false,
+  nellyFixed: false,
   layout: 'classic',
   hand: 'B',
   topHand: 'mid',
@@ -391,6 +394,7 @@ function sanitize(s: MatchSettings): MatchSettings {
   out.awaiClassic = s.awaiClassic === true;
   out.nellyClassic = s.nellyClassic === true;
   out.nellyBlind = s.nellyBlind === true;
+  out.nellyFixed = s.nellyFixed === true;
   return out;
 }
 

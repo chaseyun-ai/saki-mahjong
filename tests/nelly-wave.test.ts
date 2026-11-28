@@ -1,18 +1,24 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AWAI } from '../src/abilities/awai';
 import { type Character, CHARACTERS } from '../src/abilities/characters';
-import { NELLY_WAVE, type NellyCurve, nellyCurve, nellyCurveCheck, nellyCurveGen, nellyDragOf, nellyDue, nellyKnights, nellyPool, nellyReds, nellyRipple, nellyTailRun, nellyTier, nellyTripleRun, nellyWave } from '../src/abilities/nelly';
+import { NELLY_PACE, NELLY_WAVE, type NellyCurve, nellyCurve, nellyCurveCheck, nellyCurveGen, nellyDragOf, nellyDue, nellyKnights, nellyPool, nellyReds, nellyRipple, nellyTailRun, nellyTier, nellyTripleRun, nellyWave } from '../src/abilities/nelly';
 import { chooseAction } from '../src/ai/ai';
 import { Game, type WinInfo } from '../src/engine/game';
 
-// 涅莉（运势曲线版，默认的版本）：开局一条整场的运势曲线（拖一局整条跟着动），正红的局第 8 巡一发自摸三倍满，三连峰叠成紫峰，七姐妹是七名骑士
+// 涅莉（运势曲线·定巡版）：开局一条整场的运势曲线（拖一局整条跟着动），正红的局第 8 巡一发自摸三倍满，三连峰叠成紫峰，七姐妹是七名骑士
 const byId = (id: string) => CHARACTERS.find((c) => c.id === id)!;
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const up = (luck: number[], i: number, v: number) => luck.map((x, j) => (j === i ? v : x));
 
-// 电脑的淡不放主动技能，免得测出来的是淡的效果
-beforeAll(() => Object.assign(AWAI, { aiSkills: false }));
-afterAll(() => Object.assign(AWAI, { aiSkills: true }));
+// 电脑的淡不放主动技能，免得测出来的是淡的效果；这个文件测的是定巡版（快慢版见 nelly-pace.test.ts）
+beforeAll(() => {
+  Object.assign(AWAI, { aiSkills: false });
+  Object.assign(NELLY_PACE, { on: false });
+});
+afterAll(() => {
+  Object.assign(AWAI, { aiSkills: true });
+  Object.assign(NELLY_PACE, { on: true });
+});
 
 const LINEUPS = [
   ['nelly', 'saki', 'nodoka', 'hiroe'],

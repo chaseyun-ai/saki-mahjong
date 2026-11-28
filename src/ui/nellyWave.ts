@@ -13,6 +13,7 @@ export interface CurveView {
   purple: number | null; // 紫峰在哪一局
   edited?: number | null; // 动过的那一局
   dealer?: boolean[]; // 她坐庄的局（面板上标「庄」）
+  turns?: (number | null)[]; // 快慢版：正红、紫峰第几巡自摸三倍满（面板上写在点的上面）
 }
 
 // 第几局（东 1 是 0）写成字：东1、东2……南4
@@ -96,7 +97,8 @@ function curveInner(v: CurveView, geo: Geo, id: string, big: boolean): string {
     if (big) {
       out += `<text class="nc-lab${kind}" x="${x}" y="${geo.H - geo.b + 18}">${slotName(i)}</text>`;
       if (v.dealer?.[i]) out += `<text class="nc-deal" x="${x}" y="${geo.H - geo.b + 36}">庄</text>`;
-      if (v.purple === i) out += `<text class="nc-tag purple" x="${x}" y="${y - 16}">紫峰</text>`;
+      if (v.purple === i) out += `<text class="nc-tag purple" x="${x}" y="${y - 16}">紫峰${v.turns?.[i] ? `·${v.turns[i]}巡` : ''}</text>`;
+      else if (v.turns?.[i]) out += `<text class="nc-tag turn" x="${x}" y="${y - 15}">${v.turns[i]}巡</text>`;
     }
   }
   return out;

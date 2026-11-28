@@ -159,6 +159,14 @@
   font-weight: 700;
   text-anchor: middle;
 }
+/* 快慢版：正红第几巡自摸（点的上面；手机上整张图缩小，字和局名一样大） */
+.nc-tag.turn {
+  fill: #ffb3ad;
+  font-size: 13px;
+  font-weight: 700;
+  text-anchor: middle;
+  pointer-events: none;
+}
 
 /* 发牌前的面板：曲线底下一行小结、几个按钮 */
 .nc-panel {

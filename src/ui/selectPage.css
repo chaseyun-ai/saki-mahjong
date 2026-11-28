@@ -425,14 +425,15 @@
   border-color: #d0302f !important;
   color: var(--ink-d);
 }
-/* 涅莉三个版本（曲线 / 盲押 / 初版）：挤一点、不折行 */
-.sf-form.trio {
+/* 涅莉四个版本（快慢 / 定巡 / 盲押 / 初版）：挤一点、字小一点、不折行 */
+.sf-form.quad {
   gap: 0;
   white-space: nowrap;
+  font-size: 19px;
 }
-.sf-form.trio button {
+.sf-form.quad button {
   flex: none;
-  padding: 0 6px;
+  padding: 0 3px;
 }
 .sf-rii {
   display: inline-flex;

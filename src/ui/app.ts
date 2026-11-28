@@ -8,7 +8,7 @@ import { playMirrorCut } from './mirrorCut';
 import { tornado2d } from './tornado2d';
 import { flapPages } from '../ui3d/flapBoard';
 import { DARK, FLICK, FLICKER } from '../ui3d/lamp';
-import { NELLY_COUNT, NELLY_CURVE_NOTE, NELLY_WAVE, nellyBlocked, nellyCurve, nellyDragged, nellyKnights, nellyMaxReds, nellyPlanNote, nellyPlannedDealer, nellyPurpleLuck, nellyPurpleSpot, nellyReds, nellySenses, nellySensesTenpai, nellyTailRun, nellyWave } from '../abilities/nelly';
+import { NELLY_COUNT, NELLY_PACE, NELLY_WAVE, nellyBlocked, nellyCurve, nellyCurveNote, nellyDragged, nellyKnights, nellyMaxReds, nellyPace, nellyPaceTurn, nellyPlanNote, nellyPlannedDealer, nellyPurpleLuck, nellyPurpleSpot, nellyReds, nellySenses, nellySensesTenpai, nellyTailRun, nellyWave } from '../abilities/nelly';
 import { type CurveView, curveMiniSvg, curvePanelSvg, initCurveDrag, knightBreakFx, knightBreakOf, knightsRowHtml, slotName } from './nellyWave';
 import { CUTIN, CUTIN_TIME, playAwaiCutIn, preloadAwaiCutIn } from '../ui3d/awaiCutIn';
 import { awaiCornerKan, awaiDomainOn, awaiFields, awaiKanUra, awaiKanUraHit, awaiSourceOn, awaiStars, awaiWaveTiles } from '../abilities/awai';
@@ -635,7 +635,7 @@ export class App {
       picked: this.pickedChar(),
       settings: this.settings,
       photo: (id: string) => this.cardPortrait(id),
-      badge: (id: string) => (id === 'toka' && this.settings.chisui ? '治水' : id === 'saki' && this.settings.sakiStrong ? '加强' : id === 'awai' && this.settings.awaiClassic ? '初版' : id === 'nelly' && this.settings.nellyClassic ? '初版' : id === 'nelly' && this.settings.nellyBlind ? '盲押' : ''),
+      badge: (id: string) => (id === 'toka' && this.settings.chisui ? '治水' : id === 'saki' && this.settings.sakiStrong ? '加强' : id === 'awai' && this.settings.awaiClassic ? '初版' : id === 'nelly' && this.settings.nellyClassic ? '初版' : id === 'nelly' && this.settings.nellyBlind ? '盲押' : id === 'nelly' && this.settings.nellyFixed ? '定巡' : ''),
       extras: (id: string) => this.formToggleHtml(id),
     };
   }
@@ -754,7 +754,7 @@ export class App {
     return id === 'toka' && this.settings.chisui ? powerPortraitUrl(id) : portraitUrl(id, 'neutral');
   }
 
-  // 报名表本人底下：透华常态 / 治水、咲标准 / 加强、淡重做 / 初版、涅莉曲线 / 盲押 / 初版（手写两个字，选中的红笔圈起来）；白水哩是番缚设置
+  // 报名表本人底下：透华常态 / 治水、咲标准 / 加强、淡重做 / 初版、涅莉快慢 / 定巡 / 盲押 / 初版（手写两个字，选中的红笔圈起来）；白水哩是番缚设置
   private formToggleHtml(id: string): string {
     if (id === 'rii') return `<button class="sf-rii" data-ui="rii-set">${GEAR_SVG}番缚设置：锁链、头像锁、音效</button>`;
     if (id !== 'toka' && id !== 'saki' && id !== 'awai' && id !== 'nelly') return '';
@@ -765,22 +765,28 @@ export class App {
     if (id === 'saki') return `<div class="sf-form">形态：${btn(false, '标准', '5 费魔物的强度')}${btn(true, '加强', '更容易成刻、开花、连杠')}</div>`;
     // 大星淡：重做 / 初版（MatchSettings.awaiClassic），只管自己用的淡
     if (id === 'awai') return `<div class="sf-form">版本：${btn(false, '重做', '连招只算跳满（12000 / 18000），星符汇聚约一半做得成')}${btn(true, '初版', '重做之前的淡：连招不限点数，星符汇聚每次都凑得成')}</div>`;
-    // 涅莉：运势曲线 / 盲押 / 初版（MatchSettings.nellyBlind、nellyClassic），只管自己用的涅莉
+    // 涅莉：运势曲线的快慢 / 定巡、盲押 / 初版（MatchSettings.nellyFixed、nellyBlind、nellyClassic），只管自己用的涅莉
     if (id === 'nelly') {
-      const cur = this.settings.nellyClassic ? 'classic' : this.settings.nellyBlind ? 'blind' : 'wave';
+      const cur = this.nellyForm();
       const pick = (v: string, label: string, note: string) => `<button class="${cur === v ? 'on' : ''}" aria-pressed="${cur === v}" data-ui="nelly-form" data-v="${v}" title="${note}">${label}</button>`;
-      return `<div class="sf-form trio">版本：${pick('wave', '曲线', '开局随机生成整场的运势曲线，能拖动一局；冲过红线的局第 7 巡立直、第 8 巡一发自摸三倍满；七姐妹是七名骑士，召唤的局挡别人的和牌')}${pick('blind', '盲押', '开场盲押 3 点运势，自动押最后三局，每局第 7 巡一发自摸三倍满，役种换着做')}${pick('classic', '初版', '重做之前的涅莉：开场 10 点，押 1/2/3 点做 3 番–满贯/跳满/三倍满')}</div>`;
+      return `<div class="sf-form quad">版本：${pick('pace', '快慢', `开局随机生成整场的运势曲线，能拖动一局；冲过红线的局是正红，越高三倍满来得越快（刚过红线第 ${NELLY_PACE.slow} 巡，顶上第 ${NELLY_PACE.fast} 巡），低的正红别人追得上，要召唤七姐妹护着`)}${pick('fixed', '定巡', '运势曲线的上一版：冲过红线的局都是第 7 巡立直、第 8 巡一发自摸三倍满，别人几乎追不上')}${pick('blind', '盲押', '开场盲押 3 点运势，自动押最后三局，每局第 7 巡一发自摸三倍满，役种换着做')}${pick('classic', '初版', '重做之前的涅莉：开场 10 点，押 1/2/3 点做 3 番–满贯/跳满/三倍满')}</div>`;
     }
     return `<div class="sf-form">开局：${btn(false, '常态', '点数变动 10 万后治水')}${btn(true, '治水', '开局就是治水')}</div>`;
   }
 
-  // 透华的常态 / 治水、咲的标准 / 加强、淡的重做 / 初版、涅莉的曲线 / 盲押 / 初版：v 没给就来回切（涅莉轮着换）
+  // 自己用的涅莉选的哪个版本：快慢（默认）、定巡、盲押、初版
+  private nellyForm(): 'pace' | 'fixed' | 'blind' | 'classic' {
+    return this.settings.nellyClassic ? 'classic' : this.settings.nellyBlind ? 'blind' : this.settings.nellyFixed ? 'fixed' : 'pace';
+  }
+
+  // 透华的常态 / 治水、咲的标准 / 加强、淡的重做 / 初版、涅莉的快慢 / 定巡 / 盲押 / 初版：v 没给就来回切（涅莉轮着换）
   private toggleForm(id: 'toka' | 'saki' | 'awai' | 'nelly', v?: string): void {
     if (id === 'nelly') {
-      const cur = this.settings.nellyClassic ? 'classic' : this.settings.nellyBlind ? 'blind' : 'wave';
-      const next = v ?? (cur === 'wave' ? 'blind' : cur === 'blind' ? 'classic' : 'wave');
+      const order = ['pace', 'fixed', 'blind', 'classic'];
+      const next = v ?? order[(order.indexOf(this.nellyForm()) + 1) % order.length];
       this.settings.nellyClassic = next === 'classic';
       this.settings.nellyBlind = next === 'blind';
+      this.settings.nellyFixed = next === 'fixed';
       saveSettings(this.settings);
       this.refreshSelect();
       return;
@@ -904,7 +910,7 @@ export class App {
     const st = this.settings;
     const chisui = opts.chisui ?? st.chisui;
     const firstDealer = opts.dealer ?? Math.floor(Math.random() * 4);
-    this.beginGame([mine, ...others], new Game({ seed, format: st.length, startScore: st.start, rules: rulesOf(st), firstDealer, players: [mine, ...others].map((c, i) => ({ name: c.name, ability: c.ability, manual: i === this.me && !opts.auto, startForm: i === this.me && ((c.id === 'toka' && chisui) || (c.id === 'saki' && !stage && st.sakiStrong) || (c.id === 'awai' && !stage && st.awaiClassic) || (c.id === 'nelly' && st.nellyClassic)), variant: i === this.me && c.id === 'nelly' && !st.nellyClassic && st.nellyBlind ? 'blind' : undefined })), stage }));
+    this.beginGame([mine, ...others], new Game({ seed, format: st.length, startScore: st.start, rules: rulesOf(st), firstDealer, players: [mine, ...others].map((c, i) => ({ name: c.name, ability: c.ability, manual: i === this.me && !opts.auto, startForm: i === this.me && ((c.id === 'toka' && chisui) || (c.id === 'saki' && !stage && st.sakiStrong) || (c.id === 'awai' && !stage && st.awaiClassic) || (c.id === 'nelly' && st.nellyClassic)), variant: i === this.me && c.id === 'nelly' && !st.nellyClassic ? (st.nellyBlind ? 'blind' : st.nellyFixed ? 'fixed' : undefined) : undefined })), stage }));
   }
 
   // 公开手牌：单人对局按设置，团体赛不公开
@@ -3220,8 +3226,8 @@ export class App {
     }
     if (el.dataset.ui === 'match-reset') {
       // 只换规则和对手；透华的常态 / 治水、咲的标准 / 加强、动画开关是别处的设置，留着
-      const { chisui, sakiStrong, awaiClassic, nellyClassic, nellyBlind, drawPath, vary, discardFx, riichiFx, pondFx, spotlight, winZoom, awaiCutIn, eyeShot, faceFx, layout, hand, topHand, topTilt, topAlpha, slam, slamOrder, slamStyle, xfade, venue } = this.settings;
-      this.settings = { ...DEFAULT_SETTINGS, opponents: [...DEFAULT_SETTINGS.opponents], chisui, sakiStrong, awaiClassic, nellyClassic, nellyBlind, drawPath, vary, discardFx, riichiFx, pondFx, spotlight, winZoom, awaiCutIn, eyeShot, faceFx, layout, hand, topHand, topTilt, topAlpha, slam, slamOrder, slamStyle, xfade, venue };
+      const { chisui, sakiStrong, awaiClassic, nellyClassic, nellyBlind, nellyFixed, drawPath, vary, discardFx, riichiFx, pondFx, spotlight, winZoom, awaiCutIn, eyeShot, faceFx, layout, hand, topHand, topTilt, topAlpha, slam, slamOrder, slamStyle, xfade, venue } = this.settings;
+      this.settings = { ...DEFAULT_SETTINGS, opponents: [...DEFAULT_SETTINGS.opponents], chisui, sakiStrong, awaiClassic, nellyClassic, nellyBlind, nellyFixed, drawPath, vary, discardFx, riichiFx, pondFx, spotlight, winZoom, awaiCutIn, eyeShot, faceFx, layout, hand, topHand, topTilt, topAlpha, slam, slamOrder, slamStyle, xfade, venue };
       saveSettings(this.settings);
       this.renderPanel();
       return;
@@ -5132,6 +5138,8 @@ export class App {
       purple,
       edited: dragged,
       dealer: luck.map((_, i) => (first + (i % 4)) % 4 === this.me),
+      // 快慢版：正红、紫峰第几巡自摸三倍满（面板上写在点的上面）
+      turns: nellyPace(g, this.me) ? luck.map((x, i) => (i === purple ? nellyPaceTurn(NELLY_WAVE.top) : x >= NELLY_WAVE.red ? nellyPaceTurn(x) : null)) : undefined,
     };
   }
 
@@ -5177,7 +5185,8 @@ export class App {
     const sum = (v.purple !== null ? c.base : v.luck).reduce((a, b) => a + b, 0);
     const first = nellyPlannedDealer(g, this.me, v.luck, v.purple);
     const who = first === this.me ? '自己' : this.chars[first].name;
-    const redNames = reds.map((i) => `${slotName(i)}${v.dealer?.[i] ? '（坐庄）' : ''}`).join('、');
+    // 快慢版写上第几巡和：南1（第 9 巡）；坐庄的也写上
+    const redNames = reds.map((i) => `${slotName(i)}${v.turns?.[i] ? `（第 ${v.turns[i]} 巡${v.dealer?.[i] ? '，坐庄' : ''}）` : v.dealer?.[i] ? '（坐庄）' : ''}`).join('、');
     // 起家：紫峰那一局她坐庄；三个正红她都不坐庄（末尾三连就是东起），本来就排得开也提一句。优希在场起家换不了，三个正红里有她坐庄的就提一句
     const yuuki = g.abilities.some((a) => a?.firstDealer);
     const seatNote =
@@ -5196,7 +5205,7 @@ export class App {
             : '';
     const facts = [
       `<span class="red">正红 ${reds.length} / ${max}${redNames ? `：${redNames}` : ''}</span>`,
-      v.purple !== null ? `<span class="purple">紫峰：${slotName(v.purple)}坐庄，连和两手三倍满</span>` : '',
+      v.purple !== null ? `<span class="purple">紫峰：${slotName(v.purple)}坐庄，连和两手三倍满${v.turns?.[v.purple] ? `（第 ${v.turns[v.purple]} 巡、第 ${v.turns[v.purple]! + NELLY_WAVE.purpleStep} 巡）` : ''}</span>` : '',
       `总和 ${sum > 0 ? '+' : ''}${sum.toFixed(2)}`,
       v.edited !== null && v.edited !== undefined ? `拖了${slotName(v.edited)}` : v.purple === null ? '还没拖' : '',
       seatNote,
@@ -5208,9 +5217,9 @@ export class App {
     return `<div class="modal"><div class="result predeal nelly-curve" style="--c:${this.chars[this.me].color}">
         <h2>运势曲线</h2>
         ${this.seatMapHtml(first)}
-        <p class="pd-sub">${NELLY_CURVE_NOTE}</p>
+        <p class="pd-sub">${nellyCurveNote(g, this.me)}</p>
         <div class="nc-panel">${curvePanelSvg(v, true)}</div>
-        <p class="nc-hint">按住一局的点上下拖，整条曲线跟着动，运势总量不变（只能拖一局，虚线是原来的样子）${spot !== null ? '；这条曲线天生有三连峰，可以叠成一座紫峰' : ''}</p>
+        <p class="nc-hint">按住一局的点上下拖，整条曲线跟着动，运势总量不变（只能拖一局，虚线是原来的样子）${v.turns ? '；正红拖得越高，三倍满来得越快' : ''}${spot !== null ? '；这条曲线天生有三连峰，可以叠成一座紫峰' : ''}</p>
         <div class="nc-sum">${facts.join('')}</div>
         <div class="nc-tools">${tools}</div>
         <p class="pd-check-msg${err ? ' bad' : ''}">${err ?? '可以了'}</p>
