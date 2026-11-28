@@ -1,6 +1,6 @@
 import './selectPage.css';
 import { CHARACTERS, type Character } from '../abilities/characters';
-import { NELLY_CLASSIC_TEXT, NELLY_REMAKE_TEXT } from '../abilities/nelly';
+import { NELLY_CLASSIC_TEXT, NELLY_REMAKE_TEXT, NELLY_WAVE_TEXT } from '../abilities/nelly';
 import type { MatchSettings } from './matchSetup';
 import { SCHOOLS, membersOf } from './schools';
 
@@ -142,12 +142,14 @@ export function entryFormHtml(p: Pick<SelectParts, 'picked' | 'settings' | 'phot
   const c = p.picked;
   const url = p.photo(c.id);
   const region = SCHOOLS.find((s) => s.name === c.school)?.region;
-  // 涅莉：说明照选的版本（重做 / 初版）显示
+  // 涅莉：说明照选的版本（运势曲线 / 盲押 / 初版）显示
   const desc =
     c.id === 'nelly'
       ? p.settings.nellyClassic
         ? `（初版）${NELLY_CLASSIC_TEXT}`
-        : `（重做）${NELLY_REMAKE_TEXT}`
+        : p.settings.nellyBlind
+          ? `（盲押版）${NELLY_REMAKE_TEXT}`
+          : `（运势曲线）${NELLY_WAVE_TEXT}`
       : c.ability
         ? c.ability.description
         : (c.note ?? '不靠能力，只靠扎实的牌效和防守。');

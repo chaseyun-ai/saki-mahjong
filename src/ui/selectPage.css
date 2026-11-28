@@ -425,6 +425,15 @@
   border-color: #d0302f !important;
   color: var(--ink-d);
 }
+/* 涅莉三个版本（曲线 / 盲押 / 初版）：挤一点、不折行 */
+.sf-form.trio {
+  gap: 0;
+  white-space: nowrap;
+}
+.sf-form.trio button {
+  flex: none;
+  padding: 0 6px;
+}
 .sf-rii {
   display: inline-flex;
   align-items: center;

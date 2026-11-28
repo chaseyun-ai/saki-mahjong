@@ -8,7 +8,8 @@ import { playMirrorCut } from './mirrorCut';
 import { tornado2d } from './tornado2d';
 import { flapPages } from '../ui3d/flapBoard';
 import { DARK, FLICK, FLICKER } from '../ui3d/lamp';
-import { nellyBlocked, nellyPlanNote, nellySenses, nellySensesTenpai } from '../abilities/nelly';
+import { NELLY_COUNT, NELLY_CURVE_NOTE, NELLY_WAVE, nellyBlocked, nellyCurve, nellyKnights, nellyMaxReds, nellyPlanNote, nellyPlannedDealer, nellyPurpleLuck, nellyPurpleSpot, nellyReds, nellySenses, nellySensesTenpai, nellyTailRun, nellyWave } from '../abilities/nelly';
+import { type CurveView, curveMiniSvg, curvePanelSvg, initCurveDrag, knightBreakFx, knightBreakOf, knightsRowHtml, slotName } from './nellyWave';
 import { CUTIN, CUTIN_TIME, playAwaiCutIn, preloadAwaiCutIn } from '../ui3d/awaiCutIn';
 import { awaiCornerKan, awaiDomainOn, awaiFields, awaiKanUra, awaiKanUraHit, awaiSourceOn, awaiStars, awaiWaveTiles } from '../abilities/awai';
 import { sakiKanKinds, sakiKanTiles, sakiRinshan, sakiSeesThrough } from '../abilities/saki';
@@ -370,6 +371,7 @@ export class App {
     this.root = root;
     root.addEventListener('click', (e) => this.onClick(e));
     this.initLens();
+    this.initCurve();
     root.addEventListener('mouseover', (e) => {
       const el = (e.target as HTMLElement).closest<HTMLElement>('.hand [data-tile]');
       this.hoverTile(el ? Number(el.dataset.tile) : null);
@@ -628,7 +630,7 @@ export class App {
       picked: this.pickedChar(),
       settings: this.settings,
       photo: (id: string) => this.cardPortrait(id),
-      badge: (id: string) => (id === 'toka' && this.settings.chisui ? '治水' : id === 'saki' && this.settings.sakiStrong ? '加强' : id === 'awai' && this.settings.awaiClassic ? '初版' : id === 'nelly' && this.settings.nellyClassic ? '初版' : ''),
+      badge: (id: string) => (id === 'toka' && this.settings.chisui ? '治水' : id === 'saki' && this.settings.sakiStrong ? '加强' : id === 'awai' && this.settings.awaiClassic ? '初版' : id === 'nelly' && this.settings.nellyClassic ? '初版' : id === 'nelly' && this.settings.nellyBlind ? '盲押' : ''),
       extras: (id: string) => this.formToggleHtml(id),
     };
   }
@@ -747,7 +749,7 @@ export class App {
     return id === 'toka' && this.settings.chisui ? powerPortraitUrl(id) : portraitUrl(id, 'neutral');
   }
 
-  // 报名表本人底下：透华常态 / 治水、咲标准 / 加强、淡重做 / 初版、涅莉重做 / 初版（手写两个字，选中的红笔圈起来）；白水哩是番缚设置
+  // 报名表本人底下：透华常态 / 治水、咲标准 / 加强、淡重做 / 初版、涅莉曲线 / 盲押 / 初版（手写两个字，选中的红笔圈起来）；白水哩是番缚设置
   private formToggleHtml(id: string): string {
     if (id === 'rii') return `<button class="sf-rii" data-ui="rii-set">${GEAR_SVG}番缚设置：锁链、头像锁、音效</button>`;
     if (id !== 'toka' && id !== 'saki' && id !== 'awai' && id !== 'nelly') return '';
@@ -758,14 +760,27 @@ export class App {
     if (id === 'saki') return `<div class="sf-form">形态：${btn(false, '标准', '5 费魔物的强度')}${btn(true, '加强', '更容易成刻、开花、连杠')}</div>`;
     // 大星淡：重做 / 初版（MatchSettings.awaiClassic），只管自己用的淡
     if (id === 'awai') return `<div class="sf-form">版本：${btn(false, '重做', '连招只算跳满（12000 / 18000），星符汇聚约一半做得成')}${btn(true, '初版', '重做之前的淡：连招不限点数，星符汇聚每次都凑得成')}</div>`;
-    // 涅莉：重做 / 初版（MatchSettings.nellyClassic），只管自己用的涅莉
-    if (id === 'nelly') return `<div class="sf-form">版本：${btn(false, '重做', '开场盲押 3 点运势，自动押最后三局，每局第 7 巡一发自摸三倍满，役种换着做')}${btn(true, '初版', '重做之前的涅莉：开场 10 点，押 1/2/3 点做 3 番–满贯/跳满/三倍满')}</div>`;
+    // 涅莉：运势曲线 / 盲押 / 初版（MatchSettings.nellyBlind、nellyClassic），只管自己用的涅莉
+    if (id === 'nelly') {
+      const cur = this.settings.nellyClassic ? 'classic' : this.settings.nellyBlind ? 'blind' : 'wave';
+      const pick = (v: string, label: string, note: string) => `<button class="${cur === v ? 'on' : ''}" aria-pressed="${cur === v}" data-ui="nelly-form" data-v="${v}" title="${note}">${label}</button>`;
+      return `<div class="sf-form trio">版本：${pick('wave', '曲线', '开局随机生成整场的运势曲线，能拖动一局；冲过红线的局第 7 巡立直、第 8 巡一发自摸三倍满；七姐妹是七名骑士，召唤的局挡别人的和牌')}${pick('blind', '盲押', '开场盲押 3 点运势，自动押最后三局，每局第 7 巡一发自摸三倍满，役种换着做')}${pick('classic', '初版', '重做之前的涅莉：开场 10 点，押 1/2/3 点做 3 番–满贯/跳满/三倍满')}</div>`;
+    }
     return `<div class="sf-form">开局：${btn(false, '常态', '点数变动 10 万后治水')}${btn(true, '治水', '开局就是治水')}</div>`;
   }
 
-  // 透华的常态 / 治水、咲的标准 / 加强、淡和涅莉的重做 / 初版：v 没给就来回切
+  // 透华的常态 / 治水、咲的标准 / 加强、淡的重做 / 初版、涅莉的曲线 / 盲押 / 初版：v 没给就来回切（涅莉轮着换）
   private toggleForm(id: 'toka' | 'saki' | 'awai' | 'nelly', v?: string): void {
-    const key = id === 'saki' ? 'sakiStrong' : id === 'awai' ? 'awaiClassic' : id === 'nelly' ? 'nellyClassic' : 'chisui';
+    if (id === 'nelly') {
+      const cur = this.settings.nellyClassic ? 'classic' : this.settings.nellyBlind ? 'blind' : 'wave';
+      const next = v ?? (cur === 'wave' ? 'blind' : cur === 'blind' ? 'classic' : 'wave');
+      this.settings.nellyClassic = next === 'classic';
+      this.settings.nellyBlind = next === 'blind';
+      saveSettings(this.settings);
+      this.refreshSelect();
+      return;
+    }
+    const key = id === 'saki' ? 'sakiStrong' : id === 'awai' ? 'awaiClassic' : 'chisui';
     this.settings[key] = v === undefined ? !this.settings[key] : v === 'true';
     saveSettings(this.settings);
     this.refreshSelect();
@@ -884,7 +899,7 @@ export class App {
     const st = this.settings;
     const chisui = opts.chisui ?? st.chisui;
     const firstDealer = opts.dealer ?? Math.floor(Math.random() * 4);
-    this.beginGame([mine, ...others], new Game({ seed, format: st.length, startScore: st.start, rules: rulesOf(st), firstDealer, players: [mine, ...others].map((c, i) => ({ name: c.name, ability: c.ability, manual: i === this.me && !opts.auto, startForm: i === this.me && ((c.id === 'toka' && chisui) || (c.id === 'saki' && !stage && st.sakiStrong) || (c.id === 'awai' && !stage && st.awaiClassic) || (c.id === 'nelly' && st.nellyClassic)) })), stage }));
+    this.beginGame([mine, ...others], new Game({ seed, format: st.length, startScore: st.start, rules: rulesOf(st), firstDealer, players: [mine, ...others].map((c, i) => ({ name: c.name, ability: c.ability, manual: i === this.me && !opts.auto, startForm: i === this.me && ((c.id === 'toka' && chisui) || (c.id === 'saki' && !stage && st.sakiStrong) || (c.id === 'awai' && !stage && st.awaiClassic) || (c.id === 'nelly' && st.nellyClassic)), variant: i === this.me && c.id === 'nelly' && !st.nellyClassic && st.nellyBlind ? 'blind' : undefined })), stage }));
   }
 
   // 公开手牌：单人对局按设置，团体赛不公开
@@ -1593,6 +1608,9 @@ export class App {
       // 玄打出宝牌、能力失效时出一行小字。咲的杠的气息、岭上开花：这一局第一次放切入，之后只出小字
       // 控场能力换掉别人要摸的牌：悄悄换，结算时能力痕迹里再讲
       // （淡的高维领域、加速驱动例外：2D 牌桌上那一家的头像闪一下封印 / 粉光；3D、2.5D 在牌桌里放）
+      // 涅莉（运势曲线版）的七姐妹：骑士只有她自己看得见。她的画面里，骑士在被挡的那一家前面现身、照打碎的人碎掉；
+      // 被挡的是自己只出一行「明明感觉能和牌……」；召唤也只有她自己看得到。格鲁吉亚语报数出一行大字
+      if (e.ability === 'nelly' && this.game && nellyWave(this.game, e.seat) && this.nellyWaveEvent(e.seat, e.text, e.target)) return;
       if (e.target !== undefined && e.target !== e.seat) {
         if (e.ability === 'awai' && !this.table3d) this.awaiDeny2d(e.text, e.target);
         return;
@@ -2796,6 +2814,30 @@ export class App {
     tornado2d(at, size, { onErupt: () => playWhirl(size), onBolt: () => playCrackle(0.7) });
   }
 
+  // 涅莉（运势曲线版）的能力事件：这里处理完了返回 true（不再放切入、出字）
+  private nellyWaveEvent(seat: number, text: string, target: number | undefined): boolean {
+    const g = this.game!;
+    if (text === '骑士') {
+      if (seat === this.me && !this.vision && target !== undefined) {
+        const by = knightBreakOf(g.abilities[target]?.id ?? '');
+        const left = nellyKnights(g, seat).left;
+        const host = this.fxHost();
+        if (host) knightBreakFx(host, POS[target], by, left);
+        if (by === 'fire') playCrackle(0.8);
+        else if (by === 'star') playChime(0.7);
+        else playMirror('shatter');
+      } else if (target === this.me && !this.vision) this.toast(this.me, '明明感觉能和牌……', false);
+      return true;
+    }
+    if (text === '七姐妹') return seat !== this.me || !!this.vision;
+    if (NELLY_COUNT.includes(text)) {
+      this.toast(seat, text, true);
+      playChime(0.8);
+      return true;
+    }
+    return false;
+  }
+
   private fxHost(): HTMLElement | null {
     return document.getElementById('toasts')?.parentElement ?? null;
   }
@@ -3168,8 +3210,8 @@ export class App {
     }
     if (el.dataset.ui === 'match-reset') {
       // 只换规则和对手；透华的常态 / 治水、咲的标准 / 加强、动画开关是别处的设置，留着
-      const { chisui, sakiStrong, awaiClassic, nellyClassic, drawPath, vary, discardFx, riichiFx, pondFx, spotlight, winZoom, awaiCutIn, eyeShot, layout, hand, topHand, topTilt, topAlpha, slam, slamOrder, slamStyle, xfade, venue } = this.settings;
-      this.settings = { ...DEFAULT_SETTINGS, opponents: [...DEFAULT_SETTINGS.opponents], chisui, sakiStrong, awaiClassic, nellyClassic, drawPath, vary, discardFx, riichiFx, pondFx, spotlight, winZoom, awaiCutIn, eyeShot, layout, hand, topHand, topTilt, topAlpha, slam, slamOrder, slamStyle, xfade, venue };
+      const { chisui, sakiStrong, awaiClassic, nellyClassic, nellyBlind, drawPath, vary, discardFx, riichiFx, pondFx, spotlight, winZoom, awaiCutIn, eyeShot, layout, hand, topHand, topTilt, topAlpha, slam, slamOrder, slamStyle, xfade, venue } = this.settings;
+      this.settings = { ...DEFAULT_SETTINGS, opponents: [...DEFAULT_SETTINGS.opponents], chisui, sakiStrong, awaiClassic, nellyClassic, nellyBlind, drawPath, vary, discardFx, riichiFx, pondFx, spotlight, winZoom, awaiCutIn, eyeShot, layout, hand, topHand, topTilt, topAlpha, slam, slamOrder, slamStyle, xfade, venue };
       saveSettings(this.settings);
       this.renderPanel();
       return;
@@ -3370,6 +3412,10 @@ export class App {
     if (el.dataset.ui === 'pd-step' && el.dataset.pd && this.pdValues) {
       this.pdValues[el.dataset.pd] += Number(el.dataset.d);
       this.renderPredeal();
+      return;
+    }
+    if (el.dataset.ui === 'nc-tool') {
+      this.curveTool(el.dataset.v ?? '');
       return;
     }
     if (el.dataset.ui === 'pd-fold') {
@@ -4885,6 +4931,15 @@ export class App {
     return '狮子原爽的蛇神威封印了别人的能力，这一局能力不起作用';
   }
 
+  // 涅莉（运势曲线版）的技能栏：这一场的运势曲线（亮着这一局），这一局的运势，一排七副骑士盔甲，召唤七姐妹的按钮
+  private knightsBoxHtml(k: { left: number; max: number; summoned: boolean }, curve: { luck: number[]; red: number; at: number; purple: number | null } | undefined, note: string, enabled: boolean): string {
+    const g = this.game!;
+    const mini = curve ? curveMiniSvg({ luck: curve.luck, red: curve.red, top: NELLY_WAVE.top, floor: NELLY_WAVE.floor, at: curve.at, purple: curve.purple }) : '';
+    const sub = k.summoned ? '这一局别人每要和一次，一名骑士挡下' : k.left > 0 ? `还剩 ${k.left} 名骑士，召唤的这一局挡别人的和牌` : '骑士都碎掉了';
+    return `<div class="nc-skill">${mini}<div class="fs-note skill-state">${note}</div>${knightsRowHtml({ ...k, broken: nellyKnights(g, this.me).broken })}
+      <button class="deep-btn kn-call${k.summoned ? ' active' : ''}" data-ui="skill" ${enabled ? '' : 'disabled'}>${k.summoned ? '七姐妹站在背后' : '召唤七姐妹'}<small>${sub}</small></button></div>`;
+  }
+
   // 主动开的技能：能量条和开关按钮（演算中不显示）
   private skillBox(): string {
     const g = this.game!;
@@ -4912,6 +4967,8 @@ export class App {
         }).join('')}</div>`
       : b.lenses
       ? lensSlotsHtml(b.lenses, b.note, this.lensDragging)
+      : b.knights
+      ? this.knightsBoxHtml(b.knights, b.curve, b.note, b.enabled)
       : b.choices
       ? `<div class="fs-note skill-state">${b.note}</div><div class="skill-choices${b.choices.length > 4 ? ' many' : ''}">${b.choices
           .map((c) => `<button class="deep-btn" data-ui="skill" data-choice="${c.id}" ${c.enabled ? '' : 'disabled'}>${c.label}</button>`)
@@ -4940,6 +4997,7 @@ export class App {
     const post = g.phase === 'postdeal';
     const opts = (post ? ab?.postDeal?.(g, this.me) : ab?.preDeal?.(g, this.me)) ?? [];
     if (opts.some((o) => o.stepper)) return this.stepperHtml(opts);
+    if (!post && opts.some((o) => o.id === 'curve')) return this.curveHtml();
     if (!this.pdPicks) this.pdPicks = new Set(opts.filter((o) => o.picked).map((o) => o.id));
     const meter = ab?.skill?.(g, this.me)?.meter;
     const spend = opts.filter((o) => this.pdPicks!.has(o.id)).reduce((sum, o) => sum + (o.cost ?? 0), 0);
@@ -4995,8 +5053,9 @@ export class App {
       </div></div>`;
   }
 
-  // 发牌前看不到牌桌：画个小牌桌，标出每一家是谁、坐什么风、多少分、什么能力（下家在右、对家在上、上家在左）
-  private seatMapHtml(): string {
+  // 发牌前看不到牌桌：画个小牌桌，标出每一家是谁、坐什么风、多少分、什么能力（下家在右、对家在上、上家在左）。
+  // dealer：照这个起家画（涅莉调运势曲线时，叠紫峰、末尾三连会换起家）
+  private seatMapHtml(dealer?: number): string {
     const g = this.game!;
     const REL = ['自己', '下家', '对家', '上家'];
     const POS_CLS = ['sm-me', 'sm-right', 'sm-top', 'sm-left'];
@@ -5004,10 +5063,107 @@ export class App {
       .map((rel) => {
         const s = (this.me + rel) % 4;
         const c = this.chars[s];
-        return `<div class="sm-seat ${POS_CLS[rel]}" style="--c:${c.color}"><span class="sm-rel">${REL[rel]} · ${WIND_CN[g.seatWind(s) - 27]}</span><b>${c.name}</b><small>${g.players[s].score} 点 · ${c.ability?.name ?? '无能力'}</small></div>`;
+        const wind = dealer === undefined ? g.seatWind(s) - 27 : (s - dealer + 4) % 4;
+        return `<div class="sm-seat ${POS_CLS[rel]}" style="--c:${c.color}"><span class="sm-rel">${REL[rel]} · ${WIND_CN[wind]}</span><b>${c.name}</b><small>${g.players[s].score} 点 · ${c.ability?.name ?? '无能力'}</small></div>`;
       })
       .join('');
     return `<div class="seat-map">${cells}<div class="sm-center">${g.roundLabel()}</div></div>`;
+  }
+
+  // ---------- 涅莉（运势曲线版）：东一局发牌前的运势曲线面板 ----------
+
+  // 面板上现在的曲线（pdValues 里 luck0…luck7 是每一局的运势乘 100，purple 是紫峰在第几局加 1，0 是没叠）。不在这个面板上是 null
+  private curveView(): CurveView | null {
+    const g = this.game;
+    if (!g || !this.pdValues || g.phase !== 'predeal' || this.chars[this.me]?.id !== 'nelly' || !nellyWave(g, this.me)) return null;
+    const c = nellyCurve(g, this.me);
+    const vals = this.pdValues;
+    const luck = c.base.map((b, i) => (vals[`luck${i}`] ?? Math.round(b * 100)) / 100);
+    const purple = vals.purple ? vals.purple - 1 : null;
+    const changed = luck.findIndex((x, i) => Math.abs(x - c.base[i]) > 0.005);
+    const first = nellyPlannedDealer(g, this.me, luck, purple);
+    return {
+      luck,
+      base: c.base,
+      red: NELLY_WAVE.red,
+      top: NELLY_WAVE.top,
+      floor: NELLY_WAVE.floor,
+      purple,
+      edited: purple === null && changed >= 0 ? changed : null,
+      dealer: luck.map((_, i) => (first + (i % 4)) % 4 === this.me),
+    };
+  }
+
+  // 拖面板上的点：按下哪一局拖哪一局，只能动一局（按下别的局，上一局放回去；叠了紫峰先拆掉）
+  private initCurve(): void {
+    initCurveDrag(this.root, {
+      view: () => this.curveView(),
+      start: (i) => {
+        const g = this.game;
+        if (!this.curveView() || !g) return false;
+        const base = nellyCurve(g, this.me).base;
+        this.pdValues!.purple = 0;
+        base.forEach((b, j) => {
+          if (j !== i) this.pdValues![`luck${j}`] = Math.round(b * 100);
+        });
+        return true;
+      },
+      move: (i, v) => {
+        if (this.pdValues) this.pdValues[`luck${i}`] = Math.round(v * 100);
+      },
+      end: () => this.renderPredeal(),
+    });
+  }
+
+  // 面板上的按钮：叠成紫峰 / 拆开、放回原样
+  private curveTool(kind: string): void {
+    const g = this.game;
+    if (!g || !this.pdValues || !this.curveView()) return;
+    const base = nellyCurve(g, this.me).base;
+    const merged = kind === 'purple' && !this.pdValues.purple ? nellyPurpleLuck(g, this.me) : null;
+    const luck = merged ?? base;
+    luck.forEach((v, i) => (this.pdValues![`luck${i}`] = Math.round(v * 100)));
+    const spot = nellyPurpleSpot(g, this.me);
+    this.pdValues.purple = merged && spot !== null ? spot + 1 : 0;
+    this.renderPredeal();
+  }
+
+  private curveHtml(): string {
+    const g = this.game!;
+    const ab = this.chars[this.me].ability!;
+    const c = nellyCurve(g, this.me);
+    if (!this.pdValues) this.pdValues = { ...Object.fromEntries(c.base.map((v, i) => [`luck${i}`, Math.round(v * 100)])), purple: 0 };
+    const v = this.curveView()!;
+    const err = ab.preDealCheck?.(g, this.me, this.pdValues) ?? null;
+    const spot = nellyPurpleSpot(g, this.me);
+    const reds = nellyReds(v.luck).filter((i) => i !== v.purple);
+    const max = nellyMaxReds(v.luck.length);
+    // 叠紫峰是三座峰的运势叠在一局上（画出来封顶），总和照自然生成的算
+    const sum = (v.purple !== null ? c.base : v.luck).reduce((a, b) => a + b, 0);
+    const first = nellyPlannedDealer(g, this.me, v.luck, v.purple);
+    const redNames = reds.map((i) => `${slotName(i)}${v.dealer?.[i] ? '（坐庄）' : ''}`).join('、');
+    const facts = [
+      `<span class="red">正红 ${reds.length} / ${max}${redNames ? `：${redNames}` : ''}</span>`,
+      v.purple !== null ? `<span class="purple">紫峰：${slotName(v.purple)}坐庄，连和两手三倍满</span>` : '',
+      `总和 ${sum > 0 ? '+' : ''}${sum.toFixed(2)}`,
+      v.edited !== null && v.edited !== undefined ? `动了${slotName(v.edited)}` : v.purple === null ? '还没动' : '',
+      nellyTailRun(v.luck) && v.purple === null ? '末尾三连：必定东起' : first !== g.firstDealer ? `起家换成${first === this.me ? '自己' : this.chars[first].name}` : '',
+    ]
+      .filter(Boolean)
+      .map((x) => (x.startsWith('<') ? x : `<span>${x}</span>`));
+    const touched = v.edited !== null || v.purple !== null;
+    const tools = `${spot !== null ? `<button class="purple${v.purple !== null ? ' on' : ''}" data-ui="nc-tool" data-v="purple">${v.purple !== null ? '拆开紫峰' : `三连峰叠成紫峰（${slotName(spot)}）`}</button>` : ''}<button data-ui="nc-tool" data-v="reset" ${touched ? '' : 'disabled'}>放回原样</button>`;
+    return `<div class="modal"><div class="result predeal nelly-curve" style="--c:${this.chars[this.me].color}">
+        <h2>运势曲线</h2>
+        ${this.seatMapHtml(first)}
+        <p class="pd-sub">${NELLY_CURVE_NOTE}</p>
+        <div class="nc-panel">${curvePanelSvg(v, true)}</div>
+        <p class="nc-hint">按住一局的点上下拖（只能动一局）${spot !== null ? '；这条曲线天生有三连峰，可以叠成一座紫峰' : ''}</p>
+        <div class="nc-sum">${facts.join('')}</div>
+        <div class="nc-tools">${tools}</div>
+        <p class="pd-check-msg${err ? ' bad' : ''}">${err ?? '可以了'}</p>
+        <button class="primary" data-ui="pd-go" ${err ? 'disabled' : ''}>开始</button>
+      </div></div>`;
   }
 
   // 选数的发牌前界面（涅莉开场分运势）：每一项一行加减，合规矩了才能发牌
