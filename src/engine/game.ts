@@ -94,6 +94,8 @@ export interface PlayerConfig {
   manual?: boolean;
   // 开局就是第二形态（对局设置里选了“开局就治水”的透华；选了“加强”的咲整场是加强版）
   startForm?: boolean;
+  // 选人页另外选的版本（涅莉的盲押版是 'blind'），没写是默认的版本；startForm 是 true 时照 startForm
+  variant?: string;
 }
 
 // 对局规则（单人对局开局前的设置弹窗里选）
@@ -164,6 +166,8 @@ export class Game {
   manual: boolean[] = [false, false, false, false];
   // 哪些座位开局就是第二形态（见 PlayerConfig.startForm）
   startForm: boolean[] = [false, false, false, false];
+  // 每个座位选的版本（见 PlayerConfig.variant）
+  variant: (string | undefined)[] = [undefined, undefined, undefined, undefined];
   format: 'one' | 'east' | 'south' | 'team' = 'east';
   rules: Rules = { ...DEFAULT_RULES };
   // 这一场规矩上的起始点数（GameOptions.startScore，不给是 25000）
@@ -243,6 +247,7 @@ export class Game {
     this.firstDealer = yuuki >= 0 ? yuuki : (opts.firstDealer ?? 0) % 4;
     this.manual = opts.players.map((p) => !!p.manual);
     this.startForm = opts.players.map((p) => !!p.startForm);
+    this.variant = opts.players.map((p) => p.variant);
     this.format = opts.format ?? 'east';
     this.startScore = opts.startScore ?? 25000;
     this.rules = { ...DEFAULT_RULES, ...opts.rules };
@@ -252,6 +257,16 @@ export class Game {
     if (opts.stage) this.stage = opts.stage;
     this.dealerStop = this.format === 'team' && !!opts.dealerStop;
     this.riichiSticks = opts.riichiSticks ?? 0;
+    // 开局抽座次：能力想让谁当起家（涅莉把运势集中押在一局时坐那一局的庄）。优希在场一定是她
+    if (yuuki < 0) {
+      for (let s = 0; s < 4; s++) {
+        const d = this.abilities[s]?.seatDraw?.(this, s);
+        if (d !== null && d !== undefined) {
+          this.firstDealer = ((d % 4) + 4) % 4;
+          break;
+        }
+      }
+    }
     this.startOrWait();
   }
 
@@ -319,6 +334,13 @@ export class Game {
   // 别人的能力许不许这家自摸（现在没有角色用：衣的海底路线改成了别人摸不到和了牌，见 koromo.ts）
   canTsumo(seat: number): boolean {
     return ![0, 1, 2, 3].some((o) => o !== seat && this.binds(o, seat) && !!this.active(o)?.forbidsTsumo?.(this, o, seat));
+  }
+
+  // seat 真的要和牌的这一刻（摸到了能自摸的牌、别人打出他能荣和的牌）：别人的能力把这一次和牌无效化了没有（涅莉的七姐妹）。
+  // 每次机会只问一次（能力在这里记下用掉的次数）。管不到的人（immune、佛灭）不算
+  private vetoed(seat: number, win: { tile: TileId; tsumo: boolean }): boolean {
+    for (let o = 0; o < 4; o++) if (o !== seat && this.binds(o, seat) && this.active(o)?.vetoWin?.(this, o, seat, win)) return true;
+    return false;
   }
 
   // caller 现在鸣不了别人打的牌（衣在海底路线上听牌、立直以后）。佛灭时不算
@@ -823,6 +845,9 @@ export class Game {
     this.phase = 'turn';
     this.emit({ type: 'draw', seat });
     this.active(seat)?.afterDraw?.(this, seat);
+    // 摸到了能自摸的牌：别人的能力可能把这一次和牌无效化（涅莉的七姐妹）。没有人有这种能力就不算番
+    const got = p.drawn;
+    if (got !== null && this.abilities.some((a) => a?.vetoWin) && this.canWin(seat, { tile: got, tsumo: true }) && this.canTsumo(seat) && this.winResult(seat, got, true)) this.vetoed(seat, { tile: got, tsumo: true });
   }
 
   // 摸牌前：控场的人按顺序先动、定规矩，摸牌的人自己的能力最后动，最后把违反规矩的牌换走
@@ -1066,7 +1091,7 @@ export class Game {
       if (this.stealthed(seat, o)) continue;
       const q = this.players[o];
       const opts: Action[] = [];
-      if (this.canWin(o, { tile, tsumo: false }) && this.winResult(o, tile, false)) opts.push({ type: 'ron' });
+      if (this.canWin(o, { tile, tsumo: false }) && this.winResult(o, tile, false) && !this.vetoed(o, { tile, tsumo: false })) opts.push({ type: 'ron' });
       if (this.wall.remaining > 0 && !q.riichi && !this.callsFrozen(o)) {
         const same = q.hand.filter((t) => kindOf(t) === kind);
         for (const pair of distinctPairs(same)) opts.push({ type: 'pon', tiles: pair });
@@ -1253,7 +1278,7 @@ export class Game {
       if (o === seat) continue;
       // 隐身的桃子加杠别人看不见，抢不了
       if (this.stealthed(seat, o)) continue;
-      if (this.canWin(o, { tile, tsumo: false }) && this.winResult(o, tile, false)) this.pending.set(o, [{ type: 'ron' }, { type: 'pass' }]);
+      if (this.canWin(o, { tile, tsumo: false }) && this.winResult(o, tile, false) && !this.vetoed(o, { tile, tsumo: false })) this.pending.set(o, [{ type: 'ron' }, { type: 'pass' }]);
     }
     if (this.pending.size > 0) {
       this.phase = 'calls';

@@ -74,6 +74,9 @@ export interface Ability {
   shielded?(g: Game, seat: number): boolean;
   // 开局必定坐庄（片冈优希）：她是起家
   firstDealer?: boolean;
+  // 开局抽座次：想让哪一家当起家（涅莉把运势集中押在一局，要坐那一局的庄），不要求是 null。
+  // 牌局建好、第一局发牌前问一次（电脑的人在这里定；玩家在发牌前界面定好以后由能力自己改 g.firstDealer）。优希在场时不问
+  seatDraw?(g: Game, seat: number): number | null;
   // 作者钦定最高（松实玄的宝牌）：不被封印，她定的规矩连 immune 的人也要守
   absolute?: boolean;
   // 这一局既 absolute 又 immune（鹤田姬子拿到钥匙的那一局）：只看规则和钥匙算，不许读 g.active，不然会绕回 isSealed
@@ -117,8 +120,11 @@ export interface Ability {
   // 这一刻能不能和牌（照的照魔镜那一局和不了）。没写算能
   // win：和的是哪一张、自摸还是荣和（郝慧宇的八番起和要看这一张）。只问“这一局能不能和”时不给
   canWin?(g: Game, seat: number, win?: { tile: TileId; tsumo: boolean }): boolean;
-  // 不许 target 和牌（涅莉的七姐妹封住的人）
+  // 不许 target 和牌（涅莉初版、盲押版的七姐妹封住的人；运势曲线版：骑士刚挡下的那一次自摸，摸到的那张还在他手里时）
   forbidsWin?(g: Game, seat: number, target: number): boolean;
+  // target 真的要和牌的这一刻（摸到了能自摸的牌、别人打出他能荣和的牌）：把这一次和牌无效化（涅莉的七姐妹：一名骑士挡下、碎掉）。
+  // 每次机会只问一次，可以在这里记下用掉的次数；返回 true 这一次就和不了（自摸被挡以后摸到的那张还在手里，要接着挡就靠 forbidsWin）
+  vetoWin?(g: Game, seat: number, target: number, win: { tile: TileId; tsumo: boolean }): boolean;
   // 不许 target 自摸（摸到了和了牌也不许）。荣和照样可以。现在没有角色用（衣的海底路线是让别人摸不到和了牌）
   forbidsTsumo?(g: Game, seat: number, target: number): boolean;
   // 这一刻 caller 鸣不了别人打的牌（衣在海底路线上听牌、立直以后，海底一定轮到她）
@@ -208,4 +214,8 @@ export interface SkillButton {
   brushes?: { left: number; max: number; ready: boolean };
   // 拖到头像上用的镜片（臼泽塞）：max 枚里还剩 left 枚，这一局盯上了 target，现在能拖到 targets 这几家头像上（拖上去调 pressSkill(g, seat, String(座位))）
   lenses?: { max: number; left: number; target: number | null; targets: number[] };
+  // 涅莉的七姐妹：技能栏摆 max 副骑士盔甲，还剩 left 名（碎掉的画成碎盔甲）；summoned：召唤出来了（站在她背后）
+  knights?: { left: number; max: number; summoned: boolean };
+  // 涅莉的运势曲线（技能栏画一条小曲线）：每一局的运势、红线多高、现在是第几局（东 1 是 0）、紫峰在哪一局
+  curve?: { luck: number[]; red: number; at: number; purple: number | null };
 }
