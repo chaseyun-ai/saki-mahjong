@@ -9,7 +9,7 @@ import { tornado2d } from './tornado2d';
 import { flapPages } from '../ui3d/flapBoard';
 import { DARK, FLICK, FLICKER } from '../ui3d/lamp';
 import { NELLY_COUNT, NELLY_PACE, NELLY_WAVE, nellyBlocked, nellyCurve, nellyCurveNote, nellyDragged, nellyKnights, nellyMaxReds, nellyPace, nellyPaceTurn, nellyPlanNote, nellyPlannedDealer, nellyPurpleLuck, nellyPurpleSpot, nellyReds, nellySenses, nellySensesTenpai, nellyTailRun, nellyWave } from '../abilities/nelly';
-import { type CurveView, curveMiniSvg, curvePanelSvg, initCurveDrag, knightBreakFx, knightBreakOf, knightsRowHtml, slotName } from './nellyWave';
+import { type CurveView, curvePanelSvg, initCurveDrag, knightBreakFx, knightBreakOf, knightSummonFx, knightsHudHtml, slotName } from './nellyWave';
 import { CUTIN, CUTIN_TIME, playAwaiCutIn, preloadAwaiCutIn } from '../ui3d/awaiCutIn';
 import { awaiCornerKan, awaiDomainOn, awaiFields, awaiKanUra, awaiKanUraHit, awaiSourceOn, awaiStars, awaiWaveTiles } from '../abilities/awai';
 import { sakiKanKinds, sakiKanTiles, sakiRinshan, sakiSeesThrough, sakiSenseSeenBy } from '../abilities/saki';
@@ -61,7 +61,7 @@ import { SkyKey } from './skyKey';
 import { keyTag } from './keyArt';
 import { saeCanAim, saeAim, snipedBy } from '../abilities/sae';
 import { initLensDrag, lensMarkHtml, lensSlotsHtml, playLensShot } from './lensDrag';
-import type { PreDealOption } from '../abilities/types';
+import type { PreDealOption, SkillButton } from '../abilities/types';
 import { chooseAction } from '../ai/ai';
 import { dealerStops } from '../ai/dealerStop';
 import { Action, Game, GameEvent, RoundResult, Stage, WinInfo } from '../engine/game';
@@ -69,7 +69,7 @@ import { riichiSideIndex } from '../engine/pond';
 import { Rng } from '../engine/rng';
 import { Meld } from '../engine/score';
 import { Kind, TileId, WIND_CN, isRed, kindLabel, kindOf } from '../engine/tiles';
-import { playCall, playChime, playClick, playCrackle, playFlapTicks, playFlip, playGust, playBreeze, playDuelMiss, playDuelStart, playDuelStep, playGunshot, playIaiDraw, playIaiPush, playIaiSheath, playSong, playLamp, playLily, playMachine, playMirror, playMuffled, playRiichi, playScrape, playShift, playShuffle, playSlam, playStamp, playSplash, playTide, playWhirl, playWin, playWindow } from './sound';
+import { playCall, playChime, playClick, playCrackle, playFlapTicks, playFlip, playGust, playBreeze, playDuelMiss, playDuelStart, playDuelStep, playGunshot, playIaiDraw, playIaiPush, playIaiSheath, playKnights, playSong, playLamp, playLily, playMachine, playMirror, playMuffled, playRiichi, playScrape, playShift, playShuffle, playSlam, playStamp, playSplash, playTide, playWhirl, playWin, playWindow } from './sound';
 import { lilyGrand } from '../ui3d/lilyFx';
 import { playLockSlam, playRiiLock, playRiiOutcome, preloadRiiSound, previewRiiSound } from './riiSound';
 import { closeSoundPanel, onSoundTab, openSoundPanel, soundButtonHtml, soundPanelOpen } from './soundPanel';
@@ -2839,13 +2839,28 @@ export class App {
         const left = nellyKnights(g, seat).left;
         const host = this.fxHost();
         if (host) knightBreakFx(host, POS[target], by, left);
-        if (by === 'fire') playCrackle(0.8);
-        else if (by === 'star') playChime(0.7);
-        else playMirror('shatter');
+        // 盾挡住那一下一声闷响；碎的时候照打碎的人：一般的碎块落地、咲的花瓣（风和几声铃）、淡的星海、稳乃的火
+        playKnights('block');
+        window.setTimeout(() => {
+          if (this.game !== g) return;
+          if (by === 'fire') playCrackle(0.6);
+          else if (by === 'star') playChime(0.6);
+          else if (by === 'petal') playLily(0);
+          else playKnights('crumble');
+        }, 820);
       } else if (target === this.me && !this.vision) this.toast(this.me, '明明感觉能和牌……', false);
       return true;
     }
-    if (text === '七姐妹') return seat !== this.me || !!this.vision;
+    // 召唤七姐妹：一圈骑士在她身边站起来（不放睁眼特写、切入；骑士只有她自己看得见）
+    if (text === '七姐妹') {
+      if (seat === this.me && !this.vision) {
+        const host = this.fxHost();
+        if (host) knightSummonFx(host, nellyKnights(g, seat).left);
+        playKnights('summon');
+        this.sayAbility(seat, text);
+      }
+      return true;
+    }
     if (NELLY_COUNT.includes(text)) {
       this.toast(seat, text, true);
       playChime(0.8);
@@ -3432,6 +3447,12 @@ export class App {
     }
     if (el.dataset.ui === 'nc-tool') {
       this.curveTool(el.dataset.v ?? '');
+      return;
+    }
+    // 涅莉的技能栏：点「这一局」展开、收起细的（照哪一手做）
+    if (el.dataset.ui === 'nc-more') {
+      this.ncMore = !this.ncMore;
+      this.render();
       return;
     }
     if (el.dataset.ui === 'pd-fold') {
@@ -4977,13 +4998,23 @@ export class App {
     return '狮子原爽的蛇神威封印了别人的能力，这一局能力不起作用';
   }
 
-  // 涅莉（运势曲线版）的技能栏：这一场的运势曲线（亮着这一局），这一局的运势，一排七副骑士盔甲，召唤七姐妹的按钮
-  private knightsBoxHtml(k: { left: number; max: number; summoned: boolean }, curve: { luck: number[]; red: number; at: number; purple: number | null } | undefined, note: string, enabled: boolean): string {
+  // 涅莉（运势曲线版）的技能栏：小小一块，这一场的运势曲线（亮着这一局）、这一局（正红第几巡、运势好一点……）、
+  // 一排七面骑士盾、召唤七姐妹的按钮；照哪一手做这些细的点「这一局」展开（ncMore）
+  private ncMore = false;
+  private knightsBoxHtml(b: SkillButton & { knights: NonNullable<SkillButton['knights']> }): string {
     const g = this.game!;
-    const mini = curve ? curveMiniSvg({ luck: curve.luck, red: curve.red, top: NELLY_WAVE.top, floor: NELLY_WAVE.floor, at: curve.at, purple: curve.purple }) : '';
-    const sub = k.summoned ? '这一局别人每要和一次，一名骑士挡下' : k.left > 0 ? `还剩 ${k.left} 名骑士，召唤的这一局挡别人的和牌` : '骑士都碎掉了';
-    return `<div class="nc-skill">${mini}<div class="fs-note skill-state">${note}</div>${knightsRowHtml({ ...k, broken: nellyKnights(g, this.me).broken })}
-      <button class="deep-btn kn-call${k.summoned ? ' active' : ''}" data-ui="skill" ${enabled ? '' : 'disabled'}>${k.summoned ? '七姐妹站在背后' : '召唤七姐妹'}<small>${sub}</small></button></div>`;
+    const c = b.curve;
+    const now = c?.now ?? { head: '运势', main: '', kind: 'flat' };
+    return `<div class="foresight skill nc-box">${knightsHudHtml({
+      curve: c ? { luck: c.luck, red: c.red, top: NELLY_WAVE.top, floor: NELLY_WAVE.floor, at: c.at, purple: c.purple } : undefined,
+      head: now.head,
+      main: now.main,
+      kind: now.kind,
+      knights: { ...b.knights, broken: nellyKnights(g, this.me).broken },
+      canCall: b.enabled,
+      note: b.note,
+      open: this.ncMore,
+    })}</div>`;
   }
 
   // 主动开的技能：能量条和开关按钮（演算中不显示）
@@ -4993,6 +5024,8 @@ export class App {
     if (ab && g.isSealed(this.me)) return `<div class="foresight skill"><div class="fs-title">${ab.name}<span class="skill-on sealed">被封印</span></div><div class="fs-note skill-state">${this.sealText()}</div></div>`;
     const b = !this.vision && ab?.skill?.(g, this.me);
     if (!b) return '';
+    // 涅莉（运势曲线版）：自己一整块，不要标题那一行
+    if (b.knights) return this.knightsBoxHtml({ ...b, knights: b.knights });
     // 白水哩没缚的时候：能缚就一个“番缚”按钮（点了在手牌上方挑几番），不能缚只写一句状态，不放 1～7 番那一排
     if (ab?.id === 'rii' && !b.active) {
       if (!b.enabled) return `<div class="foresight skill"><div class="fs-title">${ab.name}</div><div class="fs-note skill-state">${b.note}</div></div>`;
@@ -5013,8 +5046,6 @@ export class App {
         }).join('')}</div>`
       : b.lenses
       ? lensSlotsHtml(b.lenses, b.note, this.lensDragging)
-      : b.knights
-      ? this.knightsBoxHtml(b.knights, b.curve, b.note, b.enabled)
       : b.choices
       ? `<div class="fs-note skill-state">${b.note}</div><div class="skill-choices${b.choices.length > 4 ? ' many' : ''}">${b.choices
           .map((c) => `<button class="deep-btn" data-ui="skill" data-choice="${c.id}" ${c.enabled ? '' : 'disabled'}>${c.label}</button>`)

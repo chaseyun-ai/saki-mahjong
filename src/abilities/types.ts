@@ -214,8 +214,9 @@ export interface SkillButton {
   brushes?: { left: number; max: number; ready: boolean };
   // 拖到头像上用的镜片（臼泽塞）：max 枚里还剩 left 枚，这一局盯上了 target，现在能拖到 targets 这几家头像上（拖上去调 pressSkill(g, seat, String(座位))）
   lenses?: { max: number; left: number; target: number | null; targets: number[] };
-  // 涅莉的七姐妹：技能栏摆 max 副骑士盔甲，还剩 left 名（碎掉的画成碎盔甲）；summoned：召唤出来了（站在她背后）
+  // 涅莉的七姐妹：技能栏摆 max 面骑士盾，还剩 left 名（碎掉的画成裂开的盾）；summoned：召唤出来了（站在她背后）
   knights?: { left: number; max: number; summoned: boolean };
-  // 涅莉的运势曲线（技能栏画一条小曲线）：每一局的运势、红线多高、现在是第几局（东 1 是 0）、紫峰在哪一局
-  curve?: { luck: number[]; red: number; at: number; purple: number | null };
+  // 涅莉的运势曲线（技能栏画一条小曲线）：每一局的运势、红线多高、现在是第几局（东 1 是 0）、紫峰在哪一局；
+  // now 是技能栏上一眼看得到的这一局：小字（正红、紫峰、运势）、大字（第 8 巡、好一点）、颜色（red / purple / up / down / flat）
+  curve?: { luck: number[]; red: number; at: number; purple: number | null; now?: { head: string; main: string; kind: string } };
 }

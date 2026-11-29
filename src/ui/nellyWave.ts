@@ -1,6 +1,6 @@
 import './nellyWave.css';
 
-// 涅莉（运势曲线版）的画面：发牌前的运势曲线面板（拖一局、叠紫峰）、技能栏里的小曲线和七副骑士盔甲、骑士碎掉的演出。
+// 涅莉（运势曲线版）的画面：发牌前的运势曲线面板（拖一局、叠紫峰）、技能栏（小曲线、七面骑士盾、召唤）、召唤七姐妹和骑士碎掉的演出。
 // 都是 DOM + SVG，三种视角共用
 
 export interface CurveView {
@@ -29,7 +29,7 @@ interface Geo {
 }
 // 发牌前的大面板、技能栏里的小曲线
 const PANEL: Geo = { W: 640, H: 280, l: 46, r: 14, t: 18, b: 46 };
-const MINI: Geo = { W: 208, H: 62, l: 4, r: 4, t: 7, b: 7 };
+const MINI: Geo = { W: 156, H: 40, l: 4, r: 4, t: 6, b: 6 };
 
 const f = (x: number) => Math.round(x * 10) / 10;
 const xAt = (geo: Geo, n: number, i: number) => geo.l + ((i + 0.5) * (geo.W - geo.l - geo.r)) / n;
@@ -165,23 +165,14 @@ export function initCurveDrag(root: HTMLElement, opts: CurveDragOpts): void {
   });
 }
 
-// ---------- 七姐妹：骑士盔甲 ----------
+// ---------- 七姐妹：骑士 ----------
 
 // 打碎骑士的人：咲（花瓣）、淡（星海）、稳乃（山神之火），别人是一般的碎裂
 export type KnightBreak = 'petal' | 'star' | 'fire' | 'shard';
 export const knightBreakOf = (id: string): KnightBreak => (id === 'saki' ? 'petal' : id === 'awai' ? 'star' : id === 'shizuno' ? 'fire' : 'shard');
 
-// 一副骑士盔甲（viewBox 0 0 40 48）：头盔、护面的一道缝、透气孔、顶上一缕红缨；碎掉的加几道裂纹
-function helmSvg(broken: boolean): string {
-  return `<svg class="kn-svg" viewBox="0 0 40 48" aria-hidden="true">
-<path class="kn-plume" d="M20 7C20.5 2 26 -0.5 33 1.5C28.5 2.6 24.5 4.6 22.4 8.2Z"/>
-<path class="kn-helm" d="M7 24C7 12 13 5.5 20 5.5C27 5.5 33 12 33 24V35C33 41 27.5 45.5 20 45.5C12.5 45.5 7 41 7 35Z"/>
-<path class="kn-shine" d="M11.2 23C11.2 15.5 13.8 10.4 17.6 8C15.2 11.6 14.1 16.4 14.1 23.4V34.6C12.3 33.4 11.2 31.4 11.2 29Z"/>
-<path class="kn-ridge" d="M20 6.5V20"/>
-<rect class="kn-visor" x="10" y="21" width="20" height="3.8" rx="1.9"/>
-<g class="kn-holes"><circle cx="15" cy="31" r="1.25"/><circle cx="20" cy="32" r="1.25"/><circle cx="25" cy="31" r="1.25"/><circle cx="17.5" cy="36" r="1.25"/><circle cx="22.5" cy="36" r="1.25"/></g>
-${broken ? '<path class="kn-crack" d="M24 6L19.5 14.5L24.5 20.5L17 29.5L22.5 37L18.5 45.5M19.5 14.5L13 17M17 29.5L9 31"/>' : ''}</svg>`;
-}
+// 技能栏里的一面骑士盾（照原作骑士手里的大盾：风筝盾，盾面一个十字）。碎掉的多一道裂纹（平时不画）
+const SHIELD_SVG = `<svg class="ksh-svg" viewBox="0 0 16 20" aria-hidden="true"><path class="ksh-face" d="M1.5 2.2C5 .6 11 .6 14.5 2.2V8C14.5 12.6 11.4 16.4 8 18.8 4.6 16.4 1.5 12.6 1.5 8Z"/><path class="ksh-cross" d="M8 3.3V16.3M3.2 7.2H12.8"/><path class="ksh-crack" d="M9.8 1.3 7.3 6.2 9.8 9.4 6.4 13.4 8 18.7"/></svg>`;
 
 export interface KnightsView {
   left: number;
@@ -190,14 +181,104 @@ export interface KnightsView {
   broken: string[]; // 碎掉的骑士是谁打碎的（角色 id，按碎掉的先后）
 }
 
-// 技能栏里一排骑士盔甲：还在的亮着（召唤了就站起来发光），碎掉的照打碎的人画
+// 一排骑士盾：还在的亮着（召唤了泛着光），碎掉的带裂纹、照打碎的人带一点颜色（咲的花瓣、淡的星海、稳乃的山火）
 export function knightsRowHtml(k: KnightsView): string {
-  const helms = Array.from({ length: k.max }, (_, i) => {
-    if (i < k.left) return `<span class="knight${k.summoned ? ' up' : ''}" style="--i:${i}" title="${k.summoned ? '站在她背后的骑士' : '骑士'}">${helmSvg(false)}</span>`;
-    const by = k.broken[i - k.left];
-    return `<span class="knight broken by-${knightBreakOf(by ?? '')}" title="碎掉了">${helmSvg(true)}</span>`;
+  const pips = Array.from({ length: k.max }, (_, i) => {
+    if (i < k.left) return `<i class="kn-pip${k.summoned ? ' up' : ''}" style="--i:${i}">${SHIELD_SVG}</i>`;
+    return `<i class="kn-pip broken by-${knightBreakOf(k.broken[i - k.left] ?? '')}">${SHIELD_SVG}</i>`;
   }).join('');
-  return `<div class="knight-row${k.summoned ? ' summoned' : ''}" aria-label="还剩 ${k.left} 名骑士">${helms}</div>`;
+  const label = k.summoned ? `${k.left} 名骑士站在她背后` : k.left > 0 ? `还剩 ${k.left} 名骑士` : '骑士都碎掉了';
+  return `<div class="knight-row${k.summoned ? ' summoned' : ''}" role="img" aria-label="${label}" title="${label}">${pips}</div>`;
+}
+
+// 技能栏（运势·七姐妹）：一条小曲线（亮着这一局），旁边一眼看得到的这一局（正红第几巡、紫峰、运势好一点……），
+// 下面一排骑士盾和召唤按钮。照哪一手做这些细的，点「这一局」那一块展开
+export interface KnightsHud {
+  curve?: CurveView;
+  head: string; // 小字：正红、紫峰、运势……
+  main: string; // 大字：第 8 巡、好一点……
+  kind: string; // red | purple | up | down | flat（定颜色）
+  knights: KnightsView;
+  canCall: boolean; // 现在按得了召唤
+  note: string; // 展开看的
+  open: boolean;
+}
+
+const attr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+
+export function knightsHudHtml(h: KnightsHud): string {
+  const k = h.knights;
+  const call = k.summoned ? '护卫中' : k.left > 0 ? '召唤' : '没有骑士';
+  const tip = k.summoned ? '这一局别人每要和一次，一名骑士挡下、碎掉' : k.left > 0 ? `召唤七姐妹：还剩 ${k.left} 名骑士，召唤的这一局挡别人的和牌` : '骑士都碎掉了';
+  return `<div class="nc-hud${k.summoned ? ' summoned' : ''}${h.open ? ' open' : ''}">${h.curve ? `<div class="nc-hud-curve">${curveMiniSvg(h.curve)}</div>` : ''}<button class="nc-hud-now ${h.kind}" data-ui="nc-more" aria-expanded="${h.open}" title="${attr(h.note)}"><small>${h.head}</small><b>${h.main}</b></button>${knightsRowHtml(k)}<button class="kn-call${k.summoned ? ' active' : ''}" data-ui="skill" title="${tip}" ${h.canCall ? '' : 'disabled'}>${call}</button>${h.open ? `<div class="nc-hud-more">${h.note}</div>` : ''}</div>`;
+}
+
+// 骑士的剪影（照原作分镜，从背后看）：兜帽、宽肩、长到脚面的大衣，风筝盾立在身侧，盾面一个十字。
+// viewBox 0 0 120 240，脚踩在底边；盾在左边（站在她右边的骑士整个翻过来，盾朝外）
+const KT_COAT = 'M60 60C50 60 40 62 32 68C22 74 15 84 17 96C19 104 25 108 30 111C32 118 34 124 34 130C30 160 22 200 13 233C30 237 45 233 60 236C75 233 90 237 107 233C98 200 90 160 86 130C86 124 88 118 90 111C95 108 101 104 103 96C105 84 98 74 88 68C80 62 70 60 60 60Z';
+const KT_ARM = 'M96 92C104 104 106 124 104 148C103 154 95 154 94 148C94 130 92 112 88 100Z';
+const KT_HOOD = 'M41 60C37 40 41 14 60 10C79 14 83 40 79 60C75 67 68 69 60 69C52 69 45 67 41 60Z';
+const KT_SHIELD = 'M3 96C17 90 33 90 45 96V138C43 172 33 198 24 215C15 198 5 172 3 138Z';
+let ktId = 0;
+
+// over：画在剪影上面、裁成剪影形状的东西（裂纹、星海）
+function knightSvg(over = ''): string {
+  const id = `kt${++ktId}`;
+  return `<svg class="kt-svg" viewBox="0 0 120 240" aria-hidden="true"><defs><linearGradient id="${id}b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c3240"/><stop offset=".35" stop-color="#151820"/><stop offset="1" stop-color="#06070a"/></linearGradient><linearGradient id="${id}s" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a4252"/><stop offset=".6" stop-color="#191d26"/><stop offset="1" stop-color="#0b0d12"/></linearGradient><clipPath id="${id}c"><path d="${KT_COAT}"/><path d="${KT_ARM}"/><path d="${KT_HOOD}"/><path d="${KT_SHIELD}"/></clipPath></defs><g class="kt-body" fill="url(#${id}b)"><path d="${KT_COAT}"/><path d="${KT_ARM}"/><path d="${KT_HOOD}"/></g><path class="kt-belt" d="M34 128H86V134H34Z"/><path class="kt-fold" d="M48 140C46 170 42 200 36 232M72 140C74 170 78 200 84 232M60 136V234"/><path class="kt-shield" fill="url(#${id}s)" d="${KT_SHIELD}"/><path class="kt-cross" d="M24 99V205M6 124H42"/><path class="kt-rim" d="M44 46C44 29 50 16 60 12M22 84C26 74 34 67 45 64M75 64C86 67 94 74 98 84"/>${over ? `<g clip-path="url(#${id}c)">${over}</g>` : ''}</svg>`;
+}
+
+// 小小的涅莉（背影）：大帽子、白缎带、长发、白长袍
+const NELLY_SVG = `<svg class="kt-svg" viewBox="0 0 60 120" aria-hidden="true"><path d="M16 42C12 60 10 90 7 117H53C50 90 48 60 44 42C40 37 20 37 16 42Z" fill="#f2eee6"/><path d="M18 26C14 40 15 60 20 78H40C45 60 46 40 42 26Z" fill="#2a1c18"/><path d="M10 26C9 40 10 52 12 62H15C13 52 12 40 13 27ZM50 26C51 40 50 52 48 62H45C47 52 48 40 47 27ZM28 29C27 50 27 72 28 96H32C33 72 33 50 32 29Z" fill="#fffaf0"/><path d="M2 22C0 12 8 6 16 10C20 4 40 4 44 10C52 6 60 12 58 22C57 27 50 28 46 25C38 28 22 28 14 25C10 28 3 27 2 22Z" fill="#1d1b24"/><path d="M12 23C24 27 36 27 48 23V27C36 31 24 31 12 27Z" fill="#f4f0e8"/></svg>`;
+
+// 头顶的墨色漩涡（原作分镜里骑士头上那一圈）：几笔从外往里卷的弧，每一笔半径慢慢变小、粗细不一，中间一团暗
+const VORTEX_SVG = (() => {
+  let seed = 7;
+  const rnd = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  let out = '<defs><radialGradient id="ksv-core"><stop offset="0" stop-color="#05060a" stop-opacity=".7"/><stop offset=".55" stop-color="#05060a" stop-opacity=".35"/><stop offset="1" stop-color="#05060a" stop-opacity="0"/></radialGradient></defs><circle r="70" fill="url(#ksv-core)"/>';
+  const strokes: [number, number][] = [[98, 8], [92, 4], [86, 6.5], [78, 3], [71, 5.5], [63, 2.5], [56, 4.5], [48, 2.5], [41, 3.5], [33, 2], [26, 3], [19, 1.6]];
+  for (const [r, w] of strokes) {
+    const a0 = rnd() * 360;
+    const len = 110 + rnd() * 150;
+    const pts: string[] = [];
+    for (let k = 0; k <= 24; k++) {
+      const t = k / 24;
+      const a = ((a0 + len * t) * Math.PI) / 180;
+      const rr = r - t * 9;
+      pts.push(`${f(rr * Math.cos(a))} ${f(rr * Math.sin(a))}`);
+    }
+    out += `<path class="ksv-stroke" d="M${pts.join('L')}" stroke-width="${w}" opacity="${f(0.5 + 0.4 * rnd())}"/>`;
+  }
+  return `<svg viewBox="-100 -100 200 200" aria-hidden="true">${out}</svg>`;
+})();
+
+// 七个位置（从左到右）：x 横着离她多远、y 脚抬高多少（越远越高）、s 大小、z 前后（单位是 CSS 里的 --u）。
+// 照原作分镜：一圈骑士围着小小的她，她两边最近的两名最大，背后正中那名最远最小，再往外一个比一个远
+const RING = [
+  { x: -52, y: 13, s: 0.56, z: 2 },
+  { x: -37, y: 7, s: 0.74, z: 3 },
+  { x: -19, y: 0, s: 1, z: 5 },
+  { x: 0, y: 19, s: 0.46, z: 1 },
+  { x: 19, y: 0, s: 1, z: 5 },
+  { x: 37, y: 7, s: 0.74, z: 3 },
+  { x: 52, y: 13, s: 0.56, z: 2 },
+];
+// 剩几名骑士就站几名：先站她两边最近的，再站背后、再往外
+const RING_ORDER = [2, 4, 3, 1, 5, 0, 6];
+// 远的先现身，近的后到（毫秒）
+const RING_DELAY = [180, 240, 330, 120, 330, 240, 180];
+
+// 召唤七姐妹：一圈骑士在她身边站起来，头顶一圈墨色漩涡，站一会儿再化成雾散掉（不出手，只是站着；只在涅莉自己的画面里放）
+export function knightSummonFx(host: HTMLElement, left: number): void {
+  const show = new Set(RING_ORDER.slice(0, Math.max(0, Math.min(RING.length, left))));
+  const knights = RING.map((p, i) => (show.has(i) ? `<div class="ks-k${i > 3 ? ' flip' : ''}" style="--x:${p.x};--y:${p.y};--s:${p.s};--z:${p.z};--d:${RING_DELAY[i]}ms">${knightSvg()}</div>` : '')).join('');
+  const el = document.createElement('div');
+  el.className = 'ks';
+  el.innerHTML = `<i class="ks-dim"></i><div class="ks-ring"><i class="ks-mist"></i><div class="ks-vortex">${VORTEX_SVG}</div>${knights}<div class="ks-nelly">${NELLY_SVG}</div><b class="ks-word">七姐妹<small>还剩 ${left} 名骑士</small></b></div>`;
+  host.appendChild(el);
+  window.setTimeout(() => el.remove(), 3100);
 }
 
 // 四家在画面上的大概位置（百分比）：自己在下，下家在右
@@ -214,7 +295,25 @@ function bits(n: number, cls: string, spread: number, rng: () => number): string
   return out;
 }
 
-// 骑士挡下一次和牌、碎掉：在被挡的那一家座位前面现身，举盾挡住，再照打碎的人碎掉（只在涅莉自己的画面里放）
+// 一般的碎裂：剪影沿着裂纹分成七块（clip-path 多边形，拼起来正好是整副），一块块往下掉
+const PIECES = [
+  '0 0,100% 0,100% 30%,72% 26%,52% 30%,28% 27%,0 26%',
+  '0 26%,28% 27%,52% 30%,44% 52%,0 58%',
+  '52% 30%,72% 26%,100% 30%,100% 56%,44% 52%',
+  '0 58%,44% 52%,38% 76%,0 82%',
+  '44% 52%,100% 56%,100% 78%,60% 74%,38% 76%',
+  '0 82%,38% 76%,52% 100%,0 100%',
+  '38% 76%,60% 74%,100% 78%,100% 100%,52% 100%',
+];
+// 每块往哪边歪着掉：横着挪多少（单位 --u）、转多少度
+const FALL: [number, number][] = [[0, -5], [-2.2, -16], [2.2, 14], [-2.8, -22], [2.6, 18], [-1.6, -10], [1.8, 12]];
+// 裂纹（沿着碎块的边）
+const CRACKS = 'M33.6 64.8L62.4 72L86.4 62.4M62.4 72L52.8 124.8L45.6 182.4L62.4 240M52.8 124.8L120 134.4M45.6 182.4L72 177.6L120 187.2M0 139.2L52.8 124.8M0 196.8L45.6 182.4';
+// 淡的星海：剪影里面先变成一片星空
+const STARFILL = `<g class="kb-starfill"><rect width="120" height="240" fill="#0a0e36"/>${Array.from({ length: 26 }, (_, i) => `<circle cx="${f(((i * 47) % 113) + 4)}" cy="${f(((i * 89) % 226) + 8)}" r="${i % 5 === 0 ? 1.8 : 1}" fill="${i % 3 ? '#fff' : '#cfdcff'}"/>`).join('')}</g>`;
+
+// 骑士挡下一次和牌、碎掉：在被挡的那一家前面现身（背对着她，盾立在身侧），盾挡住那一下，
+// 裂开，再照打碎的人碎掉（只在涅莉自己的画面里放）
 export function knightBreakFx(host: HTMLElement, pos: string, by: KnightBreak, left: number): void {
   const [x, y] = SPOT[pos] ?? SPOT.top;
   let seed = (x * 31 + y * 17 + left * 7) | 0;
@@ -222,19 +321,24 @@ export function knightBreakFx(host: HTMLElement, pos: string, by: KnightBreak, l
     seed = (seed * 1103515245 + 12345) & 0x7fffffff;
     return seed / 0x7fffffff;
   };
+  const crack = `<path class="kb-crack" d="${CRACKS}"/>`;
+  // 一般的碎裂一开始就是七块拼成的（每块都带着裂纹，拼起来看不出来），碎的时候一块块掉下去
+  const body =
+    by === 'shard'
+      ? PIECES.map((poly, i) => `<div class="kb-piece" style="clip-path:polygon(${poly});--fx:${FALL[i][0]};--fr:${FALL[i][1]}deg;--t:${i * 35}ms">${knightSvg(crack)}</div>`).join('')
+      : `<div class="kb-whole">${knightSvg(by === 'star' ? STARFILL + crack : crack)}</div>`;
   const fx =
     by === 'petal'
-      ? bits(22, 'kb-petal', 120, rng)
+      ? bits(16, 'kb-petal', 90, rng)
       : by === 'star'
-        ? `<i class="kb-sea"></i>${bits(14, 'kb-star', 90, rng)}`
+        ? bits(10, 'kb-star', 70, rng)
         : by === 'fire'
-          ? `${bits(12, 'kb-flame', 26, rng)}${bits(10, 'kb-ember', 70, rng)}`
-          : bits(9, 'kb-shard', 110, rng);
+          ? `${bits(9, 'kb-flame', 22, rng)}${bits(8, 'kb-ember', 56, rng)}`
+          : bits(8, 'kb-dust', 46, rng);
+  // 外面一层铺满放特效的那一层（大小跟着它走，2D 牌桌会整个缩放）
   const el = document.createElement('div');
-  el.className = `kb kb-${by}`;
-  el.style.left = `${x}%`;
-  el.style.top = `${y}%`;
-  el.innerHTML = `<div class="kb-knight">${helmSvg(false)}<i class="kb-shield"></i></div><div class="kb-fx">${fx}</div><b class="kb-word">骑士挡下<small>还剩 ${left} 名</small></b>`;
+  el.className = 'kb-layer';
+  el.innerHTML = `<div class="kb kb-${by}" style="left:${x}%;top:${y}%"><div class="kb-knight${pos === 'right' ? ' flip' : ''}">${body}</div><i class="kb-ripple"></i><div class="kb-fx">${fx}</div><b class="kb-word">骑士挡下<small>还剩 ${left} 名</small></b></div>`;
   host.appendChild(el);
-  window.setTimeout(() => el.remove(), 2600);
+  window.setTimeout(() => el.remove(), 2700);
 }
