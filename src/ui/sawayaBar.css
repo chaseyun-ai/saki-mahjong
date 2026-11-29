@@ -1,0 +1,1563 @@
+/* 狮子原爽的技能栏（有珠山的天空）：靛蓝布面上，五朵云飘在山和湖上面，底下一排四位神威；
+   还有发牌前、配牌后叫它们的那一块。HTML 见 sawayaBar.ts */
+
+.sw-bar,
+.sw-pk {
+  --sw-thread: #eef0f7;
+  --sw-dim: #9aa3c4;
+  --sw-gold: #e9c36a;
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  border: 1px solid rgba(232, 236, 255, 0.3);
+  /* 布面：左上一点红、右下一点蓝，横竖的细纹是布的经纬 */
+  background:
+    radial-gradient(110% 90% at 0% 0%, rgba(226, 72, 61, 0.13), transparent 55%),
+    radial-gradient(100% 90% at 100% 100%, rgba(63, 134, 224, 0.17), transparent 60%),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.02) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.02) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, rgba(22, 28, 58, 0.97), rgba(11, 15, 34, 0.97));
+  color: var(--sw-thread);
+  font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-weight: 400;
+  text-align: left;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.sw-bar *,
+.sw-bar *::before,
+.sw-bar *::after,
+.sw-pk *,
+.sw-pk *::before,
+.sw-pk *::after {
+  box-sizing: border-box;
+}
+
+/* 一圈白线针脚 */
+.sw-bar::before,
+.sw-pk::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  z-index: 0;
+  border: 1px dashed rgba(238, 240, 247, 0.3);
+  border-radius: 6px;
+  pointer-events: none;
+}
+
+.sw-bar {
+  /* 天空多高；云的宽高；神威圆徽的大小和字号；最底下那几行留多高 */
+  --sky: 68px;
+  --cw: 48px;
+  --ch: 28px;
+  --kd: 22px;
+  --kf: 16px;
+  --note: 35px;
+  display: grid;
+  /* 二十小列：一朵云占四列（一排五朵），一位神威占五列（一排四位） */
+  grid-template-columns: repeat(20, minmax(0, 1fr));
+  column-gap: 4px;
+  row-gap: 6px;
+  width: 306px;
+  max-width: 100%;
+  padding: 10px 12px 9px;
+  border-radius: 9px;
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.5),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+  font-size: 10.5px;
+  line-height: 14px;
+}
+
+/* ---------- 天空：夜色，天边一点晚霞，底下是有珠山的轮廓和洞爷湖的水线 ---------- */
+
+.sw-sky {
+  grid-row: 1;
+  grid-column: 1 / -1;
+  position: relative;
+  z-index: 0;
+  height: var(--sky);
+  margin: 0 -4px;
+  border-radius: 6px;
+  border: 1px solid rgba(238, 240, 247, 0.22);
+  background:
+    radial-gradient(70% 70% at 50% 112%, rgba(255, 150, 96, 0.5), transparent 70%),
+    linear-gradient(180deg, #0b1030 0%, #1b2a66 58%, #3a3f7c 100%);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.sw-sky svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.sw-sky .hill {
+  fill: #0a0f26;
+  stroke: rgba(255, 200, 170, 0.35);
+  stroke-width: 0.8;
+}
+
+.sw-sky .lake {
+  fill: none;
+  stroke: rgba(160, 200, 255, 0.28);
+  stroke-width: 1;
+  stroke-dasharray: 7 5;
+}
+
+/* 起作用的云底下落的那一道光。--i：第几朵云；--y：那朵云离天顶多远（和云自己的摆法对着，见 .sw-it.c） */
+.sw-beam {
+  position: absolute;
+  top: calc(var(--y) + var(--ch) - 4px);
+  left: calc(4px + var(--i) * (100% - 4px) / 5 + (100% - 24px) / 10 - var(--cw) / 3);
+  width: calc(var(--cw) * 2 / 3);
+  height: 60px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--k) 55%, transparent), transparent);
+  clip-path: polygon(18% 0, 82% 0, 100% 100%, 0 100%);
+  opacity: 0.8;
+}
+
+/* ---------- 九枚 ---------- */
+
+/* --k：它的颜色；--ink：云上那个字的颜色；--gc：从第几小列起；--y：云离天顶多远（都写在每一枚上） */
+.sw-it {
+  z-index: 1;
+  min-width: 0;
+  transition: opacity 0.14s;
+}
+
+.sw-ic {
+  display: grid;
+  place-items: center;
+  flex: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: default;
+  transition: transform 0.12s;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.sw-ic:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+
+/* 一朵云 */
+.sw-cl {
+  position: relative;
+  display: block;
+  width: var(--cw);
+  height: var(--ch);
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.5));
+}
+
+.sw-cl svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.sw-cl .body {
+  fill: var(--k);
+  stroke: rgba(255, 255, 255, 0.55);
+  stroke-width: 1;
+}
+
+.sw-cl .curl {
+  fill: none;
+  stroke: var(--ink);
+  stroke-opacity: 0.28;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+
+/* 云上写着它管什么 */
+.sw-ht {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 54%;
+  transform: translateY(-50%);
+  text-align: center;
+  font-size: calc(var(--ch) * 0.41);
+  line-height: 1.05;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+/* 一位神威：一枚圆徽，中间一个毛笔字 */
+.sw-km {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--kd);
+  height: var(--kd);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 28%, #2b335e, #10142a 75%);
+  box-shadow:
+    0 0 0 1.5px var(--k),
+    0 2px 5px rgba(0, 0, 0, 0.55);
+  font-family: 'Ma Shan Zheng', 'STKaiti', 'KaiTi', serif;
+  font-size: var(--kf);
+  line-height: var(--kd);
+  font-weight: 400;
+  color: var(--k);
+}
+
+.sw-km::before {
+  content: '';
+  position: absolute;
+  inset: 2.5px;
+  border-radius: 50%;
+  border: 1px dashed var(--k);
+  opacity: 0.55;
+}
+
+/* 云：飘在天上，一高一低。名字写在云底下，后面跟着给了谁、还有几局、用过 */
+.sw-it.c {
+  grid-row: 1;
+  grid-column: var(--gc) / span 4;
+  align-self: start;
+  justify-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: calc(var(--y) + 1px);
+}
+
+.sw-it.c .sw-nm {
+  margin-top: 2px;
+  padding: 0 2px;
+  font-size: 8.5px;
+  line-height: 11px;
+  white-space: nowrap;
+  color: #e3e6f3;
+  text-shadow: 0 1px 2px #000;
+}
+
+.sw-it.c .sw-nm i {
+  margin-left: 3px;
+  font-style: normal;
+}
+
+/* 神威：天空底下一排，圆徽右边是名字，名字底下一行小字（听牌时、这一局、用过，没什么可写的写管几局） */
+.sw-it.k {
+  grid-row: 2;
+  grid-column: var(--gc) / span 5;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 4px 0 3px;
+  border-radius: 15px;
+  border: 1px solid rgba(238, 240, 247, 0.22);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.sw-tx {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 9px;
+  line-height: 11px;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  color: #e3e6f3;
+}
+
+.sw-tg {
+  font-size: 8px;
+  line-height: 10px;
+  color: var(--sw-dim);
+}
+
+/* 这一局起作用：发光；云的名字是一枚金签，神威那一行小字是金的 */
+.sw-it.on .sw-cl {
+  filter: drop-shadow(0 0 6px var(--k)) drop-shadow(0 0 2px #fff);
+}
+
+.sw-it.on .sw-cl .body {
+  stroke: #fff;
+  stroke-width: 1.3;
+}
+
+.sw-it.c.on .sw-nm {
+  padding: 0 4px;
+  border-radius: 6px;
+  background: var(--sw-gold);
+  font-weight: 700;
+  text-shadow: none;
+  color: #2a1e05;
+}
+
+.sw-it.k.on {
+  border-color: var(--k);
+  background: color-mix(in srgb, var(--k) 22%, transparent);
+  box-shadow: 0 0 9px color-mix(in srgb, var(--k) 70%, transparent);
+}
+
+.sw-it.on .sw-km,
+.sw-cd.on .sw-km,
+.sw-cd.live .sw-km,
+.sw-mini.on .sw-km {
+  background: radial-gradient(circle at 35% 28%, #fff, var(--k) 55%);
+  box-shadow: 0 0 0 1.5px #fff;
+  color: #10142a;
+}
+
+.sw-it.on .sw-km::before,
+.sw-cd.on .sw-km::before,
+.sw-cd.live .sw-km::before,
+.sw-mini.on .sw-km::before {
+  border-color: #10142a;
+  opacity: 0.4;
+}
+
+.sw-it.k.on .sw-tg {
+  font-weight: 700;
+  color: var(--sw-gold);
+}
+
+/* 这一场用过了：线拆掉了，只剩一圈针眼 */
+.sw-it.used .sw-cl,
+.sw-cd.used .sw-cl,
+.sw-mini.used .sw-cl {
+  filter: none;
+}
+
+.sw-it.used .sw-cl .body,
+.sw-cd.used .sw-cl .body,
+.sw-mini.used .sw-cl .body {
+  fill: rgba(255, 255, 255, 0.04);
+  stroke: rgba(238, 240, 247, 0.38);
+  stroke-dasharray: 2.4 2.6;
+}
+
+.sw-it.used .sw-cl .curl,
+.sw-cd.used .sw-cl .curl,
+.sw-mini.used .sw-cl .curl {
+  display: none;
+}
+
+.sw-it.used .sw-ht,
+.sw-cd.used .sw-ht,
+.sw-mini.used .sw-ht {
+  color: rgba(238, 240, 247, 0.3);
+}
+
+.sw-it.used .sw-km,
+.sw-cd.used .sw-km,
+.sw-mini.used .sw-km {
+  border: 1px dashed rgba(238, 240, 247, 0.3);
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: none;
+  color: rgba(238, 240, 247, 0.25);
+}
+
+.sw-it.used .sw-km::before,
+.sw-cd.used .sw-km::before,
+.sw-mini.used .sw-km::before {
+  display: none;
+}
+
+.sw-it.c.used .sw-nm {
+  color: rgba(227, 230, 243, 0.45);
+}
+
+.sw-it.k.used {
+  border-style: dashed;
+  background: none;
+}
+
+.sw-it.k.used .sw-tx {
+  color: rgba(227, 230, 243, 0.4);
+}
+
+/* 瘟神威：听牌了，能叫。外面一圈光一闪一闪（--ago：照钟点接着闪，见 sawayaBar.ts） */
+.sw-it.fire,
+.sw-it.fire .sw-ic {
+  cursor: pointer;
+}
+
+.sw-it.k.fire {
+  border-color: #fff;
+  background: color-mix(in srgb, var(--k) 40%, transparent);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--k) 50%, transparent),
+    0 0 12px var(--k);
+  animation: sw-pulse 1.6s ease-in-out var(--ago, 0ms) infinite;
+}
+
+.sw-it.fire .sw-km {
+  color: #fff;
+}
+
+.sw-it.k.fire .sw-tg {
+  font-weight: 700;
+  color: #fff;
+}
+
+@keyframes sw-pulse-km {
+  50% {
+    box-shadow:
+      0 0 0 1.5px #fff,
+      0 0 0 6px color-mix(in srgb, var(--k) 22%, transparent),
+      0 0 15px 4px var(--k);
+  }
+}
+
+@keyframes sw-pulse {
+  50% {
+    box-shadow:
+      0 0 0 4px color-mix(in srgb, var(--k) 24%, transparent),
+      0 0 18px 2px var(--k);
+  }
+}
+
+/* ---------- 鼠标移上去（手指选中、键盘走到） ---------- */
+
+.sw-it.c:is(:hover, .armed) .sw-ic,
+.sw-it.c .sw-ic:focus-visible {
+  transform: translateY(-2px);
+}
+
+.sw-it.c:not(.on):is(:hover, .armed) .sw-cl {
+  filter: drop-shadow(0 0 3px #fff);
+}
+
+.sw-it.k:is(:hover, .armed),
+.sw-it.k:has(:focus-visible) {
+  border-color: #fff;
+}
+
+.sw-it.k.fire:active {
+  background: color-mix(in srgb, var(--k) 60%, transparent);
+}
+
+/* 别的八枚暗下去，看得清说的是哪一枚 */
+.sw-bar:not(.picking):has(.sw-it:is(:hover, .armed, :has(:focus-visible))) .sw-it:not(:hover, .armed, :has(:focus-visible)) {
+  opacity: 0.4;
+}
+
+/* ---------- 最底下：平时是这一局起作用的各一枚小签，移到哪一枚上换成它的说明 ---------- */
+
+.sw-note,
+.sw-tgt {
+  grid-row: 3;
+  grid-column: 1 / -1;
+  z-index: 1;
+  min-height: var(--note);
+}
+
+.sw-note {
+  color: #cdd3e6;
+}
+
+.sw-note b {
+  font-weight: 700;
+  color: #fff;
+}
+
+.sw-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 5px;
+}
+
+.sw-lead {
+  flex: none;
+  margin-right: 1px;
+  color: var(--sw-dim);
+}
+
+/* 小签：云是一个圆点，神威是一个菱形 */
+.sw-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 17px;
+  padding: 0 6px 0 4px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--k) 70%, transparent);
+  background: rgba(255, 255, 255, 0.07);
+  font-size: 10px;
+  line-height: 15px;
+  white-space: nowrap;
+  color: #e9ecf6;
+}
+
+.sw-chip i {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--k);
+  box-shadow: 0 0 5px var(--k);
+}
+
+.sw-chip.k i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  transform: rotate(45deg);
+}
+
+/* 黑云的颜色在深底上看不见：描一圈浅边 */
+.sw-chip[data-k='black'] {
+  border-color: #8d91ab;
+}
+
+.sw-chip[data-k='black'] i {
+  box-shadow: 0 0 0 1px #b9bdd0;
+}
+
+/* 五枚以上才有的那一句话：只有竖着的手机用它顶替小签 */
+.sw-sum {
+  display: none;
+}
+
+.sw-fire {
+  color: var(--sw-gold);
+}
+
+/* 每一枚自己的说明：叠在那几行上面，平时藏着 */
+.sw-cap {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 9px;
+  z-index: 3;
+  display: none;
+  height: var(--note);
+  overflow: hidden;
+  font-size: 10.5px;
+  line-height: 14px;
+  font-weight: 400;
+  letter-spacing: 0;
+  white-space: normal;
+  text-shadow: none;
+  color: #cdd3e6;
+  pointer-events: none;
+}
+
+.sw-cap em {
+  margin-right: 6px;
+  font-family: 'Ma Shan Zheng', 'STKaiti', 'KaiTi', serif;
+  font-size: 16px;
+  line-height: 14px;
+  font-style: normal;
+  font-weight: 400;
+  vertical-align: -1.5px;
+  color: color-mix(in srgb, var(--k) 70%, #fff);
+}
+
+/* 说明前面的小标签 */
+.sw-cap b {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 0 4px;
+  border-radius: 7px;
+  border: 1px solid rgba(233, 195, 106, 0.75);
+  font-size: 9px;
+  line-height: 12px;
+  font-weight: 700;
+  vertical-align: 1px;
+  white-space: nowrap;
+  color: #f1d591;
+}
+
+.sw-cap b.r {
+  border-color: rgba(255, 140, 120, 0.8);
+  color: #ffac9c;
+}
+
+.sw-cap b.g {
+  border-color: transparent;
+  background: var(--sw-gold);
+  color: #2a1e05;
+}
+
+.sw-go {
+  font-style: normal;
+  color: var(--sw-gold);
+}
+
+.sw-bar:not(.picking) .sw-it:is(:hover, .armed, :has(:focus-visible)) .sw-cap {
+  display: block;
+}
+
+.sw-bar:not(.picking) .sw-it:is(:hover, .armed, :has(:focus-visible)) ~ .sw-note {
+  visibility: hidden;
+}
+
+/* ---------- 点了瘟神威：底下换成给谁 ---------- */
+
+.sw-tgt {
+  display: none;
+  align-items: center;
+  gap: 5px;
+}
+
+.sw-bar.picking .sw-tgt {
+  display: flex;
+}
+
+.sw-bar.picking .sw-note {
+  display: none;
+}
+
+.sw-tgt .sw-lead {
+  line-height: 13px;
+}
+
+.sw-tb {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  margin: 0;
+  padding: 1px 0 0;
+  border-radius: 6px;
+  border: 1px solid rgba(167, 123, 240, 0.85);
+  background: linear-gradient(180deg, rgba(167, 123, 240, 0.3), rgba(167, 123, 240, 0.12));
+  color: #fff;
+  font: inherit;
+  font-size: 10px;
+  line-height: 12px;
+  text-align: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.sw-tb b,
+.sw-tb small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.sw-tb b {
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.sw-tb small {
+  font-size: 8.5px;
+  color: #cfc2f5;
+}
+
+.sw-tb:not(:disabled):is(:hover, :focus-visible) {
+  border-color: #fff;
+  background: linear-gradient(180deg, #b892ff, #7d52d1);
+  box-shadow: 0 0 10px rgba(167, 123, 240, 0.9);
+  outline: none;
+}
+
+.sw-tb:not(:disabled):is(:hover, :focus-visible) small {
+  color: #fff;
+}
+
+.sw-tb:disabled {
+  border-style: dashed;
+  border-color: rgba(238, 240, 247, 0.3);
+  background: none;
+  color: rgba(238, 240, 247, 0.35);
+  cursor: default;
+}
+
+.sw-tb:disabled small {
+  color: inherit;
+}
+
+/* 不叫 */
+.sw-tb.x {
+  flex: none;
+  width: 34px;
+  padding: 0;
+  border-color: rgba(255, 255, 255, 0.3);
+  background: none;
+  line-height: 26px;
+  color: var(--sw-dim);
+}
+
+.sw-tb.x:is(:hover, :focus-visible) {
+  border-color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: none;
+  color: #fff;
+}
+
+/* ---------- 放在哪里 ---------- */
+
+/* 2.5D、俯视：技能框本身不画底板和边框，整块就是这一幅 */
+.hud .ability-panel.foresight-only:has(.sw-bar),
+:root:not([data-theme='classic']) .hud .ability-panel.foresight-only:has(.sw-bar) {
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  overflow: visible;
+}
+
+/* 2D、3D：嵌在能力说明下面，照说明那一块的宽摆，什么都小一号；神威只写名字。说明文字自己滚，技能栏一直露着 */
+.ability-panel:not(.foresight-only) .sw-bar {
+  --sky: 54px;
+  --cw: 36px;
+  --ch: 21px;
+  --kd: 18px;
+  --kf: 13.5px;
+  --note: 32px;
+  column-gap: 2px;
+  row-gap: 5px;
+  width: auto;
+  margin-top: 8px;
+  padding: 8px 8px 7px;
+  font-size: 9.5px;
+  line-height: 13px;
+}
+
+.ability-panel:not(.foresight-only) .sw-sky {
+  margin: 0 -2px;
+}
+
+.ability-panel:not(.foresight-only) .sw-it.c {
+  margin-top: calc(var(--y) * 0.7 + 1px);
+}
+
+.ability-panel:not(.foresight-only) .sw-beam {
+  top: calc(var(--y) * 0.7 + var(--ch) - 4px);
+  left: calc(2px + var(--i) * (100% - 2px) / 5 + (100% - 12px) / 10 - var(--cw) / 3);
+}
+
+.ability-panel:not(.foresight-only) .sw-it.c .sw-nm {
+  margin-top: 1px;
+  font-size: 7.5px;
+  line-height: 10px;
+  letter-spacing: -0.04em;
+}
+
+.ability-panel:not(.foresight-only) .sw-it.c .sw-nm i {
+  margin-left: 1px;
+}
+
+/* 一朵云只有三十来像素宽：起作用的那朵金签上只写“→对家”“还有1局”“这一局”，不再带云的名字，相邻两朵才不叠 */
+.ability-panel:not(.foresight-only) .sw-it.c.on .sw-nm {
+  padding: 0 3px;
+  font-size: 0;
+}
+
+.ability-panel:not(.foresight-only) .sw-it.c.on .sw-nm i {
+  margin-left: 0;
+  font-size: 7.5px;
+  letter-spacing: -0.04em;
+}
+
+.ability-panel:not(.foresight-only) .sw-it.k {
+  /* 地方窄：不画那一圈框，圆徽底下写名字 */
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 2px;
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  animation: none;
+}
+
+.ability-panel:not(.foresight-only) .sw-tx {
+  align-items: center;
+  font-size: 8px;
+  line-height: 10px;
+  letter-spacing: -0.04em;
+}
+
+.ability-panel:not(.foresight-only) .sw-it.k .sw-tg {
+  display: none;
+}
+
+.ability-panel:not(.foresight-only) .sw-it.k.on .sw-km {
+  box-shadow:
+    0 0 0 1.5px #fff,
+    0 0 8px 1px var(--k);
+}
+
+.ability-panel:not(.foresight-only) .sw-it.k.on .sw-nm {
+  font-weight: 700;
+  color: var(--sw-gold);
+}
+
+.ability-panel:not(.foresight-only) .sw-it.k.fire .sw-km {
+  box-shadow:
+    0 0 0 1.5px #fff,
+    0 0 0 4px color-mix(in srgb, var(--k) 45%, transparent),
+    0 0 10px 2px var(--k);
+  animation: sw-pulse-km 1.6s ease-in-out var(--ago, 0ms) infinite;
+}
+
+.ability-panel:not(.foresight-only) .sw-it.k.fire .sw-nm {
+  font-weight: 700;
+  color: #fff;
+}
+
+.ability-panel:not(.foresight-only) .sw-it.k:not(.used, .fire):is(:hover, .armed) .sw-km {
+  box-shadow: 0 0 0 2px #fff;
+}
+
+.ability-panel:not(.foresight-only) .sw-cap {
+  left: 8px;
+  right: 8px;
+  bottom: 7px;
+  font-size: 9.5px;
+  line-height: 13px;
+  background: rgba(13, 17, 38, 0.96);
+}
+
+.ability-panel:not(.foresight-only) .sw-it:is(:hover, .armed, :has(:focus-visible)) .sw-cap {
+  height: auto;
+  min-height: var(--note);
+}
+
+.ability-panel:not(.foresight-only) .sw-chip {
+  height: 15px;
+  padding: 0 5px 0 3px;
+  font-size: 9px;
+  line-height: 13px;
+}
+
+.ability-panel:not(.foresight-only) .sw-tb.x {
+  width: 28px;
+}
+
+.ability-panel:has(.sw-bar) .ab-desc {
+  max-height: 66px;
+  overflow-y: auto;
+}
+
+.stage .ability-panel:has(.sw-bar) {
+  max-height: none;
+  overflow: visible;
+}
+
+/* 横过来的手机：牌山离左上角近，收窄、压矮一点 */
+@media (max-height: 500px) {
+  .hud .ability-panel.foresight-only .sw-bar {
+    --sky: 56px;
+    --cw: 42px;
+    --ch: 24.5px;
+    --kd: 20px;
+    --kf: 15px;
+    --note: 30px;
+    row-gap: 4px;
+    width: 274px;
+    padding: 7px 10px 6px;
+  }
+
+  .hud .ability-panel.foresight-only .sw-it.c {
+    margin-top: calc(var(--y) * 0.75 + 1px);
+  }
+
+  .hud .ability-panel.foresight-only .sw-beam {
+    top: calc(var(--y) * 0.75 + var(--ch) - 4px);
+  }
+
+  /* 窄：起作用的云金签上只写后半截（→对家、还有1局、这一局） */
+  .hud .ability-panel.foresight-only .sw-it.c.on .sw-nm {
+    font-size: 0;
+  }
+
+  .hud .ability-panel.foresight-only .sw-it.c.on .sw-nm i {
+    margin-left: 0;
+    font-size: 8.5px;
+  }
+
+  .hud .ability-panel.foresight-only .sw-it.k {
+    height: 25px;
+  }
+
+  .hud .ability-panel.foresight-only .sw-cap {
+    left: 10px;
+    right: 10px;
+    bottom: 6px;
+  }
+}
+
+/* 竖着的手机：头像底下、牌桌上面空着一条，技能栏横在那里。横着的地方宽、竖着的地方金贵：
+   天空在左边，四位神威在右边排成两行，底下只留一行，比上下摞着矮三十多像素，压不到牌山上的宝牌指示牌 */
+@media (orientation: portrait) and (max-width: 600px) {
+  .stage3d.flat .hud .ability-panel.foresight-only:has(.sw-bar),
+  :root:not([data-theme='classic']) .stage3d.flat .hud .ability-panel.foresight-only:has(.sw-bar) {
+    left: 8px;
+    right: 8px;
+    top: calc(6px + var(--pw) * 1.2 + 32px);
+  }
+
+  .stage3d.flat.v2 .hud .ability-panel.foresight-only:has(.sw-bar),
+  :root:not([data-theme='classic']) .stage3d.flat.v2 .hud .ability-panel.foresight-only:has(.sw-bar) {
+    top: calc(24px + var(--pw) * 1.2 + 32px);
+  }
+
+  .hud .ability-panel.foresight-only .sw-bar {
+    --sky: 56px;
+    --cw: 38px;
+    --ch: 22px;
+    --kd: 20px;
+    --kf: 15px;
+    --note: 17px;
+    /* 左边二十小列是天空（五朵云），右边两列是神威 */
+    grid-template-columns: repeat(20, minmax(0, 1fr)) minmax(0, 7.2fr) minmax(0, 7.2fr);
+    grid-template-rows: 26px 26px auto;
+    column-gap: 2px;
+    row-gap: 4px;
+    width: auto;
+    padding: 7px 10px 6px;
+  }
+
+  .hud .ability-panel.foresight-only .sw-sky {
+    grid-row: 1 / span 2;
+    grid-column: 1 / span 20;
+    margin: 0 4px 0 -2px;
+  }
+
+  .hud .ability-panel.foresight-only .sw-it.c {
+    grid-row: 1 / span 2;
+    margin-top: calc(var(--y) * 0.7 + 2px);
+  }
+
+  .hud .ability-panel.foresight-only .sw-beam {
+    top: calc(var(--y) * 0.7 + var(--ch) - 3px);
+    left: calc(2px + var(--i) * (100% - 8px) / 5 + (100% - 14px) / 10 - var(--cw) / 3);
+  }
+
+  .hud .ability-panel.foresight-only .sw-it.c .sw-nm {
+    margin-top: 1px;
+    font-size: 8px;
+    line-height: 10px;
+    letter-spacing: -0.03em;
+  }
+
+  .hud .ability-panel.foresight-only .sw-it.c .sw-nm i {
+    margin-left: 2px;
+  }
+
+  /* 一朵云四十来像素宽：起作用的云金签上只写后半截（→对家、还有1局、这一局），相邻两朵才不叠 */
+  .hud .ability-panel.foresight-only .sw-it.c.on .sw-nm {
+    font-size: 0;
+  }
+
+  .hud .ability-panel.foresight-only .sw-it.c.on .sw-nm i {
+    margin-left: 0;
+    font-size: 8px;
+    letter-spacing: -0.03em;
+  }
+
+  /* 前两位在上面一行，后两位在下面一行（--pr、--pc：竖屏时在第几行、第几列，写在每一位上） */
+  .hud .ability-panel.foresight-only .sw-it.k {
+    grid-row: var(--pr);
+    grid-column: var(--pc);
+    height: 26px;
+    margin-left: 2px;
+  }
+
+  .hud .ability-panel.foresight-only .sw-note,
+  .hud .ability-panel.foresight-only .sw-tgt {
+    grid-row: 3;
+  }
+
+  .hud .ability-panel.foresight-only .sw-cap {
+    left: 10px;
+    right: 10px;
+    bottom: 6px;
+    height: 30px;
+    padding-top: 2px;
+    background: rgba(13, 17, 38, 0.97);
+  }
+
+  /* 瘟神威亮着、写着“可以叫”，小签后面就不再写一遍“听牌了”（省一行） */
+  .hud .ability-panel.foresight-only .sw-chips .sw-fire {
+    display: none;
+  }
+
+  /* 小签只占一行，不往下撑（再高就压到牌山上的宝牌指示牌了）：三枚以上不写“这一局”，还放不下就各自缩短，点上面那一枚能看全 */
+  .hud .ability-panel.foresight-only .sw-chips {
+    flex-wrap: nowrap;
+  }
+
+  .hud .ability-panel.foresight-only .sw-chips:not(.many):has(.sw-chip ~ .sw-chip ~ .sw-chip) .sw-lead {
+    display: none;
+  }
+
+  .hud .ability-panel.foresight-only .sw-chip {
+    display: block;
+    flex: none;
+  }
+
+  .hud .ability-panel.foresight-only .sw-chip.l {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* 五样以上一行怎么也写不下：换成一句话 */
+  .hud .ability-panel.foresight-only .sw-chips.many .sw-chip {
+    display: none;
+  }
+
+  .hud .ability-panel.foresight-only .sw-chips.many .sw-sum {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #e9ecf6;
+  }
+
+  .hud .ability-panel.foresight-only .sw-chip i {
+    display: inline-block;
+    margin-right: 4px;
+    vertical-align: -1px;
+  }
+
+  /* 选给谁：按钮矮一点，方位和名字写成一行 */
+  .hud .ability-panel.foresight-only .sw-tgt {
+    min-height: 24px;
+  }
+
+  .hud .ability-panel.foresight-only .sw-tb {
+    height: 24px;
+    padding: 0 3px;
+    line-height: 22px;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
+  .hud .ability-panel.foresight-only .sw-tb b,
+  .hud .ability-panel.foresight-only .sw-tb small {
+    display: inline;
+  }
+
+  .hud .ability-panel.foresight-only .sw-tb small {
+    margin-left: 4px;
+  }
+
+  .hud .ability-panel.foresight-only .sw-tgt .sw-lead br {
+    display: none;
+  }
+}
+
+/* ---------- 发牌前叫云、配牌后叫神威 ---------- */
+
+/* 牌桌建好以后停在牌桌上方的那一块：外面的框不画，整块就是布面 */
+.pd-dock.sw-dock {
+  width: min(720px, calc(100% - 32px));
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
+  overflow: visible;
+}
+
+/* 第一局牌桌还没建：座位图下面就是布面 */
+.result.predeal.sw-predeal {
+  width: min(760px, calc(100vw - 24px));
+}
+
+.sw-pk {
+  padding: 12px 16px 13px;
+  border-radius: 12px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.sw-pk::before {
+  inset: 4px;
+  border-radius: 8px;
+}
+
+.sw-pk > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* 上面一行：第几局、叫什么，右边是收起和发牌 */
+.sw-ph {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-bottom: 11px;
+}
+
+.sw-ph > b {
+  font-size: 15px;
+  line-height: 20px;
+  white-space: nowrap;
+  color: #fff;
+}
+
+.sw-ph > span {
+  flex: 1 1 150px;
+  font-size: 12px;
+  color: #cdd3e6;
+}
+
+.sw-pk .sw-fold {
+  height: 28px;
+  margin: 0;
+  padding: 0 13px;
+  border-radius: 14px;
+  border: 1px solid rgba(238, 240, 247, 0.4);
+  background: none;
+  color: #e9ecf6;
+  font: inherit;
+  font-size: 12px;
+  line-height: 26px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.sw-pk .sw-fold:hover {
+  border-color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.sw-pk .sw-ph .sw-gob {
+  /* 发牌、开始：样子跟着皮肤的主按钮走，这里只管大小和位置 */
+  display: inline-block;
+  flex: none;
+  margin: 0;
+  padding: 7px 26px;
+  font-size: 14px;
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* 一样一张卡片（--n：一排几张） */
+.sw-cards {
+  display: grid;
+  grid-template-columns: repeat(var(--n, 5), minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sw-pk .sw-cd {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  margin: 0;
+  padding: 10px 5px 8px;
+  border-radius: 9px;
+  border: 1px solid rgba(238, 240, 247, 0.26);
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    transform 0.12s,
+    border-color 0.12s,
+    box-shadow 0.12s;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.sw-cd .sw-cl {
+  width: 62px;
+  height: 36px;
+  margin-bottom: 2px;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.5));
+}
+
+.sw-cd .sw-ht {
+  font-size: 15px;
+}
+
+.sw-cd .sw-km {
+  width: 38px;
+  height: 38px;
+  margin-bottom: 1px;
+  font-size: 27px;
+  line-height: 38px;
+}
+
+.sw-cn {
+  font-size: 13.5px;
+  line-height: 18px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.sw-ce {
+  font-size: 11px;
+  line-height: 15px;
+  color: #cdd3e6;
+}
+
+.sw-cu {
+  font-size: 10px;
+  line-height: 13px;
+  color: var(--sw-gold);
+}
+
+.sw-pk .sw-cd:not(:disabled):is(:hover, :focus-visible) {
+  border-color: #fff;
+  transform: translateY(-2px);
+  outline: none;
+}
+
+/* 叫了：金边，卡片染上它的颜色，右上角一个勾 */
+.sw-pk .sw-cd.on {
+  border-color: var(--sw-gold);
+  background: color-mix(in srgb, var(--k) 20%, rgba(255, 255, 255, 0.05));
+  box-shadow:
+    0 0 0 1.5px var(--sw-gold),
+    0 0 18px color-mix(in srgb, var(--k) 75%, transparent);
+  transform: translateY(-3px);
+}
+
+.sw-cd.on .sw-cl,
+.sw-cd.live .sw-cl {
+  filter: drop-shadow(0 0 7px var(--k)) drop-shadow(0 0 2px #fff);
+}
+
+.sw-cd.on::after {
+  content: '✓';
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--sw-gold);
+  font-size: 11px;
+  line-height: 17px;
+  font-weight: 900;
+  color: #231a00;
+}
+
+/* 叫不了的：用过了、前几局叫的还起着作用、瘟神威（听牌时在技能栏叫） */
+.sw-pk .sw-cd:disabled {
+  border-style: dashed;
+  background: none;
+  cursor: default;
+}
+
+.sw-cd.used .sw-cn,
+.sw-cd.used .sw-ce {
+  color: rgba(213, 217, 234, 0.4);
+}
+
+.sw-cd.used .sw-cu {
+  color: #ffac9c;
+}
+
+.sw-cd.no .sw-cu {
+  color: #cfc2f5;
+}
+
+.sw-pk .sw-cd.live {
+  border-color: color-mix(in srgb, var(--k) 70%, transparent);
+}
+
+/* 红云的字牌流向谁 */
+.sw-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 9px;
+  font-size: 11.5px;
+  color: #ffc9c2;
+}
+
+.sw-pk .sw-sg {
+  height: 26px;
+  margin: 0;
+  padding: 0 11px;
+  border-radius: 13px;
+  border: 1px solid rgba(226, 72, 61, 0.7);
+  background: rgba(226, 72, 61, 0.1);
+  box-shadow: none;
+  color: #f3e9e7;
+  font: inherit;
+  font-size: 11.5px;
+  line-height: 24px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.sw-sg small {
+  margin-left: 4px;
+  font-size: 10px;
+  color: #d9b8b4;
+}
+
+.sw-pk .sw-sg:not(:disabled):hover {
+  border-color: #fff;
+}
+
+.sw-pk .sw-sg.on {
+  border-color: #fff;
+  background: linear-gradient(180deg, #ee5a4e, #b9342b);
+  box-shadow: 0 0 10px rgba(226, 72, 61, 0.8);
+  font-weight: 700;
+  color: #fff;
+}
+
+.sw-sg.on small {
+  color: #ffe1dd;
+}
+
+.sw-pk .sw-sg:disabled {
+  border-style: dashed;
+  border-color: rgba(238, 240, 247, 0.3);
+  background: none;
+  color: rgba(238, 240, 247, 0.35);
+  cursor: default;
+}
+
+.sw-sg:disabled small {
+  color: inherit;
+}
+
+/* 最底下一行小字 */
+.sw-pf {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(238, 240, 247, 0.2);
+  font-size: 11px;
+  color: var(--sw-dim);
+}
+
+.sw-pfl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 7px;
+}
+
+.sw-pfl b {
+  font-weight: 400;
+  color: #e9ecf6;
+}
+
+.sw-mini {
+  display: inline-grid;
+  place-items: center;
+}
+
+.sw-mini .sw-km {
+  width: 19px;
+  height: 19px;
+  font-size: 14px;
+  line-height: 19px;
+}
+
+.sw-mini .sw-cl {
+  width: 28px;
+  height: 17px;
+  filter: drop-shadow(0 0 4px var(--k));
+}
+
+/* 矮的屏幕（横着的手机）：卡片矮一点；第一局的座位图一家写成一行，整块不用滚就看得全 */
+@media (max-height: 500px) {
+  .sw-predeal .seat-map {
+    margin: 0 auto 6px;
+  }
+
+  .sw-predeal .sm-seat {
+    flex-direction: row;
+    justify-content: center;
+    gap: 6px;
+    padding: 2px 6px;
+  }
+
+  .sw-pk {
+    padding: 8px 12px 9px;
+  }
+
+  .sw-ph {
+    margin-bottom: 7px;
+  }
+
+  .sw-pk .sw-cd {
+    padding: 6px 4px 5px;
+    gap: 1px;
+  }
+
+  .sw-cd .sw-cl {
+    width: 46px;
+    height: 27px;
+  }
+
+  .sw-cd .sw-ht {
+    font-size: 12px;
+  }
+
+  .sw-cd .sw-km {
+    width: 30px;
+    height: 30px;
+    font-size: 21px;
+    line-height: 30px;
+  }
+
+  .sw-ce {
+    font-size: 10px;
+    line-height: 13px;
+  }
+
+  .sw-who,
+  .sw-pf {
+    margin-top: 6px;
+  }
+
+  .sw-pf {
+    padding-top: 5px;
+  }
+
+  .sw-pfr {
+    display: none;
+  }
+}
+
+/* 窄的屏幕（竖着的手机）：一行放不下五张，字小一点，卡片上那句话最多两行 */
+@media (max-width: 600px) {
+  .sw-pk {
+    padding: 10px 9px 10px;
+  }
+
+  .sw-ph {
+    gap: 4px 8px;
+    margin-bottom: 8px;
+  }
+
+  .sw-ph > span {
+    flex-basis: 100%;
+    order: 9;
+  }
+
+  .sw-ph > b {
+    flex: 1;
+    font-size: 14px;
+  }
+
+  .sw-pk .sw-fold {
+    padding: 0 9px;
+  }
+
+  .sw-pk .sw-ph .sw-gob {
+    padding: 6px 16px;
+  }
+
+  .sw-cards {
+    gap: 5px;
+  }
+
+  .sw-pk .sw-cd {
+    padding: 8px 2px 6px;
+    gap: 2px;
+  }
+
+  .sw-cd .sw-cl {
+    width: 46px;
+    height: 27px;
+  }
+
+  .sw-cd .sw-ht {
+    font-size: 12px;
+  }
+
+  .sw-cd .sw-km {
+    width: 32px;
+    height: 32px;
+    font-size: 23px;
+    line-height: 32px;
+  }
+
+  .sw-cn {
+    font-size: 12.5px;
+    line-height: 16px;
+  }
+
+  .sw-ce {
+    font-size: 9.5px;
+    line-height: 13px;
+  }
+
+  .sw-cu {
+    font-size: 9px;
+    line-height: 12px;
+  }
+
+  .sw-cd.on::after {
+    right: 3px;
+    top: 3px;
+    width: 14px;
+    height: 14px;
+    font-size: 9px;
+    line-height: 14px;
+  }
+
+  .sw-who > span {
+    flex-basis: 100%;
+  }
+
+  .sw-pk .sw-sg {
+    flex: 1;
+    padding: 0 4px;
+  }
+
+  .sw-sg small {
+    display: none;
+  }
+
+  .sw-pfr {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sw-it.k.fire,
+  .ability-panel:not(.foresight-only) .sw-it.k.fire .sw-km {
+    animation: none;
+  }
+
+  .sw-it,
+  .sw-ic,
+  .sw-pk .sw-cd {
+    transition: none;
+  }
+}

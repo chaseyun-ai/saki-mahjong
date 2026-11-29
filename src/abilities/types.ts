@@ -229,6 +229,29 @@ export interface SkillButton {
     turns?: { now: number; max: number };
     melds?: number;
   };
+  // 狮子原爽的五色云和神威：技能栏画成有珠山的天空（src/ui/sawayaBar.ts），五朵云飘在天上、四位神威在底下一排；items 里云在前、神威在后，一样一枚。
+  // state：have 还没用（云发牌前叫、神威配牌后叫，牌局里点不了）、on 这一局起作用、used 这一场用过了、
+  //   hold 瘟神威还没听牌、fire 瘟神威现在能叫（点了以后在 targets 里选给谁，按下去调 pressSkill(g, seat, 座位)）；
+  // when：什么时候叫（发牌前、配牌后、听牌时）；left：起作用的还有几局（不算这一局）；
+  // tag：图样底下的几个字（→对家、还有1局、这一局、用过、听牌时、可以叫，没有是空的）；eff：起作用时底下小签上写的（字牌→松实玄、数牌 6–9）；
+  // tip：鼠标移上去时的说明；card：发牌前、配牌后那张卡片上的一句话；
+  // targets：瘟神威能给的三家（上家、对家、下家），管不到的 enabled 是 false
+  kamuy?: {
+    items: {
+      id: string;
+      name: string;
+      kamuy: boolean;
+      rounds: number;
+      when: string;
+      state: 'have' | 'on' | 'used' | 'hold' | 'fire';
+      left: number;
+      tag: string;
+      eff: string;
+      tip: string;
+      card: string;
+    }[];
+    targets: { id: string; rel: string; name: string; enabled: boolean }[];
+  };
   // 一场比赛里几支画笔（爱丽丝）：技能栏画成一支支可以点的画笔，按下去调 pressSkill。ready 是现在能不能用
   brushes?: { left: number; max: number; ready: boolean };
   // 拖到头像上用的镜片（臼泽塞）：max 枚里还剩 left 枚，这一局盯上了 target，现在能拖到 targets 这几家头像上（拖上去调 pressSkill(g, seat, String(座位))）
