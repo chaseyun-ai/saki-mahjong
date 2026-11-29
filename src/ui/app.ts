@@ -32,6 +32,7 @@ import { Gale2D } from './gale2d';
 import { Stars2D } from './stars2d';
 import { awaiSkyHtml } from './awaiSky';
 import { sawayaBarHtml, sawayaPickHtml } from './sawayaBar';
+import { seikoFishHtml } from './seikoFish';
 import { toyoneFudaHtml } from './toyoneFuda';
 import { Lily2D } from './lily2d';
 import { AISLINN_DROP, aislinnDrawsLeft, aislinnPlan, aislinnSketch } from '../abilities/aislinn';
@@ -5120,6 +5121,8 @@ export class App {
     // 发牌前、配牌后先不画，开打了才画：叫技能那一块用的是同一套图样，就停在它上面；
     // 那一块收成一条看牌桌时也不画（2.5D 里那一条正好压在技能栏上）
     if (b.kamuy) return g.phase === 'predeal' || g.phase === 'postdeal' ? '' : sawayaBarHtml(b.kamuy);
+    // 亦野诚子：没有技能栏，一根竹竿垂下几根钓线，钓到的鱼挂在钩上（见 seikoFish.ts）
+    if (b.hooks) return seikoFishHtml(b.hooks, b.note);
     const meter = b.meter
       ? `<span class="stamina energy" title="${b.meter.label ?? '能量'}"><i style="width:${(b.meter.value / b.meter.max) * 100}%"></i></span><span class="st-num">${b.meter.value}</span>`
       : '';

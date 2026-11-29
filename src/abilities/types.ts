@@ -252,6 +252,10 @@ export interface SkillButton {
     }[];
     targets: { id: string; rel: string; name: string; enabled: boolean }[];
   };
+  // 亦野诚子没有技能栏，换成一幅小画（src/ui/seikoFish.ts）：一根竹竿垂下几根钓线，钓到的鱼挂在钩上。
+  // fish：钓到的鱼，一次鸣牌一条（碰、吃、明杠各是一种鱼）；need：满几条必和；
+  // state：fishing 还没钓满 / full 钓满了、还没听牌（多垂下一枚金钩）/ biting 听牌了（金钩往下扯）/ landed 和了（金钩上挂着第四条鱼）
+  hooks?: { fish: ('pon' | 'chi' | 'kan')[]; need: number; state: 'fishing' | 'full' | 'biting' | 'landed' };
   // 一场比赛里几支画笔（爱丽丝）：技能栏画成一支支可以点的画笔，按下去调 pressSkill。ready 是现在能不能用
   brushes?: { left: number; max: number; ready: boolean };
   // 拖到头像上用的镜片（臼泽塞）：max 枚里还剩 left 枚，这一局盯上了 target，现在能拖到 targets 这几家头像上（拖上去调 pressSkill(g, seat, String(座位))）

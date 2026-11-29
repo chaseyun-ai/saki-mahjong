@@ -1,7 +1,7 @@
 import type { Game } from '../engine/game';
-import { waitingKinds } from '../engine/shanten';
+import { shanten, waitingKinds } from '../engine/shanten';
 import { TileId, kindOf, toCounts } from '../engine/tiles';
-import type { Ability } from './types';
+import type { Ability, SkillButton } from './types';
 
 // 亦野诚子（白糸台）：钓鱼。鸣牌像钓鱼，鸣满三次就把和了牌「钓上来」。
 // - 上钓：她的碰、吃、明杠一次就是钓到一条鱼。配牌里对子多一些
@@ -24,6 +24,17 @@ const stateOf = (g: Game, seat: number) => g.abilityState[seat] as SeikoState;
 
 // 钓到几条鱼了
 export const seikoFish = (g: Game, seat: number) => g.players[seat].melds.filter((m) => m.type !== 'ankan').length;
+
+// 技能栏那幅画要的：钓到的鱼一条条是什么（碰、吃、杠），金钩现在什么样
+function rigOf(g: Game, seat: number): NonNullable<SkillButton['hooks']> {
+  const p = g.players[seat];
+  const fish = p.melds.filter((m) => m.type !== 'ankan').map((m) => (m.type === 'pon' ? 'pon' : m.type === 'chi' ? 'chi' : 'kan'));
+  const full = fish.length >= SEIKO.fish;
+  const won = g.phase === 'roundEnd' && !!g.roundResult?.wins.some((w) => w.seat === seat);
+  const playing = g.phase === 'turn' || g.phase === 'calls';
+  const state = !full ? 'fishing' : won ? 'landed' : playing && shanten(toCounts(p.hand), p.melds.length) <= 0 ? 'biting' : 'full';
+  return { fish, need: SEIKO.fish, state };
+}
 
 export const seikoAbility: Ability = {
   id: 'seiko',
@@ -74,7 +85,7 @@ export const seikoAbility: Ability = {
 
   skill(g, seat) {
     const n = seikoFish(g, seat);
-    return { label: '', note: n >= SEIKO.fish ? '鱼钓满了：听牌以后两次摸牌之内自摸' : `钓到 ${n} 条鱼，满 ${SEIKO.fish} 条必和`, enabled: false, meter: { value: Math.min(n, SEIKO.fish), max: SEIKO.fish }, active: n >= SEIKO.fish };
+    return { label: '', note: n >= SEIKO.fish ? '鱼钓满了：听牌以后两次摸牌之内自摸' : `钓到 ${n} 条鱼，满 ${SEIKO.fish} 条必和`, enabled: false, meter: { value: Math.min(n, SEIKO.fish), max: SEIKO.fish }, active: n >= SEIKO.fish, hooks: rigOf(g, seat) };
   },
 
   badge(g, seat) {
