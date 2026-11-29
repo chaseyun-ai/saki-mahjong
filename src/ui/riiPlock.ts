@@ -94,8 +94,9 @@ function badgeSvg(n: number): string {
   </svg>`;
 }
 
-// 缚印：朱红方印，白字「缚」，下面小字几番；边上有点斑驳
-function sealSvg(n: number): string {
+// 缚印：朱红方印，白字「缚」，下面小字几番；边上有点斑驳。
+// small：3D 的小名牌上（印只有二十来像素），小字看不清，整个印里只写一个大大的番数（不做斑驳，免得字糊掉）
+function sealSvg(n: number, small = false): string {
   const id = `rps${uid++}`;
   return `<svg class="rii-lock-svg seal-svg" viewBox="0 0 100 100" aria-hidden="true">
     <defs>
@@ -110,25 +111,37 @@ function sealSvg(n: number): string {
     <g filter="url(#${id})">
       <rect x="5" y="5" width="90" height="90" rx="7" class="seal"/>
       <rect x="12" y="12" width="76" height="76" rx="3" class="seal-line" stroke-width="3"/>
-      <text x="50" y="${n > 0 ? 61 : 68}" text-anchor="middle" class="seal-ink seal-big">缚</text>
-      ${n > 0 ? `<text x="50" y="82" text-anchor="middle" class="seal-ink seal-small">${HAN[n - 1] ?? n}番</text>` : ''}
+      ${
+        small && n > 0
+          ? ''
+          : `<text x="50" y="${n > 0 ? 56 : 68}" text-anchor="middle" class="seal-ink seal-big${n > 0 ? ' seal-top' : ''}">缚</text>
+      ${n > 0 ? `<text x="50" y="84" text-anchor="middle" class="seal-ink seal-small">${HAN[n - 1] ?? n}番</text>` : ''}`
+      }
     </g>
+    ${small && n > 0 ? `<text x="50" y="72" text-anchor="middle" class="seal-ink seal-num">${HAN[n - 1] ?? n}</text>` : ''}
     <path class="crack" d="M58 4 L50 30 L60 46 L44 70 L52 96" fill="none" stroke-width="3"/>
   </svg>`;
 }
 
-// 光锁：只有轮廓的锁，淡蓝发光
-function glowLockSvg(): string {
+// 光锁：只有轮廓的锁，淡蓝发光。缚了几番写在锁身上（原来是锁眼）；3D 的小名牌上只写一个大大的番数
+function glowLockSvg(n: number, small = false): string {
+  const num =
+    n > 0
+      ? small
+        ? `<text x="50" y="102" text-anchor="middle" class="gl-num gl-big">${HAN[n - 1] ?? n}</text>`
+        : `<text x="50" y="95" text-anchor="middle" class="gl-num">${HAN[n - 1] ?? n}番</text>`
+      : `<circle cx="50" cy="79" r="7.5" class="gl-dot"/><path d="M46 81 h8 l-2 13 h-4 z" class="gl-dot"/>`;
   return `<svg class="rii-lock-svg glow-svg" viewBox="0 0 100 120" aria-hidden="true">
     <g class="shackle"><path d="M29 58 V36 a21 21 0 0 1 42 0 V58" fill="none" class="gl-line" stroke-width="9" stroke-linecap="round"/></g>
     <rect x="13" y="54" width="74" height="58" rx="12" class="gl-body gl-line" stroke-width="6"/>
-    <circle cx="50" cy="79" r="7.5" class="gl-dot"/><path d="M46 81 h8 l-2 13 h-4 z" class="gl-dot"/>
+    ${num}
   </svg>`;
 }
 
 // 头像上的锁整个的 HTML。d：锁飞到的时候（从现在算，秒，过了是负的）；e：结算开始
 export function plockHtml(style: PlockStyleId, place: PlockPlace, n: number, end: PlockEnd | null, d: number, e: number): string {
   const deco = style === 'frame' ? frameDeco(place) : style === 'cross' ? crossDeco(place) : style === 'glow' ? glowDeco() : '';
-  const lock = style === 'badge' ? badgeSvg(place === 'plate' ? 0 : n) : style === 'seal' ? sealSvg(place === 'plate' ? 0 : n) : style === 'glow' ? glowLockSvg() : padlockSvg();
+  const small = place === 'plate';
+  const lock = style === 'badge' ? badgeSvg(small ? 0 : n) : style === 'seal' ? sealSvg(n, small) : style === 'glow' ? glowLockSvg(n, small) : padlockSvg();
   return `<span class="rii-plock pl-${style} at-${place}${end ? ` ${end}` : ''}" style="--d:${d.toFixed(3)}s;--e:${e.toFixed(3)}s">${deco}<span class="rpl-lock"><span class="rpl-in">${lock}</span></span></span>`;
 }

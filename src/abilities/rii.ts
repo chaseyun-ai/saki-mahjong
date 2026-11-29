@@ -161,18 +161,8 @@ export const riiAbility: Ability = {
     return [whole ? `钥匙×${whole}` : '', broken ? `碎×${broken}` : ''].filter(Boolean).join(' ');
   },
 
-  skill(g, seat) {
-    const bind = riiBind(g, seat);
-    const keys = riiKeys(g, seat);
-    const list = keys.length ? `钥匙：${keys.map((k) => `${k.label}${k.broken ? '（碎）' : ''}缚${k.bind}`).join('、')}` : '还没有钥匙';
-    if (bind !== null) return { label: '番缚', note: `这一局缚了 ${bind} 番，和出 ${bind} 番以上得到钥匙；摸牌有 ${Math.round(riiHelp(bind) * 100)}% 的机会往这个番数上靠。${list}`, enabled: false, active: true };
-    const ready = riiCanBind(g, seat);
-    const choices = Array.from({ length: RII.maxBind }, (_, i) => ({ id: String(i + 1), label: `${i + 1}番`, enabled: ready }));
-    const waiting = !ready && g.players[seat].discards.length === 0;
-    const note = ready ? `第一次出牌前可以缚上几番（只有照看得穿）。${list}` : waiting ? `轮到自己第一次出牌时可以缚上几番。${list}` : `这一局没缚，第一次出牌前才能缚。${list}`;
-    return { label: '番缚', note, enabled: ready, choices };
-  },
-
+  // 没有技能栏：轮到她第一次出牌时，手牌上方有「番缚」按钮（app.ts 的 myAreaHtml），点了在手牌上方挑几番（choice 是番数）。
+  // 缚了几番画在头像上的锁上（riiPlock.ts），钥匙写在头像框上（badge）
   pressSkill(g, seat, choice) {
     const n = Number(choice);
     if (!riiCanBind(g, seat) || !Number.isInteger(n) || n < 1 || n > RII.maxBind) return;

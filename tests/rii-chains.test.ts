@@ -55,10 +55,16 @@ describe('白水哩番缚的锁链特效', () => {
         expect(html).toContain('class="rpl-lock"');
         expect(html).not.toContain('NaN');
       }
-    // 锁徽、缚印在头像框上写缚几番，小名牌上不写
+    // 头像框上写缚几番（锁徽、缚印、光锁）；3D 的小名牌上缚印、光锁只写一个大大的番数，锁徽不写
     expect(plockHtml('badge', 'seat', 3, null, 0, 0)).toContain('缚三');
     expect(plockHtml('seal', 'seat', 5, null, 0, 0)).toContain('五番');
-    expect(plockHtml('seal', 'plate', 5, null, 0, 0)).not.toContain('五番');
+    expect(plockHtml('glow', 'seat', 5, null, 0, 0)).toContain('五番');
+    expect(plockHtml('glow', 'net', 2, null, 0, 0)).toContain('二番');
+    const smallSeal = plockHtml('seal', 'plate', 5, null, 0, 0);
+    expect(smallSeal).not.toContain('五番');
+    expect(smallSeal).toContain('>五<');
+    expect(plockHtml('glow', 'plate', 5, null, 0, 0)).toContain('>五<');
+    expect(plockHtml('badge', 'plate', 5, null, 0, 0)).not.toContain('缚五');
     expect(plockHtml('frame', 'seat', 2, 'broken', -1, -0.5)).toContain('pl-frame at-seat broken');
   });
 

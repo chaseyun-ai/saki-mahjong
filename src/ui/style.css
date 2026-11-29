@@ -1757,6 +1757,39 @@ button {
   box-shadow: 0 3px 0 #2b3537;
 }
 
+/* 手牌上方的技能按钮（梅根的决斗、暗阁，白水哩的番缚）：照角色的颜色；按下去的「决斗」和立直一样描金边 */
+.act.skill-act {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c, #8a7a5a) 80%, #fff), color-mix(in srgb, var(--c, #8a7a5a) 78%, #000));
+  box-shadow:
+    0 3px 0 color-mix(in srgb, var(--c, #8a7a5a) 45%, #000),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35);
+}
+
+.act.skill-act.dark {
+  background: linear-gradient(180deg, #4b4358, #211b2b);
+  box-shadow:
+    0 3px 0 #110d17,
+    inset 0 0 0 1px rgba(196, 170, 255, 0.28);
+}
+
+.act.skill-act.on {
+  outline: 3px solid var(--gold);
+}
+
+.act.skill-act small {
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+/* 竖着的手机上按钮挤在一起：决斗对象的名字不写（对手头像上戴着牛仔帽） */
+@media (max-width: 600px) {
+  .act small.to {
+    display: none;
+  }
+}
+
 .waits,
 .hint {
   position: absolute;
@@ -9283,9 +9316,9 @@ canvas.rii-sky {
 }
 
 .rii-plock.pl-seal.at-plate .rpl-lock {
-  top: -24%;
-  right: -28%;
-  width: 62%;
+  top: -36%;
+  right: -42%;
+  width: 80%;
 }
 
 .rii-plock.pl-seal .rpl-in {
@@ -9331,9 +9364,19 @@ canvas.rii-sky {
   font-size: 50px;
 }
 
+.seal-svg .seal-big.seal-top {
+  font-size: 42px;
+}
+
+/* 缚几番：技能栏去掉以后头像上的印是看番数的地方，字放大一点 */
 .seal-svg .seal-small {
-  font-size: 17px;
-  letter-spacing: 2px;
+  font-size: 23px;
+  letter-spacing: 1px;
+}
+
+/* 3D 小名牌上的印：只写番数，字大 */
+.seal-svg .seal-num {
+  font-size: 62px;
 }
 
 .seal-svg .crack {
@@ -9377,9 +9420,9 @@ canvas.rii-sky {
 }
 
 .rii-plock.pl-glow.at-plate .rpl-lock {
-  left: 22%;
-  top: -46%;
-  width: 56%;
+  left: 14%;
+  top: -62%;
+  width: 72%;
 }
 
 .rii-lock-svg.glow-svg {
@@ -9396,6 +9439,19 @@ canvas.rii-sky {
 
 .glow-svg .gl-dot {
   fill: #e6efff;
+}
+
+/* 光锁身上写的番数 */
+.glow-svg .gl-num {
+  fill: #f2f7ff;
+  font-family: 'Ma Shan Zheng', 'Noto Serif SC', 'STKaiti', 'KaiTi', serif;
+  font-weight: 700;
+  font-size: 30px;
+  letter-spacing: 1px;
+}
+
+.glow-svg .gl-big {
+  font-size: 46px;
 }
 
 /* 拿到钥匙：锁变金、锁扣弹开，亮一下，再淡掉 */

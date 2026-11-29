@@ -60,9 +60,10 @@ describe('白水哩', () => {
       const events = g.events.length;
       playRound(g, seats, (g, s) => {
         if (s !== 0 || g.phase !== 'turn') return;
-        const b = ab.skill!(g, 0)!;
+        // 没有技能栏：第一次出牌的时候才缚得了（手牌上方的「番缚」按钮看的也是这个）
+        expect(ab.skill).toBeUndefined();
         const first = g.players[0].discards.length === 0;
-        if (riiBind(g, 0) === null) expect(b.choices!.every((c) => c.enabled)).toBe(first);
+        if (riiBind(g, 0) === null) expect(riiCanBind(g, 0)).toBe(first);
         if (first && riiBind(g, 0) === null) {
           ab.pressSkill!(g, 0, '3');
           tried++;

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { CHARACTERS } from '../src/abilities/characters';
 import { HIROKO_NOTES } from '../src/abilities/hiroko';
-import { MEGAN, MEGAN_DARK, MEGAN_DARK_END, duelledBy, meganAbility, meganCanDark, meganDark, meganDarksLeft, meganDuel, meganDuelEnd, meganDuelTarget, meganSenses } from '../src/abilities/megan';
+import { MEGAN, MEGAN_DARK, MEGAN_DARK_END, duelledBy, meganAbility, meganCanDark, meganDark, meganDarksLeft, meganDuel, meganDuelEnd, meganDuelOffer, meganDuelTarget, meganSenses } from '../src/abilities/megan';
 import { chooseAction } from '../src/ai/ai';
 import { Game, type GameEvent } from '../src/engine/game';
 import { shanten } from '../src/engine/shanten';
@@ -96,10 +96,11 @@ describe('梅根·达文：感知', () => {
     const g = setup(3, ids, [JUNK, TENPAI_69S, JUNK_B])!;
     expect(meganSenses(g, 0)).toEqual([2]);
     expect(meganDuelTarget(g, 0)).toBe(2);
-    // 她自己没听牌
+    // 她自己没听牌：没有「决斗」
     setHand(g, 0, '1379m1379p1379s15z');
     expect(meganSenses(g, 0)).toEqual([]);
     expect(meganDuelTarget(g, 0)).toBeNull();
+    expect(meganDuelOffer(g, 0)).toBeNull();
   });
 
   it('默听的智叶感知不到；两家听牌、管不到的照都不能决斗', () => {
@@ -112,6 +113,9 @@ describe('梅根·达文：感知', () => {
     g = setup(5, ids, [TENPAI_14P, TENPAI_69S, JUNK])!;
     expect(meganSenses(g, 0)).toEqual([1, 2]);
     expect(meganDuelTarget(g, 0)).toBeNull();
+    // 两家听牌：没有「决斗」，按了也没用
+    expect(meganDuelOffer(g, 0)).toBeNull();
+    meganAbility.pressSkill!(g, 0, 'duel');
     riichiEast(g);
     expect(meganDuel(g, 0)).toBeNull();
 
@@ -119,6 +123,7 @@ describe('梅根·达文：感知', () => {
     g = setup(5, ids, [JUNK, TENPAI_69S, JUNK_B])!;
     expect(meganSenses(g, 0)).toEqual([2]);
     expect(meganDuelTarget(g, 0)).toBeNull();
+    expect(meganDuelOffer(g, 0)).toBeNull();
     riichiEast(g);
     expect(meganDuel(g, 0)).toBeNull();
   });
@@ -162,19 +167,42 @@ describe('梅根·达文：决斗', () => {
     expect(hits).toBe(tried);
   });
 
-  it('不立直也能决斗：玩家按技能栏的「决斗」，一局一次；电脑打完牌自己拔枪', () => {
+  it('不立直也能决斗：玩家出牌前按「决斗」再打一张，打完还听着才拔枪，一局一次；电脑打完牌自己拔枪', () => {
     const ids = ['megan', 'izumi', 'izumi', 'izumi'];
     const g = setup(3, ids, [JUNK, TENPAI_69S, JUNK_B])!;
-    let b = meganAbility.skill!(g, 0)!;
-    expect(b.choices!.find((c) => c.id === 'duel')).toMatchObject({ enabled: true });
+    // 轮到她出牌：只有打东风还听着
+    const offer = meganDuelOffer(g, 0)!;
+    expect(offer.target).toBe(2);
+    expect(offer.tiles.map(kindOf)).toEqual([27]);
+    // 按了先不拔枪，打完才算
     meganAbility.pressSkill!(g, 0, 'duel');
+    expect(meganDuel(g, 0)).toBeNull();
+    const east = g.legalActions(0).find((x) => x.type === 'discard' && !x.riichi && kindOf(x.tile) === 27)!;
+    g.act(0, east);
     expect(meganDuel(g, 0)).toEqual({ target: 2, left: 3 });
     expect(g.players[0].riichi || g.players[0].riichiPending).toBe(false);
-    b = meganAbility.skill!(g, 0)!;
-    expect(b.active).toBe(true);
-    // 再按没有用
+    expect(meganAbility.badge!(g, 0)).toBe('决斗');
+    // 决斗过了：不再给「决斗」，再按没有用
+    expect(meganDuelOffer(g, 0)).toBeNull();
     meganAbility.pressSkill!(g, 0, 'duel');
     expect(meganDuel(g, 0)).toEqual({ target: 2, left: 3 });
+
+    // 按了「决斗」却打了拆听的牌：不拔枪，这一下也不留到下一张
+    const h = setup(3, ids, [JUNK, TENPAI_69S, JUNK_B])!;
+    meganAbility.pressSkill!(h, 0, 'duel');
+    const broke = h.legalActions(0).find((x) => x.type === 'discard' && !x.riichi && kindOf(x.tile) !== 27)!;
+    h.act(0, broke);
+    expect(meganDuel(h, 0)).toBeNull();
+    expect((h.abilityState[0] as { armed?: boolean }).armed).toBe(false);
+    // 不轮到她出牌的时候没有「决斗」
+    const k = setup(3, ids, [JUNK, TENPAI_69S, JUNK_B])!;
+    k.act(0, k.legalActions(0).find((x) => x.type === 'discard' && !x.riichi && kindOf(x.tile) === 27)!);
+    if ((k.phase as string) !== 'roundEnd') {
+      expect(meganDuelTarget(k, 0)).toBe(2);
+      expect(meganDuelOffer(k, 0)).toBeNull();
+      meganAbility.pressSkill!(k, 0, 'duel');
+      expect(meganDuel(k, 0)).toBeNull();
+    }
 
     // 电脑的她（坐南家，不坐庄就不进暗阁）：打出一张以后正好一家听牌就决斗
     const ids2 = ['izumi', 'megan', 'izumi', 'izumi'];
@@ -253,7 +281,8 @@ describe('梅根·达文：暗阁', () => {
     expect(until(g, ids, 0)).toBe(true);
     expect(meganDarksLeft(g, 0)).toBe(2);
     expect(meganCanDark(g, 0)).toBe(true);
-    expect(meganAbility.skill!(g, 0)!.choices!.find((c) => c.id === 'dark')).toMatchObject({ label: '暗阁', enabled: true });
+    // 没有技能栏了（「暗阁」「决斗」是手牌上方的按钮）
+    expect(meganAbility.skill).toBeUndefined();
     const events: GameEvent[] = [];
     g.onEvent((e) => events.push(e));
     const said = (text: string) => events.some((e) => e.type === 'ability' && e.ability === 'megan' && e.text === text);
@@ -276,7 +305,8 @@ describe('梅根·达文：暗阁', () => {
     expect(meganDark(g, 0)).toBe(true);
     expect(meganSenses(g, 0)).toEqual([]);
     expect(meganDuelTarget(g, 0)).toBeNull();
-    expect(meganAbility.skill!(g, 0)).toMatchObject({ label: '暗阁中', enabled: false });
+    expect(meganDuelOffer(g, 0)).toBeNull();
+    expect(meganAbility.badge!(g, 0)).toBe('暗阁');
     // 打掉东风听牌：走出暗阁，鸣牌、感知、决斗都回来了
     const east = g.legalActions(0).find((x) => x.type === 'discard' && !x.riichi && kindOf(x.tile) === 27)!;
     g.act(0, east);
@@ -313,21 +343,31 @@ describe('梅根·达文：暗阁', () => {
     expect(used).toBe(3);
   });
 
-  it('暗阁里立直走出来：玩家的这一张只是立直，要决斗再按；已经听牌、出过牌的不能进', () => {
+  it('暗阁里立直走出来：玩家的这一张只是立直，要决斗下一次出牌时再按；已经听牌、出过牌的不能进', () => {
     const ids = ['megan', 'izumi', 'izumi', 'izumi'];
-    const g = newGame(7, ids, 0);
-    expect(until(g, ids, 0)).toBe(true);
-    meganAbility.pressSkill!(g, 0, 'dark');
-    expect(setHand(g, 0, MEGAN_HAND)).toBe(true);
-    expect(setHand(g, 1, JUNK)).toBe(true);
-    expect(setHand(g, 2, TENPAI_69S)).toBe(true);
-    expect(setHand(g, 3, JUNK_B)).toBe(true);
-    riichiEast(g);
-    expect(meganDark(g, 0)).toBe(false);
-    expect(meganDuel(g, 0)).toBeNull();
-    expect(meganDuelTarget(g, 0)).toBe(2);
-    meganAbility.pressSkill!(g, 0, 'duel');
-    expect(meganDuel(g, 0)).toMatchObject({ target: 2 });
+    let tried = 0;
+    for (let seed = 7; seed <= 14 && !tried; seed++) {
+      const g = newGame(seed, ids, 0);
+      if (!until(g, ids, 0) || !meganCanDark(g, 0)) continue;
+      meganAbility.pressSkill!(g, 0, 'dark');
+      if (!setHand(g, 0, MEGAN_HAND) || !setHand(g, 1, JUNK) || !setHand(g, 2, TENPAI_69S) || !setHand(g, 3, JUNK_B)) continue;
+      riichiEast(g);
+      expect(meganDark(g, 0)).toBe(false);
+      expect(meganDuel(g, 0)).toBeNull();
+      expect(meganDuelTarget(g, 0)).toBe(2);
+      // 别人出牌的时候按没有用
+      meganAbility.pressSkill!(g, 0, 'duel');
+      expect(meganDuel(g, 0)).toBeNull();
+      // 下一次轮到她：立直了只能摸切，「决斗」打的就是摸到的这张
+      if (!until(g, ids, 0) || meganDuelTarget(g, 0) === null) continue;
+      expect(meganDuelOffer(g, 0)).toEqual({ target: 2, tiles: [g.players[0].drawn] });
+      meganAbility.pressSkill!(g, 0, 'duel');
+      g.act(0, { type: 'discard', tile: g.players[0].drawn! });
+      if ((g.phase as string) === 'roundEnd') continue;
+      expect(meganDuel(g, 0)).toMatchObject({ target: 2 });
+      tried++;
+    }
+    expect(tried).toBe(1);
     // 另一场：手里已经是打一张就听牌的牌，不用进
     const h = newGame(7, ids, 0);
     expect(until(h, ids, 0)).toBe(true);

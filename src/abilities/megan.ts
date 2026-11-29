@@ -7,13 +7,14 @@ import { PRIORITY, type Ability, type DrawRule } from './types';
 // 梅根·达文（临海女子，副将）：决斗。
 // 感知（被动）：只在她自己听牌时起作用，看得出另外三家谁听牌了（不知道听什么）。隐身的桃子、默听的智叶感知不到。
 // 决斗：她听牌、感知到的听牌对手正好一家时可以向那一家决斗（一局一次）。这时立直就是决斗（原作她决斗时立直抬高点数）；
-//   立直不了（鸣过牌）、已经立直了的也能决斗：玩家按技能栏的「决斗」，电脑打完牌自己拔枪。决斗持续对方的三次摸牌：
+//   不立直（立直不了、鸣过牌）、已经立直了的也能决斗：玩家轮到自己出牌时按手牌上方的「决斗」，再打出一张（打完还听着牌才算），
+//   电脑打完牌自己拔枪。她自己没听牌、感知到两家以上听牌时没有「决斗」。决斗持续对方的三次摸牌：
 //   · 对方摸不到自己的和了牌；
 //   · 对方这三次摸牌分别有 30% / 50% / 90% 换成她的和了牌（对方立直了只能打出去；没立直的可以扣住、拆听）；
 //   · 她自己这几巡摸不到对方的和了牌（原作：决斗里她几乎不会放给对手）；
 //   · 对方拆了听牌，决斗就结束；她自己拆了听牌也结束。三步走完没人和，决斗结束，立直了的照常是立直状态。
 //   别人的能力管不到的人（照、押 3 点的涅莉）不能当决斗对象。她只盯着一个人：第三家悄悄听牌照样能和她。
-// 暗阁（一场两次，配完牌、她这一局第一次出牌之前按）：把手牌盖在桌上（像白水哩番缚那样），闭上眼睛进到暗处。
+// 暗阁（一场两次，她这一局第一次出牌的时候按手牌上方的「暗阁」）：把手牌盖在桌上（像白水哩番缚那样），闭上眼睛进到暗处。
 //   暗阁里什么都看不见、听不见（看不到人和牌桌，自然也鸣不了别人打的牌），只知道哪一家立直了、哪一家鸣牌了；
 //   每次摸牌有 30% 换成有效进张，换的时候宝牌（赤宝牌也算）进得了向听就先进宝牌。
 //   一直到她听牌（打出一张以后听牌）才走出来，视野恢复，之后照常打：照常感知、照常决斗。暗阁里不感知、不决斗。
@@ -50,6 +51,8 @@ interface MeganState {
   // 这一局进过暗阁；out：听牌了，已经走出来
   dark?: boolean;
   out?: boolean;
+  // 玩家按了「决斗」：打完这一张就拔枪（afterDiscard）
+  armed?: boolean;
 }
 
 const gameStateOf = (g: Game, seat: number) => g.abilityGameState[seat] as MeganGameState;
@@ -108,6 +111,18 @@ export function meganDuelTarget(g: Game, seat: number): number | null {
   if (st.duel || st.duelEnd) return null;
   const sensed = meganSenses(g, seat);
   return sensed.length === 1 && g.binds(seat, sensed[0]) ? sensed[0] : null;
+}
+
+// 玩家现在能不能按「决斗」（按了再出牌）：轮到她出牌，感知到的听牌对手正好一家、管得到他、这一局没决斗过，
+// 而且手里有打了还听着牌的那张（tiles：打这几张才决斗得成）。不能按是 null
+export function meganDuelOffer(g: Game, seat: number): { target: number; tiles: TileId[] } | null {
+  if (g.phase !== 'turn' || g.turn !== seat) return null;
+  const target = meganDuelTarget(g, seat);
+  if (target === null) return null;
+  const p = g.players[seat];
+  const keeps = (t: TileId) => shanten(toCounts(p.hand.filter((x) => x !== t)), p.melds.length) <= 0;
+  const tiles = [...new Set(g.legalActions(seat).flatMap((a) => (a.type === 'discard' && !a.riichi ? [a.tile] : [])))].filter(keeps);
+  return tiles.length ? { target, tiles } : null;
 }
 
 // 向感知到的那一家决斗。成功返回 true
@@ -192,7 +207,7 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 export const meganAbility: Ability = {
   id: 'megan',
   name: '决斗',
-  description: `感知：自己听牌时看得出谁听牌了。决斗（一局一次）：只有一家听牌时可以向那一家决斗（这时立直就是决斗），持续对方 ${MEGAN.duelSteps} 次摸牌：对方摸不到自己的和了牌，有 ${MEGAN.duel.map(pct).join('、')} 摸到她的；拆听能逃。暗阁（一场 ${MEGAN.darks} 次，配牌后第一次出牌前）：盖住手牌，看不见、听不见，只知道谁立直、谁鸣牌，自己也鸣不了牌；进张 +${pct(MEGAN.darkDraw)}，宝牌进得了向听就先来宝牌；听牌就走出来。`,
+  description: `感知：自己听牌时看得出谁听牌了。决斗（一局一次）：只有一家听牌时，出牌前按「决斗」再打一张（打完还听着），向那一家决斗；这时立直也是决斗。持续对方 ${MEGAN.duelSteps} 次摸牌：对方摸不到自己的和了牌，有 ${MEGAN.duel.map(pct).join('、')} 摸到她的；拆听能逃。暗阁（一场 ${MEGAN.darks} 次，这一局第一次出牌时按）：盖住手牌，看不见、听不见，只知道谁立直、谁鸣牌，自己也鸣不了牌；进张 +${pct(MEGAN.darkDraw)}，宝牌进得了向听就先来宝牌；听牌就走出来。`,
   priority: PRIORITY.megan,
 
   // 电脑：配完牌决定这一局进不进暗阁
@@ -254,10 +269,13 @@ export const meganAbility: Ability = {
     const st = stateOf(g, seat);
     const wasDark = !!st.dark && !st.out;
     leaveDark(g, seat);
+    const armed = !!st.armed;
+    st.armed = false;
     // 立直宣言的这一张：感知到的听牌对手正好一家，就是向他决斗。
+    // 玩家按了「决斗」再打的这一张：打完还听着、还是正好一家听牌，就向他决斗。
     // 电脑：没立直（鸣过牌、立直不了）、早就立直了的，打完这一张看到正好一家听牌也拔枪。
-    // 玩家刚从暗阁里出来的这一张不算（按立直的时候还什么都看不见）：出来以后想决斗，按技能栏的「决斗」
-    if ((p.riichiPending && !wasDark) || !g.manual[seat]) meganStartDuel(g, seat);
+    // 玩家刚从暗阁里出来的这一张不算（按立直的时候还什么都看不见）：出来以后想决斗，下一次出牌时按「决斗」
+    if ((p.riichiPending && !wasDark) || (armed && !wasDark) || !g.manual[seat]) meganStartDuel(g, seat);
   },
 
   onRoundEnd(g, seat, result) {
@@ -284,47 +302,12 @@ export const meganAbility: Ability = {
     return null;
   },
 
-  skill(g, seat) {
-    const st = stateOf(g, seat);
-    const left = meganDarksLeft(g, seat);
-    const meter = { value: left, max: MEGAN.darks, label: '暗阁' };
-    if (st.duel) {
-      return { label: '决斗中', note: `和${g.players[st.duel.target].name}决斗：对方还要摸 ${st.duel.left} 次牌`, enabled: false, active: true, meter };
-    }
-    if (meganDark(g, seat)) {
-      return { label: '暗阁中', note: `手牌盖着，看不见、听不见，只知道谁立直、谁鸣牌。进张 +${pct(MEGAN.darkDraw)}，宝牌先来；听牌就走出来`, enabled: false, active: true, meter };
-    }
-    const can = meganCanDark(g, seat);
-    const sensed = meganSenses(g, seat);
-    const target = meganDuelTarget(g, seat);
-    const p = g.players[seat];
-    const first = p.discards.length === 0 && p.melds.length === 0;
-    const note =
-      target !== null
-        ? `${g.players[target].name}听牌了：可以向她决斗（现在立直也是决斗）`
-        : st.duelEnd
-          ? '这一局决斗过了'
-          : sensed.length > 1
-            ? `${sensed.length} 家听牌：决斗不了（只能一对一）`
-            : can
-              ? `还能进 ${left} 次暗阁：这一局第一次出牌之前按`
-              : st.dark
-                ? '听牌了，从暗阁里出来了'
-                : left <= 0
-                  ? '暗阁用完了'
-                  : first && tenpai(g, seat)
-                    ? `还能进 ${left} 次暗阁（已经听牌的局不用进）`
-                    : `还能进 ${left} 次暗阁（每局第一次出牌之前才能按）`;
-    const choices = [
-      { id: 'duel', label: target !== null ? `决斗 → ${g.players[target].name}` : '决斗', enabled: target !== null },
-      { id: 'dark', label: '暗阁', enabled: can },
-    ];
-    return { label: '', note, enabled: can || target !== null, meter, choices };
-  },
-
+  // 没有技能栏：「决斗」「暗阁」是手牌上方的按钮（app.ts 的 myAreaHtml）。
+  // 决斗：按了先记下，打完这一张才拔枪（afterDiscard）；只在 meganDuelOffer 给得出来时按得了。暗阁：按了马上进
   pressSkill(g, seat, choice) {
-    if (choice === 'duel') meganStartDuel(g, seat);
-    else if (choice === 'dark' && meganCanDark(g, seat)) startDark(g, seat);
+    if (choice === 'duel') {
+      if (meganDuelOffer(g, seat)) stateOf(g, seat).armed = true;
+    } else if (choice === 'dark' && meganCanDark(g, seat)) startDark(g, seat);
   },
 
   insight(g, seat) {

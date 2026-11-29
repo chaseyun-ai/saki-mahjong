@@ -829,6 +829,16 @@
   background: linear-gradient(#26324c, #161f33);
 }
 
+/* 技能按钮（梅根的决斗、暗阁，白水哩的番缚）：底下一道角色的颜色，暗阁是紫的 */
+:root[data-theme='broadcast'] .act.skill-act {
+  border-bottom-color: var(--c, #c08a3e);
+}
+
+:root[data-theme='broadcast'] .act.skill-act.dark {
+  border-bottom-color: #8b74c9;
+  background: linear-gradient(#2a2140, #140f22);
+}
+
 :root[data-theme='broadcast'] .waits {
   border: none;
   border-left: 4px solid var(--gold);
