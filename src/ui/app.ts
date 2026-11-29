@@ -31,6 +31,7 @@ import { HE_SVG, leftHandSign, leftHandWin } from './leftHand';
 import { Gale2D } from './gale2d';
 import { Stars2D } from './stars2d';
 import { awaiSkyHtml } from './awaiSky';
+import { sawayaBarHtml, sawayaPickHtml } from './sawayaBar';
 import { toyoneFudaHtml } from './toyoneFuda';
 import { Lily2D } from './lily2d';
 import { AISLINN_DROP, aislinnDrawsLeft, aislinnPlan, aislinnSketch } from '../abilities/aislinn';
@@ -3465,6 +3466,15 @@ export class App {
       this.renderPredeal();
       return;
     }
+    // 狮子原爽的红云：点卡片是叫 / 不叫（先给 data-first 那一家，平时是自己），点底下那一行是换给谁
+    if (el.dataset.ui === 'sw-red' && this.pdPicks) {
+      const had = [...this.pdPicks].filter((id) => id.startsWith('red'));
+      for (const id of had) this.pdPicks.delete(id);
+      if (el.dataset.pd) this.pdPicks.add(el.dataset.pd);
+      else if (!had.length) this.pdPicks.add(el.dataset.first ?? 'red');
+      this.renderPredeal();
+      return;
+    }
     if (el.dataset.ui === 'pd-step' && el.dataset.pd && this.pdValues) {
       this.pdValues[el.dataset.pd] += Number(el.dataset.d);
       this.renderPredeal();
@@ -5106,6 +5116,10 @@ export class App {
     if (b.sky) return awaiSkyHtml(b.sky);
     // 姊带丰音：技能栏是一排六枚木札，一枚是六曜里的一种（见 toyoneFuda.ts）
     if (b.rokuyou) return toyoneFudaHtml(b.rokuyou);
+    // 狮子原爽：技能栏是有珠山的天空，五朵云飘在上面，底下一排四位神威（见 sawayaBar.ts）。
+    // 发牌前、配牌后先不画，开打了才画：叫技能那一块用的是同一套图样，就停在它上面；
+    // 那一块收成一条看牌桌时也不画（2.5D 里那一条正好压在技能栏上）
+    if (b.kamuy) return g.phase === 'predeal' || g.phase === 'postdeal' ? '' : sawayaBarHtml(b.kamuy);
     const meter = b.meter
       ? `<span class="stamina energy" title="${b.meter.label ?? '能量'}"><i style="width:${(b.meter.value / b.meter.max) * 100}%"></i></span><span class="st-num">${b.meter.value}</span>`
       : '';
@@ -5148,6 +5162,13 @@ export class App {
     if (opts.some((o) => o.stepper)) return this.stepperHtml(opts);
     if (!post && opts.some((o) => o.id === 'curve')) return this.curveHtml();
     if (!this.pdPicks) this.pdPicks = new Set(opts.filter((o) => o.picked).map((o) => o.id));
+    // 狮子原爽：一样一张大卡片（见 sawayaBar.ts）。牌桌建好以后停在牌桌上方，收成一条时和别人一样（走下面）
+    const kamuy = ab?.id === 'sawaya' && !this.vision ? ab.skill?.(g, this.me)?.kamuy : undefined;
+    if (kamuy && !((post || this.tableBuilt) && this.pdFolded)) {
+      const pick = sawayaPickHtml({ post, title: g.roundLabel(), opts, picks: this.pdPicks, bar: kamuy, fold: post || this.tableBuilt });
+      if (post || this.tableBuilt) return `<div class="pd-dock sw-dock">${pick}</div>`;
+      return `<div class="modal"><div class="result predeal sw-predeal" style="--c:${this.chars[this.me].color}">${this.seatMapHtml()}${pick}</div></div>`;
+    }
     const meter = ab?.skill?.(g, this.me)?.meter;
     const spend = opts.filter((o) => this.pdPicks!.has(o.id)).reduce((sum, o) => sum + (o.cost ?? 0), 0);
     const left = meter ? meter.value - spend : Infinity;

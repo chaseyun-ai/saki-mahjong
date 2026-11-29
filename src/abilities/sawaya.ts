@@ -1,7 +1,7 @@
 import type { Game } from '../engine/game';
 import { shanten } from '../engine/shanten';
 import { CHUN, Kind, TileId, isHonor, isWind, kindOf, numOf, suitOf, toCounts } from '../engine/tiles';
-import { PRIORITY, type Ability, type DealRule, type PreDealOption } from './types';
+import { PRIORITY, type Ability, type DealRule, type PreDealOption, type SkillButton } from './types';
 
 // 狮子原爽（有珠山）：五色云和神威（kamuy），每样一场只能发动一次，可以叠着用。
 // 五色云在发牌前选，神威在配完牌、看过手牌以后选（瘟神威要等听牌，用技能按钮发动）。
@@ -29,16 +29,17 @@ type KamuyId = 'pakoro' | 'akkoro' | 'huri' | 'hoyau';
 type SkillId = CloudId | KamuyId;
 
 // id 沿用以前的（素材页按 id 存动画）：帕科罗＝瘟神威，阿科罗＝海神威，胡里＝鸟神威，霍亚乌＝蛇神威
-export const SAWAYA_SKILLS: { id: SkillId; name: string; desc: string; kamuy: boolean; rounds: number }[] = [
-  { id: 'red', name: '红云', desc: '字牌的流向：对自己用，字牌只有她摸得到；对一家对手用，字牌只流向那一家', kamuy: false, rounds: 1 },
-  { id: 'yellow', name: '黄云', desc: '她配牌的数牌换成 1–4，摸牌也偏向 1–4', kamuy: false, rounds: 2 },
-  { id: 'blue', name: '青云', desc: '她配牌的数牌换成 6–9，摸牌也偏向 6–9', kamuy: false, rounds: 2 },
-  { id: 'white', name: '白云', desc: '她配牌、摸牌偏向索子', kamuy: false, rounds: 1 },
-  { id: 'black', name: '黑云', desc: '她配牌、摸牌偏向筒子', kamuy: false, rounds: 1 },
-  { id: 'pakoro', name: '瘟神威', desc: '听牌时发动，指定一家：这一局那一家摸到的都是她的和了牌（对手可以拆牌防守）', kamuy: true, rounds: 1 },
-  { id: 'akkoro', name: '海神威', desc: '她很容易摸到万子和红中，别人容易摸到用不上的万子；里宝牌换成她手里最多的那种万子', kamuy: true, rounds: 1 },
-  { id: 'huri', name: '鸟神威', desc: '她很容易摸到不是自风的风牌', kamuy: true, rounds: 2 },
-  { id: 'hoyau', name: '蛇神威', desc: '封印对手所有能力', kamuy: true, rounds: 3 },
+// eff：起作用时技能栏底下小签上写的；tip：技能栏里鼠标移上去时的说明；card：发牌前、配牌后那张卡片上的一句话（都是对玩家说的）
+export const SAWAYA_SKILLS: { id: SkillId; name: string; desc: string; kamuy: boolean; rounds: number; eff: string; tip: string; card: string }[] = [
+  { id: 'red', name: '红云', desc: '字牌的流向：对自己用，字牌只有她摸得到；对一家对手用，字牌只流向那一家', kamuy: false, rounds: 1, eff: '字牌', tip: '给自己：字牌只有你摸得到。给一家对手：字牌只流向他，多是没用的', card: '字牌只流向一家' },
+  { id: 'yellow', name: '黄云', desc: '她配牌的数牌换成 1–4，摸牌也偏向 1–4', kamuy: false, rounds: 2, eff: '数牌 1–4', tip: '配牌的数牌换成 1–4，摸牌也偏向 1–4', card: '数牌换成 1–4' },
+  { id: 'blue', name: '青云', desc: '她配牌的数牌换成 6–9，摸牌也偏向 6–9', kamuy: false, rounds: 2, eff: '数牌 6–9', tip: '配牌的数牌换成 6–9，摸牌也偏向 6–9', card: '数牌换成 6–9' },
+  { id: 'white', name: '白云', desc: '她配牌、摸牌偏向索子', kamuy: false, rounds: 1, eff: '索子', tip: '配牌、摸牌偏向索子', card: '配牌、摸牌偏索子' },
+  { id: 'black', name: '黑云', desc: '她配牌、摸牌偏向筒子', kamuy: false, rounds: 1, eff: '筒子', tip: '配牌、摸牌偏向筒子', card: '配牌、摸牌偏筒子' },
+  { id: 'pakoro', name: '瘟神威', desc: '听牌时发动，指定一家：这一局那一家摸到的都是她的和了牌（对手可以拆牌防守）', kamuy: true, rounds: 1, eff: '摸你的和了牌', tip: '指定一家：这一局他摸到的都是你的和了牌（他可以拆牌防守）', card: '一家只摸到你的和了牌' },
+  { id: 'akkoro', name: '海神威', desc: '她很容易摸到万子和红中，别人容易摸到用不上的万子；里宝牌换成她手里最多的那种万子', kamuy: true, rounds: 1, eff: '万子、红中', tip: '万子、红中很好摸，别人容易摸到没用的万子；里宝牌换成你最多的那种万子', card: '万子、红中好摸，里宝牌换万子' },
+  { id: 'huri', name: '鸟神威', desc: '她很容易摸到不是自风的风牌', kamuy: true, rounds: 2, eff: '客风', tip: '很容易摸到不是自风的风牌', card: '客风好摸' },
+  { id: 'hoyau', name: '蛇神威', desc: '封印对手所有能力', kamuy: true, rounds: 3, eff: '封印对手', tip: '封印对手所有能力，连这一局一共 3 局', card: '封印对手的能力' },
 ];
 const skillOf = (id: SkillId) => SAWAYA_SKILLS.find((k) => k.id === id)!;
 const nameOf = (id: SkillId) => skillOf(id).name;
@@ -316,6 +317,33 @@ function sawayaKeep(g: Game, seat: number): void {
   g.addDealRule({ seat, ability: 'sawaya', text: '五色云', target: seat, bad: (h) => Math.max(0, count(h) - done) });
 }
 
+// 瘟神威现在能不能叫：还没用过、听牌了、牌局在走
+const plagueReady = (g: Game, seat: number) => ok(g, seat, 'pakoro') && (g.phase === 'turn' || g.phase === 'calls') && tenpai(g, seat);
+
+// 技能栏上的九枚：五朵云在前、四位神威在后，各是什么样子（见 types.ts 的 SkillButton.kamuy）
+function barOf(g: Game, seat: number): NonNullable<SkillButton['kamuy']> {
+  const gs = gameStateOf(g, seat);
+  const relOf = (s: number) => REL[(s - seat + 4) % 4];
+  // 发牌前局数还没往下走（发牌时才加一）：照马上要打的那一局算，上一局到头的不算起作用
+  const round = g.phase === 'predeal' ? g.round + 1 : g.round;
+  const items = SAWAYA_SKILLS.map((k) => {
+    const on = sawayaOn(g, seat, k.id, round);
+    const left = on ? gs.until![k.id]! - round : 0;
+    // 给了谁：红云（可以是自己）、瘟神威
+    const to = !on ? null : k.id === 'red' ? gs.redTarget ?? seat : k.id === 'pakoro' ? gs.plagueTarget ?? null : null;
+    const state = on ? 'on' : gs.used!.includes(k.id) ? 'used' : k.id !== 'pakoro' ? 'have' : plagueReady(g, seat) ? 'fire' : 'hold';
+    const tag = state === 'on' ? (to !== null ? `→${relOf(to)}` : left > 0 ? `还有${left}局` : '这一局') : state === 'used' ? '用过' : state === 'fire' ? '可以叫' : state === 'hold' ? '听牌时' : '';
+    const who = to === null ? '' : to === seat ? '自己' : g.players[to].name;
+    const eff = k.id === 'red' && who ? `字牌→${who}` : k.id === 'pakoro' && who ? `${who}${k.eff}` : k.eff;
+    return { id: k.id as string, name: k.name, kamuy: k.kamuy, rounds: k.rounds, when: !k.kamuy ? '发牌前' : k.id === 'pakoro' ? '听牌时' : '配牌后', state, left, tag, eff, tip: k.tip, card: k.card } as const;
+  });
+  const targets = [3, 2, 1].map((rel) => {
+    const t = (seat + rel) % 4;
+    return { id: String(t), rel: REL[rel], name: g.players[t].name, enabled: g.binds(seat, t) };
+  });
+  return { items: [...items], targets };
+}
+
 export const sawayaAbility: Ability = {
   id: 'sawaya',
   name: '五色云·神威',
@@ -489,19 +517,21 @@ export const sawayaAbility: Ability = {
     gameStateOf(g, seat).kamuyPicks = picked.filter((id) => ['akkoro', 'huri', 'hoyau'].includes(id));
   },
 
-  // 瘟神威的按钮：听牌时选给哪一家
+  // 技能栏：有珠山的天空，五朵云和四位神威一样一枚（kamuy，见 barOf）。瘟神威听牌时在栏里点了选给哪一家；
+  // label、note、choices 是原来那三个按钮的数据，没有这一幅的地方照旧能用
   skill(g, seat) {
     const on = activeIds(g, seat);
     const status = on.length ? `起作用：${on.map(nameOf).join('、')}` : '这一局没召唤';
+    const kamuy = barOf(g, seat);
     const plague = sawayaPlagueTarget(g, seat);
-    if (plague !== null) return { label: '', note: `${status}（瘟神威→${g.players[plague].name}）`, enabled: false, active: true };
-    if (!ok(g, seat, 'pakoro')) return { label: '', note: status, enabled: false, active: on.length > 0 };
-    const ready = tenpai(g, seat) && (g.phase === 'turn' || g.phase === 'calls');
+    if (plague !== null) return { label: '', note: `${status}（瘟神威→${g.players[plague].name}）`, enabled: false, active: true, kamuy };
+    if (!ok(g, seat, 'pakoro')) return { label: '', note: status, enabled: false, active: on.length > 0, kamuy };
+    const ready = plagueReady(g, seat);
     const choices = [3, 2, 1].map((rel) => {
       const t = (seat + rel) % 4;
       return { id: String(t), label: `瘟→${REL[rel]}`, enabled: ready && g.binds(seat, t) };
     });
-    return { label: '瘟神威', note: ready ? `${status}。指定一家，这一局他摸到的都是你的和了牌` : `${status}。瘟神威听牌后才能发动`, enabled: ready, active: on.length > 0, choices };
+    return { label: '瘟神威', note: ready ? `${status}。指定一家，这一局他摸到的都是你的和了牌` : `${status}。瘟神威听牌后才能发动`, enabled: ready, active: on.length > 0, choices, kamuy };
   },
 
   pressSkill(g, seat, choice) {
