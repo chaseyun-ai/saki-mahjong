@@ -688,6 +688,51 @@ export function playMirror(cue: 'crack' | 'shatter' | 'reveal'): void {
   }
 }
 
+// ---------- 涅莉的七姐妹（nellyWave.ts） ----------
+
+// 都轻轻的：summon 召唤（底下一声低低的、慢慢起来的嗡，一阵很轻的风，骑士站定时几下盔甲的轻响），
+// block 骑士的盾挡住一次和牌（一声闷响，一点金属的余音），crumble 骑士碎成几块落下去（几下闷闷的碎石声、碎片落地的轻响）
+export function playKnights(cue: 'summon' | 'block' | 'crumble'): void {
+  const a = audio();
+  if (!a) return;
+  const now = a.currentTime;
+  if (cue === 'summon') {
+    const osc = a.createOscillator();
+    const gain = a.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(62, now);
+    osc.frequency.linearRampToValueAtTime(52, now + 2.2);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.13, now + 0.5);
+    gain.gain.setValueAtTime(0.13, now + 1.4);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.4);
+    osc.connect(gain).connect(bus('sfx', a));
+    osc.start(now);
+    osc.stop(now + 2.5);
+    surf(a, now, 1.6, 0.07, 160, 420, 0.7, 0.6);
+    [0.2, 0.3, 0.36, 0.45, 0.5, 0.58, 0.64].forEach((at, i) => tone(a, 2100 + ((i * 337) % 900), now + at, 0.16, 0.018, 'sine'));
+    return;
+  }
+  if (cue === 'block') {
+    const osc = a.createOscillator();
+    const gain = a.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(150, now);
+    osc.frequency.exponentialRampToValueAtTime(70, now + 0.16);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.24, now + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+    osc.connect(gain).connect(bus('sfx', a));
+    osc.start(now);
+    osc.stop(now + 0.25);
+    noiseHit(a, now, 0.08, 0.1, 'bandpass', 1700, 900, 1.2);
+    tone(a, 1245, now + 0.01, 0.45, 0.025, 'sine');
+    return;
+  }
+  for (const at of [0, 0.07, 0.16]) noiseHit(a, now + at, 0.22, 0.16, 'lowpass', 900, 260, 0.8);
+  [0.42, 0.55, 0.63, 0.74, 0.86].forEach((at, i) => tone(a, 2600 + ((i * 523) % 1400), now + at, 0.1, 0.022 * (1 - i * 0.15), 'triangle'));
+}
+
 // ---------- 全自动麻将机（牌桌风格「自动麻将机」，machine.ts） ----------
 
 // 一截滤过的噪声：kind 带通/低通，从 f0 滑到 f1，at 起响 dur 秒，音量 vol（起音很快、慢慢收掉）

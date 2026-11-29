@@ -1918,6 +1918,20 @@ function waveLabel(g: Game, seat: number): string {
   return v > 0.05 ? '运势好一点' : v < -0.05 ? '运势差一点' : '运势平平';
 }
 
+// 技能栏上一眼看得到的这一局：小字、大字、颜色（正红·第 8 巡、紫峰·第 6 巡、运势·好一点……）
+function hudNow(g: Game, seat: number): { head: string; main: string; kind: string } {
+  if (between(g)) return { head: '运势', main: '还没开局', kind: 'flat' };
+  const st = stateOf(g, seat);
+  const purple = curveOf(g, seat).purple === g.roundWind * 4 + g.roundNumber;
+  if (tierOf(g, seat) > 0) {
+    const d = nellyDue(g, seat);
+    return { head: waveLabel(g, seat), main: d >= 18 ? '最后一摸' : `第 ${d} 巡`, kind: purple ? 'purple' : 'red' };
+  }
+  if (st.boost) return { head: '紫峰第三手', main: '好三成', kind: 'purple' };
+  const v = st.luck ?? 0;
+  return { head: purple ? '紫峰过了' : '运势', main: v > 0.05 ? '好一点' : v < -0.05 ? '差一点' : '平平', kind: v > 0.05 ? 'up' : v < -0.05 ? 'down' : 'flat' };
+}
+
 // 运势曲线版：发牌前面板上的说明、选人页的说明
 export const NELLY_CURVE_NOTE = `开局随机生成的运势曲线：零线以上手气好一点，零线以下差一点；冲过红线的局是正红（第 ${NELLY_WAVE.turn - 1} 巡立直、第 ${NELLY_WAVE.turn} 巡一发自摸三倍满，别人挡不住）。只能拖一局，牵一发而动全身：旁边的局跟着起伏，别的局让出运势，总量不变；半庄最多 3 个正红。三个正红时她一局庄都不坐（换起家，正红是南二到南四就是东起）。自然生成的曲线有三连峰的话，可以叠成一座紫峰：那一局坐庄，0 本场、1 本场必定自摸三倍满（第二手晚 ${NELLY_WAVE.purpleStep} 巡），2 本场起手、进张好三成。`;
 export const NELLY_WAVE_TEXT = `开局随机生成整场的运势曲线（她天生运气好，总和在零以上）：零线以上手气好一点，零线以下差一点；冲过红线的局是正红，第 ${NELLY_WAVE.turn - 1} 巡立直、第 ${NELLY_WAVE.turn} 巡一发自摸三倍满，役种照配牌换着做，别人挡不住。开局前可以拖一局，牵一发而动全身：旁边的局跟着起伏，别的局让出运势，总量不变（半庄最多 3 个正红，东风战 2 个）；三个正红时她一局庄都不坐（换起家，正红是南二到南四就是东起；优希在场换不了起家，生成的曲线南二到南四最多一个正红）；自然生成三连峰的话可以叠成一座紫峰：那一局她坐庄，0 本场、1 本场必定自摸三倍满（第二手晚 ${NELLY_WAVE.purpleStep} 巡），2 本场不保证和，起手、进张好三成。后面还有正红就看得出别人听没听牌；正红的局别人一向听时摸不到听牌的牌。七姐妹：一场 ${NELLY_WAVE.knights} 名骑士，按技能召唤，召唤的这一局骑士站在她背后：别人每要和一次（自摸、荣和），一名骑士挡下、碎掉，用完就挡不住了。骑士只有她自己看得见。`;
@@ -2346,7 +2360,7 @@ export const nellyAbility: Ability = {
 
   skill(g, seat) {
     const gs = gameStateOf(g, seat);
-    // 运势曲线版：技能栏画这一场的曲线和七副骑士盔甲；按钮召唤七姐妹
+    // 运势曲线版：技能栏画这一场的曲线、这一局、七面骑士盾；按钮召唤七姐妹
     if (nellyWave(g, seat)) {
       const c = curveOf(g, seat);
       const at = g.round === 0 ? 0 : g.roundWind * 4 + g.roundNumber;
@@ -2362,14 +2376,14 @@ export const nellyAbility: Ability = {
             : `这一局${waveLabel(g, seat)}`;
       const guard = !between(g) && !!st.guard;
       const playing = g.phase === 'turn' || g.phase === 'calls';
-      // 骑士还剩几名画在技能栏里（一排盔甲），这里只写这一局的运势
+      // 骑士还剩几名画在技能栏里（一排盾），这里只写这一局的运势
       return {
         label: '七姐妹',
         note: here,
         enabled: playing && !guard && gs.sisters! > 0,
         active: v > 0 || !!st.boost || guard,
         knights: { left: gs.sisters!, max: NELLY_WAVE.knights, summoned: guard },
-        curve: { luck: [...c.luck], red: NELLY_WAVE.red, at, purple: c.purple },
+        curve: { luck: [...c.luck], red: NELLY_WAVE.red, at, purple: c.purple, now: hudNow(g, seat) },
       };
     }
     const pool = nellyPool(g, seat);
