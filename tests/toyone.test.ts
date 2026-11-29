@@ -17,19 +17,22 @@ function dealAll(g: Game) {
   if ((g.phase as string) === 'postdeal') g.deal();
 }
 
-// 打完整场。pick：玩家操作 0 号位的丰音时，发牌前选哪一种（不选给 null）；电脑替玩家打牌
+// 打完整场。pick：玩家操作 0 号位的丰音时，每一局发完牌马上按哪一种（不按给 null）；电脑替玩家打牌
 function run(g: Game, ids: string[], pick?: (g: Game) => RokuyouId | null, onStep?: (g: Game) => void) {
   let steps = 0;
+  let fresh = true; // 这一局刚发完牌，玩家还没动
   while (g.phase !== 'gameEnd' && ++steps < 20000) {
     if (g.phase === 'roundEnd') {
       g.nextRound();
+      fresh = true;
       continue;
     }
-    if (g.phase === 'predeal') {
+    // 丰音发牌前不用选，不会停在发牌前
+    expect(g.phase).not.toBe('predeal');
+    if (fresh && g.phase === 'turn') {
+      fresh = false;
       const id = pick?.(g) ?? null;
-      g.abilities[0]!.setPreDeal!(g, 0, id ? [id] : []);
-      g.deal();
-      continue;
+      if (id) g.abilities[0]!.pressSkill!(g, 0, id);
     }
     if (g.phase === 'postdeal') {
       g.abilities[g.manual.indexOf(true)]?.setPostDeal?.(g, 0, []);
@@ -57,28 +60,36 @@ function tanki(g: Game) {
 }
 
 describe('姊带丰音', () => {
-  it('4 费；主动的四种发牌前可选，大安、佛灭一场一次', () => {
+  it('4 费；发牌前不用选，主动的四种在牌局里按，大安、佛灭一场一次', () => {
     expect(byId('toyone').cost).toBe(4);
     const ids = ['toyone', 'mako', 'ako', 'izumi'];
     const g = newGame(1, ids, true);
-    expect(g.phase).toBe('predeal');
+    // 玩家操作的丰音：不停在发牌前，发完牌就打
+    expect(g.phase).toBe('turn');
     const ab = g.abilities[0]!;
-    const opts = ab.preDeal!(g, 0);
-    expect(opts.map((o) => o.id)).toEqual(['sensho', 'shakku', 'taian', 'butsumetsu']);
-    expect(opts.every((o) => o.group === 'rokuyou' && o.enabled)).toBe(true);
-    ab.setPreDeal!(g, 0, ['taian']);
-    g.deal();
+    expect(ab.preDeal).toBeUndefined();
+    expect(ab.setPreDeal).toBeUndefined();
+    expect(toyoneMode(g, 0)).toBeNull();
+    expect(ab.skill!(g, 0)!.choices!.map((c) => [c.id, c.enabled])).toEqual([
+      ['sensho', true],
+      ['shakku', true],
+      ['taian', true],
+      ['butsumetsu', true],
+    ]);
+    ab.pressSkill!(g, 0, 'taian');
     expect(toyoneMode(g, 0)).toBe('taian');
     // 这一局已经有技能起作用：别的都开不了
     expect((['sensho', 'shakku', 'butsumetsu'] as RokuyouId[]).some((id) => toyoneCanUse(g, 0, id))).toBe(false);
-    run(g, ids, () => null);
-    // 大安用过了：后面的局发牌前不能再选
-    const again = newGame(1, ids, true);
-    again.abilities[0]!.setPreDeal!(again, 0, ['taian']);
-    again.deal();
-    while (again.phase !== 'roundEnd') again.act(again.waitingSeats()[0], chooseAction(again, again.waitingSeats()[0], byId(ids[again.waitingSeats()[0]]).ai));
-    again.nextRound();
-    expect(again.abilities[0]!.preDeal!(again, 0).find((o) => o.id === 'taian')!.enabled).toBe(false);
+    while (g.phase !== 'roundEnd') g.act(g.waitingSeats()[0], chooseAction(g, g.waitingSeats()[0], byId(ids[g.waitingSeats()[0]]).ai));
+    g.nextRound();
+    // 下一局也是发完牌就打；大安用过了，不能再开
+    expect(g.phase).toBe('turn');
+    expect(toyoneMode(g, 0)).toBeNull();
+    expect(toyoneCanUse(g, 0, 'taian')).toBe(false);
+    expect(toyoneCanUse(g, 0, 'butsumetsu')).toBe(true);
+    expect(ab.skill!(g, 0)!.choices!.find((c) => c.id === 'taian')!.enabled).toBe(false);
+    run(g, ids);
+    expect(g.phase).toBe('gameEnd');
   });
 
   it('每一局只有一种起作用：先开了先胜，别人立直也不发动先负', () => {
@@ -156,7 +167,6 @@ describe('姊带丰音', () => {
   it('友引：四副露单骑，下一次摸牌必定自摸', () => {
     const ids = ['toyone', 'mako', 'ako', 'izumi'];
     const g = newGame(4, ids, true);
-    g.abilities[0]!.setPreDeal!(g, 0, []);
     dealAll(g);
     const { target } = tanki(g);
     g.abilities[0]!.beforeDraw!(g, 0, false);
@@ -168,8 +178,8 @@ describe('姊带丰音', () => {
   it('友引：这一局开着别的六曜，四副露单骑也照样自摸', () => {
     const ids = ['toyone', 'mako', 'ako', 'izumi'];
     const g = newGame(4, ids, true);
-    g.abilities[0]!.setPreDeal!(g, 0, ['sensho']);
     dealAll(g);
+    g.abilities[0]!.pressSkill!(g, 0, 'sensho');
     const { target } = tanki(g);
     g.abilities[0]!.beforeDraw!(g, 0, false);
     expect(toyoneMode(g, 0)).toBe('sensho');
@@ -180,7 +190,6 @@ describe('姊带丰音', () => {
   it('友引：鸣了牌就发动，进张加快；听牌以后副露越多越容易自摸', () => {
     const ids = ['toyone', 'mako', 'ako', 'izumi'];
     const g = newGame(4, ids, true);
-    g.abilities[0]!.setPreDeal!(g, 0, []);
     dealAll(g);
     const ofKind = (k: number) => [0, 1, 2, 3].map((i) => k * 4 + i);
     const p = g.players[0];
@@ -230,8 +239,8 @@ describe('姊带丰音', () => {
   it('加速只帮进向听：赤口开着、听牌以后不把和了牌换到手里', () => {
     const ids = ['toyone', 'mako', 'ako', 'izumi'];
     const g = newGame(5, ids, true);
-    g.abilities[0]!.setPreDeal!(g, 0, ['shakku']);
     dealAll(g);
+    g.abilities[0]!.pressSkill!(g, 0, 'shakku');
     const ofKind = (k: number) => [0, 1, 2, 3].map((i) => k * 4 + i);
     const p = g.players[0];
     const w = g.wall;
@@ -247,24 +256,30 @@ describe('姊带丰音', () => {
     }
   });
 
-  it('大安：别人的规矩管不到她的摸牌', () => {
+  it('大安：按了以后，别人的规矩管不到她的摸牌', () => {
     const ids = ['toyone', 'kasumi', 'awai', 'koromo'];
     for (let seed = 1; seed <= 4; seed++) {
       const g = newGame(seed, ids, true);
-      let firstRound = true;
+      // 发完牌第一下就按大安（配牌已经发了，从这以后算）
+      let on = false;
       g.onEvent((e) => {
-        if (e.type === 'roundEnd') firstRound = false;
-        if (firstRound && e.type === 'ability' && e.target === 0 && e.seat !== 0) throw new Error(`大安的局里 ${e.seat} 管到了她：${e.text}`);
+        if (e.type === 'roundEnd') on = false;
+        if (on && e.type === 'ability' && e.target === 0 && e.seat !== 0) throw new Error(`大安的局里 ${e.seat} 管到了她：${e.text}`);
       });
-      run(g, ids, (g) => (g.round === 0 ? 'taian' : null));
+      run(g, ids, (g) => {
+        if (g.round !== 0) return null;
+        on = true;
+        return 'taian';
+      });
+      expect(g.phase).toBe('gameEnd');
     }
   }, 60000);
 
   it('佛灭：这一局控场的能力全部无效（封印、不许和牌、别人的规矩），玄的宝牌照样算', () => {
     const ids = ['toyone', 'nelly', 'sawaya', 'kuro'];
     const g = newGame(3, ids, true);
-    g.abilities[0]!.setPreDeal!(g, 0, ['butsumetsu']);
     dealAll(g);
+    g.abilities[0]!.pressSkill!(g, 0, 'butsumetsu');
     expect(toyoneMode(g, 0)).toBe('butsumetsu');
     expect(g.fieldVoid()).toBe(true);
     for (let s = 1; s < 4; s++) expect(g.isSealed(s)).toBe(false);
@@ -275,17 +290,15 @@ describe('姊带丰音', () => {
     // 下一局恢复
     while (g.phase !== 'roundEnd' && g.phase !== 'gameEnd') g.act(g.waitingSeats()[0], chooseAction(g, g.waitingSeats()[0], byId(ids[g.waitingSeats()[0]]).ai));
     g.nextRound();
-    g.abilities[0]!.setPreDeal!(g, 0, []);
     dealAll(g);
     expect(g.fieldVoid()).toBe(false);
-    expect(g.abilities[0]!.preDeal!(g, 0).find((o) => o.id === 'butsumetsu')!.enabled).toBe(false);
+    expect(toyoneCanUse(g, 0, 'butsumetsu')).toBe(false);
   });
 
   it('赤口：看得见没公开的赤宝牌在哪', () => {
     const ids = ['toyone', 'mako', 'ako', 'izumi'];
     const g = newGame(5, ids, true);
-    g.abilities[0]!.setPreDeal!(g, 0, ['shakku']);
-    g.deal();
+    g.abilities[0]!.pressSkill!(g, 0, 'shakku');
     const hidden = toyoneRedHidden(g, 0);
     for (const t of RED_FIVES) expect(hidden.has(t)).toBe(!g.players[0].hand.includes(t));
     expect(g.abilities[0]!.skill!(g, 0)!.note).toContain('赤宝牌');
@@ -294,8 +307,7 @@ describe('姊带丰音', () => {
   it('玩家这一局里随时按：没有别的技能起作用时能开，开了就占住这一局', () => {
     const ids = ['toyone', 'mako', 'ako', 'izumi'];
     const g = newGame(2, ids, true);
-    g.abilities[0]!.setPreDeal!(g, 0, []);
-    g.deal();
+    expect(g.phase).toBe('turn');
     const ab = g.abilities[0]!;
     const b = ab.skill!(g, 0)!;
     expect(b.choices!.map((c) => c.id)).toEqual(['sensho', 'shakku', 'taian', 'butsumetsu']);

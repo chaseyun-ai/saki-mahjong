@@ -2,7 +2,7 @@ import type { Game } from '../engine/game';
 import { shanten } from '../engine/shanten';
 import { Kind, RED_FIVES, TileId, isRed, kindOf, toCounts } from '../engine/tiles';
 import { seatCost } from './costs';
-import { PRIORITY, type Ability, type PreDealOption, type SkillButton } from './types';
+import { PRIORITY, type Ability, type SkillButton } from './types';
 
 // 姊带丰音（宫守）：六曜。六种技能，每一局只有一种起作用，不叠加（先起作用的那种占住这一局）。
 // - 先负（被动）：平时默听。场上有人立直、她还没立直时发动：手牌进展加快；她追立以后，比她先立直的人摸到的都是她的铳牌
@@ -13,7 +13,7 @@ import { PRIORITY, type Ability, type PreDealOption, type SkillButton } from './
 // 先负、先胜、赤口、友引的加速只帮她进向听；听牌以后和了牌要自己摸（只有友引会送和了牌）
 // - 大安（主动，一场一次）：这一局别人的能力影响不到她的摸牌
 // - 佛灭（主动，一场一次）：这一局所有控场的能力（别人的配牌、摸牌规矩，封印，不许和牌，整理牌山）全部无效。玄的宝牌是作者钦定的，照样算
-// 主动的四种在发牌前选，也可以在这一局里随时按（这一局还没有别的技能起作用时）。
+// 主动的四种在这一局里随时按（这一局还没有别的技能起作用时）。玩家发牌前不选（原来有一步发牌前的选择，取消了）；电脑在发牌时自己决定。
 // 电脑的丰音：大安、佛灭留到落后或者最后两局、桌上有强的控场能力时用；坐庄时一半的概率开先胜；手里有赤宝牌时开赤口
 // 别的电脑：照常立直；只有浩子（看过资料）在她还没用别的技能（先负等着）时不轻易立直（见 ai.ts 的 toyoneLurks）
 export const TOYONE = {
@@ -53,7 +53,6 @@ const nameOf = (id: RokuyouId) => ROKUYOU.find((r) => r.id === id)!.name;
 
 interface ToyoneGameState {
   used?: RokuyouId[]; // 用过的一场一次的技能
-  want?: RokuyouId | null; // 玩家发牌前选的
 }
 interface ToyoneState {
   mode?: RokuyouId; // 这一局起作用的那一种
@@ -165,7 +164,7 @@ function behind(g: Game, seat: number): number {
   return top - g.players[seat].score;
 }
 
-// 电脑发牌前选哪一种（不选是 null）
+// 电脑发牌时开哪一种（不开是 null）
 function aiPreDeal(g: Game, seat: number): RokuyouId | null {
   const pinch = g.isLastRounds(2) || behind(g, seat) >= TOYONE.behind;
   if (pinch && strongControl(g, seat)) {
@@ -278,11 +277,10 @@ export const toyoneAbility: Ability = {
     '六种技能，每一局只有一种起作用。先负（被动）：保持默听，有人立直后加速，追立后先立直的人摸到她的铳牌。先胜：前 10 巡进张快，之后变慢、容易摸到别人的铳牌。赤口：看得见赤宝牌，有赤宝牌的进张 ±30%。友引（被动）：鸣了牌进张加快，听牌后副露越多越容易自摸，四副露单骑下一巡必定自摸。大安（一场一次）：别人的能力影响不到她的摸牌。佛灭（一场一次）：这一局控场的能力全部无效。',
   priority: PRIORITY.toyone,
 
-  // 这一局开哪一种：玩家在发牌前选好了，电脑在这里自己决定（不定配牌的规矩）
+  // 电脑在发牌时决定这一局开哪一种（不定配牌的规矩）；玩家在牌局里按木札
   dealRules(g, seat) {
-    const gs = gameStateOf(g, seat);
-    const want = g.manual[seat] ? (gs.want ?? null) : aiPreDeal(g, seat);
-    gs.want = null;
+    if (g.manual[seat]) return;
+    const want = aiPreDeal(g, seat);
     if (want && toyoneCanUse(g, seat, want)) start(g, seat, want);
   },
 
@@ -361,25 +359,6 @@ export const toyoneAbility: Ability = {
 
   nullifies(g, seat) {
     return g.phase !== 'predeal' && stateOf(g, seat).mode === 'butsumetsu';
-  },
-
-  preDeal(g, seat) {
-    const used = gameStateOf(g, seat).used ?? [];
-    return ROKUYOU.filter((r) => r.active).map(
-      (r): PreDealOption => ({
-        id: r.id,
-        name: r.name,
-        desc: r.desc,
-        enabled: !(r.once && used.includes(r.id)),
-        picked: false,
-        group: 'rokuyou',
-        note: r.once ? (used.includes(r.id) ? '用过了' : '一场一次') : '这一局里也可以按',
-      }),
-    );
-  },
-
-  setPreDeal(g, seat, picked) {
-    gameStateOf(g, seat).want = (picked[0] as RokuyouId | undefined) ?? null;
   },
 
   // 技能栏是一排六枚木札（rokuyou，见 src/ui/toyoneFuda.ts）；label、note、choices 还照原来的给
