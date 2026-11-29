@@ -1,0 +1,2426 @@
+/* ---------- 新加的四套界面皮肤（src/ui/theme.ts） ----------
+   白瓷简约（浅色、细线、留白）、赛博霓虹（黑底青线、HUD 角标）、漫画分镜（白纸黑框、网点和集中线）、复古街机（像素描边、扫描线）。
+   排版沿用 themes.css 里非经典皮肤的那一套（左边大立绘、右边角色格子、2.5D 头像框），这里只换颜色、字体、形状和质感。
+
+   配色的规矩（改这个文件时照着来）：
+   - 每套只有一个底色、一个主色、一个只在“要紧的事”上用的次色，别再往里加颜色。
+   - 正文字和底色的对比度不低于 4.5，大字（24px 以上，或 19px 以上的粗体）不低于 3。
+   - 字上不压扫描线，不加错位的彩色影子；装饰字体只给大标题用，名字和说明一律用正文字体。
+   - 亮色当按钮底时字用深色（白字压在亮粉、亮青上是看不清的）。
+   - 游戏本身的界面都是按“深底浅字”写的。浅色的两套（白瓷、漫画）只把自己从头到尾重画过的面板改成浅底
+     （选人页、设置面板、听牌框、2D 牌桌中间那块），并且只在这些面板里把 --ink、--gold 换成深色；
+     结算、发牌前选技能、团体赛这些没逐条重画的界面一律留深底浅字，这样以后加了新东西也不会看不清。 */
+
+/* ======================================================================
+   D 白瓷简约
+   ====================================================================== */
+
+:root[data-theme='porcelain'] {
+  --gold: #f2a98f;
+  --ink: #f7f5f0;
+  --ink-quiet: #cfcabd;
+  --felt: #b7d2c3;
+  --felt-dark: #93b5a3;
+  --tile-back: #3d5a80;
+  --t-bg: #efeae0;
+  --t-paper: #ffffff;
+  --t-dark: #1d232a;
+  --t-dark-2: #2a323c;
+  --t-mid: #4d5560;
+  --t-soft: #5b636d;
+  --t-line: #e2dccf;
+  /* 陶土红有两个：压在白底上的深一点，压在墨色底上的浅一点 */
+  --t-hot: #a83f29;
+  --t-hot-l: #f2a98f;
+  --t-plus: #176b48;
+  --t-plus-l: #8fd6ae;
+  --t-num: 'Manrope', 'Noto Sans SC', sans-serif;
+  --t-title: 'Noto Serif SC', 'STSong', serif;
+  --t-body: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+
+/* 浅底的地方：字和强调色换成深的。团体赛那几页（.team-screen）没重画，留深底 */
+:root[data-theme='porcelain'] .select-screen:not(.team-screen),
+:root[data-theme='porcelain'] .setup,
+:root[data-theme='porcelain'] .waits,
+:root[data-theme='porcelain'] .sel-more-menu {
+  color-scheme: light;
+  --ink: var(--t-dark);
+  --ink-quiet: var(--t-soft);
+  --gold: var(--t-hot);
+  color: var(--t-dark);
+}
+
+:root[data-theme='porcelain'] .select-screen:not(.team-screen) {
+  background:
+    radial-gradient(ellipse at 100% 0%, rgba(168, 63, 41, 0.06), transparent 50%),
+    var(--t-bg);
+}
+
+/* 团体赛几页：墨色底，桌布换成深一档的青瓷绿，上面的浅字才看得清 */
+:root[data-theme='porcelain'] .select-screen.team-screen {
+  --felt: #2f5a4a;
+  --felt-dark: #1f4033;
+  background: radial-gradient(ellipse at 50% 0%, var(--t-dark-2), var(--t-dark) 70%);
+}
+
+:root[data-theme='porcelain'] .select-screen.team-screen h1 {
+  color: var(--ink);
+}
+
+:root[data-theme='porcelain'] .select-screen h1 {
+  font-weight: 600;
+  letter-spacing: 12px;
+  color: var(--t-dark);
+}
+
+:root[data-theme='porcelain'] .select-screen h1::after {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-left: 2px;
+  border-radius: 50%;
+  background: var(--t-hot);
+  vertical-align: 4px;
+}
+
+:root[data-theme='porcelain'] .subtitle,
+:root[data-theme='porcelain'] .footnote {
+  color: var(--t-soft);
+}
+
+:root[data-theme='porcelain'] .sel-set,
+:root[data-theme='porcelain'] .sel-more summary,
+:root[data-theme='porcelain'] .school-pager button {
+  border: 1px solid var(--t-line);
+  border-radius: 999px;
+  background: var(--t-paper);
+  color: var(--t-dark);
+  box-shadow: 0 1px 2px rgba(29, 35, 42, 0.06);
+}
+
+:root[data-theme='porcelain'] .sel-set:hover,
+:root[data-theme='porcelain'] .sel-more summary:hover,
+:root[data-theme='porcelain'] .school-pager button:hover {
+  border-color: var(--t-dark);
+}
+
+:root[data-theme='porcelain'] .sel-set svg {
+  color: var(--t-hot);
+}
+
+:root[data-theme='porcelain'] .sel-more-menu {
+  border-color: var(--t-line);
+  border-radius: 12px;
+  background: var(--t-paper);
+  box-shadow: 0 12px 32px rgba(29, 35, 42, 0.14);
+}
+
+:root[data-theme='porcelain'] .sel-more-menu button:hover {
+  background: #f3efe7;
+}
+
+:root[data-theme='porcelain'] .sel-modes {
+  border-bottom-color: var(--t-line);
+}
+
+:root[data-theme='porcelain'] .sel-modes > button.on {
+  border-bottom-width: 2px;
+  border-bottom-color: var(--t-dark);
+}
+
+:root[data-theme='porcelain'] .sel-modes > .sel-random {
+  border: 1px solid var(--t-dark);
+  border-radius: 999px;
+  background: var(--t-dark);
+  color: #fff;
+}
+
+:root[data-theme='porcelain'] .sel-modes > .sel-random:hover {
+  background: var(--t-dark-2);
+}
+
+:root[data-theme='porcelain'] .school-tabs button {
+  border-color: var(--t-line);
+  background: var(--t-paper);
+  color: var(--t-dark);
+}
+
+:root[data-theme='porcelain'] .school-tabs button:hover {
+  border-color: var(--s);
+}
+
+:root[data-theme='porcelain'] .school-tabs button.on {
+  border-color: var(--t-dark);
+  background: var(--t-dark);
+  color: #fff;
+}
+
+:root[data-theme='porcelain'] .school-head {
+  border-bottom: 1px solid var(--t-line);
+}
+
+:root[data-theme='porcelain'] .school-head b {
+  font-family: var(--t-title);
+  font-weight: 600;
+  color: var(--t-dark);
+}
+
+:root[data-theme='porcelain'] .school-head b::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--s);
+  vertical-align: 3px;
+}
+
+:root[data-theme='porcelain'] .char-card {
+  border: 1px solid var(--t-line);
+  border-radius: 16px;
+  background: var(--t-paper);
+  box-shadow: 0 2px 6px rgba(29, 35, 42, 0.05);
+  transition: transform 0.18s, box-shadow 0.18s;
+}
+
+:root[data-theme='porcelain'] .char-card .char-portrait {
+  bottom: 54px;
+  padding-bottom: 0;
+  border-radius: 15px 15px 0 0;
+  background: linear-gradient(170deg, color-mix(in srgb, var(--c) 34%, white), color-mix(in srgb, var(--c) 10%, white));
+  color: color-mix(in srgb, var(--c) 55%, #1d232a);
+  font-family: var(--t-title);
+  font-weight: 600;
+}
+
+:root[data-theme='porcelain'] .char-card .char-name {
+  height: 54px;
+  padding: 8px 4px;
+  background: var(--t-paper);
+  color: var(--t-dark);
+  border-radius: 0 0 15px 15px;
+  font-weight: 700;
+}
+
+:root[data-theme='porcelain'] .char-card .char-name small {
+  color: var(--t-soft);
+  font-weight: 500;
+}
+
+:root[data-theme='porcelain'] .char-cost {
+  border-radius: 999px;
+  background: var(--t-paper);
+  color: var(--t-dark);
+  font-family: var(--t-num);
+  font-weight: 800;
+  box-shadow: 0 1px 3px rgba(29, 35, 42, 0.18);
+}
+
+:root[data-theme='porcelain'] .char-card:hover,
+:root[data-theme='porcelain'] .char-card.armed {
+  transform: translateY(-4px);
+  box-shadow: 0 0 0 2px var(--c), 0 14px 28px rgba(29, 35, 42, 0.14);
+}
+
+@media (max-height: 500px) {
+  :root[data-theme='porcelain'] .char-card .char-portrait {
+    bottom: 40px;
+  }
+
+  :root[data-theme='porcelain'] .char-card .char-name {
+    height: 40px;
+    padding: 4px 2px;
+  }
+}
+
+:root[data-theme='porcelain'] .char-tip {
+  background:
+    radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--c) 26%, white) 0 34%, transparent 34.2%),
+    linear-gradient(180deg, #f8f6f1, #ece6da);
+  border-right: 1px solid var(--t-line);
+}
+
+:root[data-theme='porcelain'] .char-tip .hero-art span {
+  color: color-mix(in srgb, var(--c) 55%, white);
+  font-family: var(--t-title);
+}
+
+:root[data-theme='porcelain'] .char-tip .hero-art img {
+  filter: drop-shadow(0 12px 24px rgba(29, 35, 42, 0.18));
+}
+
+:root[data-theme='porcelain'] .hero-plate {
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--t-dark);
+  box-shadow: 0 16px 40px rgba(29, 35, 42, 0.12);
+}
+
+:root[data-theme='porcelain'] .char-tip .char-name {
+  font-family: var(--t-title);
+  font-weight: 600;
+  letter-spacing: 2px;
+}
+
+:root[data-theme='porcelain'] .char-tip .char-school {
+  color: var(--t-soft);
+  font-weight: 700;
+}
+
+:root[data-theme='porcelain'] .char-tip .char-school span {
+  color: var(--t-soft);
+  opacity: 1;
+}
+
+:root[data-theme='porcelain'] .char-tip .char-ability {
+  color: var(--t-hot);
+  font-weight: 700;
+}
+
+:root[data-theme='porcelain'] .char-tip .char-desc {
+  color: var(--t-mid);
+}
+
+:root[data-theme='porcelain'] .hero-more {
+  color: var(--t-hot);
+}
+
+:root[data-theme='porcelain'] .hero-cost {
+  background: var(--t-dark);
+  color: #fff;
+  font-family: var(--t-num);
+}
+
+:root[data-theme='porcelain'] .hero-go {
+  border-radius: 999px;
+  background: var(--t-dark);
+  color: #fff;
+  font-weight: 700;
+  letter-spacing: 4px;
+}
+
+:root[data-theme='porcelain'] .hero-go:hover {
+  background: var(--t-hot);
+}
+
+:root[data-theme='porcelain'] .hero-rules {
+  border-color: var(--t-line);
+  border-radius: 999px;
+  color: var(--t-mid);
+}
+
+:root[data-theme='porcelain'] .hero-rules:hover {
+  border-color: var(--t-dark);
+  background: #f3efe7;
+}
+
+/* 2D 牌桌中间的局数、点数：白瓷片 */
+:root[data-theme='porcelain'] .center {
+  --ink: var(--t-dark);
+  --ink-quiet: var(--t-mid);
+  --gold: var(--t-hot);
+  color: var(--t-dark);
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--t-line);
+  box-shadow: 0 10px 26px rgba(29, 35, 42, 0.14);
+}
+
+:root[data-theme='porcelain'] .center .score .wind {
+  color: color-mix(in srgb, var(--c) 45%, #1a1a1a);
+  filter: none;
+}
+
+:root[data-theme='porcelain'] .center .kan-peek {
+  color: #b0476a;
+}
+
+/* 对局：头像是圆角白边的照片，名牌是白色胶囊。
+   没有头像图的角色只写一个字：底子是浅色的角色色，字用深一档的角色色（白字在黄、粉这些浅色角色上看不清） */
+:root[data-theme='porcelain'] .seat-frame .portrait {
+  border: 3px solid #fff;
+  border-radius: 18px;
+  background: linear-gradient(170deg, color-mix(in srgb, var(--c) 30%, white), color-mix(in srgb, var(--c) 50%, white));
+  color: color-mix(in srgb, var(--c) 38%, #1d232a);
+  text-shadow: none;
+  box-shadow: 0 8px 20px rgba(29, 35, 42, 0.22);
+}
+
+:root[data-theme='porcelain'] .seat-frame.active .portrait {
+  border-color: #fff;
+  box-shadow: 0 0 0 3px var(--t-hot), 0 10px 24px rgba(29, 35, 42, 0.28);
+}
+
+:root[data-theme='porcelain'] .seat-frame .wind {
+  background: #fff;
+  border-color: var(--t-line);
+  color: var(--t-dark);
+  font-weight: 700;
+}
+
+:root[data-theme='porcelain'] .seat-info {
+  margin-top: 6px;
+  border: none;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--t-dark);
+  font-weight: 700;
+  box-shadow: 0 4px 12px rgba(29, 35, 42, 0.16), inset 0 -2px 0 var(--c);
+}
+
+:root[data-theme='porcelain'] .seat-frame.active .seat-info {
+  background: var(--t-dark);
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(29, 35, 42, 0.25), inset 0 -2px 0 var(--t-hot);
+}
+
+:root[data-theme='porcelain'] .act {
+  border-radius: 999px;
+  background: #fff;
+  color: var(--t-dark);
+  box-shadow: 0 6px 16px rgba(29, 35, 42, 0.22), inset 0 -3px 0 #c9c1b2;
+}
+
+:root[data-theme='porcelain'] .act.ron,
+:root[data-theme='porcelain'] .act.tsumo {
+  background: var(--t-hot);
+  color: #fff;
+  box-shadow: 0 6px 16px rgba(168, 63, 41, 0.4), inset 0 -3px 0 #7c2c1b;
+}
+
+:root[data-theme='porcelain'] .act.riichi {
+  box-shadow: 0 6px 16px rgba(29, 35, 42, 0.22), inset 0 -3px 0 var(--t-hot);
+}
+
+:root[data-theme='porcelain'] .act.riichi.on {
+  outline: 3px solid var(--t-hot);
+}
+
+:root[data-theme='porcelain'] .act.chi,
+:root[data-theme='porcelain'] .act.pon,
+:root[data-theme='porcelain'] .act.daiminkan,
+:root[data-theme='porcelain'] .act.ankan,
+:root[data-theme='porcelain'] .act.kakan {
+  box-shadow: 0 6px 16px rgba(29, 35, 42, 0.22), inset 0 -3px 0 var(--tile-back);
+}
+
+:root[data-theme='porcelain'] .act.pass {
+  background: #e9e4da;
+  color: var(--t-mid);
+  box-shadow: 0 6px 16px rgba(29, 35, 42, 0.16);
+}
+
+:root[data-theme='porcelain'] .waits {
+  border: none;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 8px 22px rgba(29, 35, 42, 0.18);
+}
+
+:root[data-theme='porcelain'] .wait-han.ron,
+:root[data-theme='porcelain'] .wait-pts {
+  color: var(--t-hot);
+}
+
+:root[data-theme='porcelain'] .wait-han.tsumo,
+:root[data-theme='porcelain'] .wait-wall {
+  color: var(--t-plus);
+}
+
+:root[data-theme='porcelain'] .hud .hint,
+:root[data-theme='porcelain'] .table .hint {
+  padding: 3px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--t-dark);
+  font-weight: 700;
+  text-shadow: none;
+  box-shadow: 0 4px 12px rgba(29, 35, 42, 0.16);
+}
+
+:root[data-theme='porcelain'] .auto-btn {
+  border-color: var(--t-line);
+  background: #fff;
+  color: var(--t-dark);
+  box-shadow: 0 4px 12px rgba(29, 35, 42, 0.16);
+}
+
+:root[data-theme='porcelain'] .auto-btn.on {
+  border-color: var(--t-dark);
+  background: var(--t-dark);
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(29, 35, 42, 0.28);
+}
+
+:root[data-theme='porcelain'] .ability-panel,
+:root[data-theme='porcelain'] .nameplate {
+  border-radius: 14px;
+  background: rgba(29, 35, 42, 0.92);
+  backdrop-filter: blur(6px);
+}
+
+:root[data-theme='porcelain'] .modal {
+  background: rgba(239, 234, 224, 0.7);
+  backdrop-filter: blur(4px);
+}
+
+:root[data-theme='porcelain'] .result {
+  border: none;
+  border-radius: 20px;
+  background: var(--t-dark);
+  box-shadow: 0 24px 60px rgba(29, 35, 42, 0.35);
+}
+
+:root[data-theme='porcelain'] .result h2 {
+  font-family: var(--t-title);
+  font-weight: 600;
+  letter-spacing: 4px;
+  color: var(--ink);
+}
+
+:root[data-theme='porcelain'] .summary {
+  font-family: var(--t-num), var(--t-body);
+  font-weight: 800;
+  color: var(--t-hot-l);
+}
+
+:root[data-theme='porcelain'] .yaku,
+:root[data-theme='porcelain'] .trace {
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+:root[data-theme='porcelain'] .result .ura,
+:root[data-theme='porcelain'] .result .pd-sub,
+:root[data-theme='porcelain'] .trace-turn {
+  color: var(--ink-quiet);
+}
+
+:root[data-theme='porcelain'] .delta .plus,
+:root[data-theme='porcelain'] .rank-row .plus {
+  color: var(--t-plus-l);
+}
+
+:root[data-theme='porcelain'] .delta .minus,
+:root[data-theme='porcelain'] .rank-row .minus {
+  color: var(--t-hot-l);
+}
+
+:root[data-theme='porcelain'] .rank-row {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+:root[data-theme='porcelain'] .primary {
+  border-radius: 999px;
+  background: var(--t-dark);
+  color: #fff;
+  letter-spacing: 2px;
+}
+
+/* 深底上的主按钮反过来：白底墨字 */
+:root[data-theme='porcelain'] .result .primary,
+:root[data-theme='porcelain'] .team-screen .primary {
+  background: var(--ink);
+  color: var(--t-dark);
+}
+
+:root[data-theme='porcelain'] .win-art {
+  border-radius: 16px;
+}
+
+:root[data-theme='porcelain'] .rbn-band {
+  color: var(--t-dark);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.94) 18%, rgba(255, 255, 255, 0.94) 82%, transparent);
+  border-top: 1px solid var(--t-line);
+  border-bottom: 1px solid var(--t-line);
+}
+
+:root[data-theme='porcelain'] .rbn-main {
+  font-family: var(--t-title);
+  font-weight: 600;
+  color: var(--t-dark);
+  text-shadow: none;
+}
+
+:root[data-theme='porcelain'] .rbn-sub {
+  color: var(--t-hot);
+}
+
+:root[data-theme='porcelain'] .setup {
+  border: none;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 24px 60px rgba(29, 35, 42, 0.22);
+  --set-name: var(--t-dark);
+  --set-quiet: var(--t-soft);
+  --set-line: var(--t-line);
+  --set-row: #f0ece4;
+  --set-btn: #f7f5f0;
+  --set-btn-line: #cfc8b9;
+  --set-field: #fff;
+}
+
+:root[data-theme='porcelain'] .setup h2 {
+  font-family: var(--t-title);
+  font-weight: 600;
+  letter-spacing: 3px;
+}
+
+:root[data-theme='porcelain'] .setup-opts button,
+:root[data-theme='porcelain'] .setup-select,
+:root[data-theme='porcelain'] .setup-input,
+:root[data-theme='porcelain'] .setup-actions button {
+  border-radius: 999px;
+}
+
+:root[data-theme='porcelain'] .setup-opts button.on,
+:root[data-theme='porcelain'] .setup-actions .primary {
+  border-color: var(--t-dark);
+  background: var(--t-dark);
+  color: #fff;
+}
+
+:root[data-theme='porcelain'] .set-x:hover {
+  background: #f3efe7;
+}
+
+/* ======================================================================
+   E 赛博霓虹
+   ====================================================================== */
+
+:root[data-theme='neon'] {
+  --gold: #3fe0ff;
+  --ink: #eaf4ff;
+  --ink-quiet: #9db1c7;
+  --felt: #0c1424;
+  --felt-dark: #070b14;
+  --tile-back: #1e7fa6;
+  --t-bg: #070b14;
+  --t-panel: rgba(12, 20, 36, 0.94);
+  --t-panel-2: rgba(18, 29, 51, 0.94);
+  --t-line: rgba(63, 224, 255, 0.3);
+  /* 主色是青，品红只留给“要紧的事”：和牌、立直、挂机开着、费用 */
+  --t-cyan: #3fe0ff;
+  --t-hot: #ff5cc8;
+  --t-on-bright: #04121c;
+  --t-plus: #5dffa8;
+  --t-num: 'Orbitron', 'Noto Sans SC', sans-serif;
+  --t-title: 'Orbitron', 'Noto Sans SC', sans-serif;
+  --t-body: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  /* HUD 四角的折线角标 */
+  --t-corners:
+    linear-gradient(var(--t-cyan), var(--t-cyan)) 0 0 / 14px 2px no-repeat,
+    linear-gradient(var(--t-cyan), var(--t-cyan)) 0 0 / 2px 14px no-repeat,
+    linear-gradient(var(--t-cyan), var(--t-cyan)) 100% 0 / 14px 2px no-repeat,
+    linear-gradient(var(--t-cyan), var(--t-cyan)) 100% 0 / 2px 14px no-repeat,
+    linear-gradient(var(--t-cyan), var(--t-cyan)) 0 100% / 14px 2px no-repeat,
+    linear-gradient(var(--t-cyan), var(--t-cyan)) 0 100% / 2px 14px no-repeat,
+    linear-gradient(var(--t-cyan), var(--t-cyan)) 100% 100% / 14px 2px no-repeat,
+    linear-gradient(var(--t-cyan), var(--t-cyan)) 100% 100% / 2px 14px no-repeat;
+}
+
+:root[data-theme='neon'] .select-screen {
+  position: relative;
+  background:
+    linear-gradient(rgba(63, 224, 255, 0.045) 1px, transparent 1px) 0 0 / 40px 40px,
+    linear-gradient(90deg, rgba(63, 224, 255, 0.045) 1px, transparent 1px) 0 0 / 40px 40px,
+    radial-gradient(ellipse at 90% 0%, rgba(63, 224, 255, 0.1), transparent 55%),
+    var(--t-bg);
+}
+
+
+:root[data-theme='neon'] .select-screen h1 {
+  font-weight: 900;
+  letter-spacing: 8px;
+  color: #fff;
+  text-shadow: 0 0 14px rgba(63, 224, 255, 0.55);
+}
+
+:root[data-theme='neon'] .select-screen h1::before {
+  content: '//';
+  margin-right: 12px;
+  color: var(--t-cyan);
+}
+
+:root[data-theme='neon'] .subtitle,
+:root[data-theme='neon'] .footnote {
+  color: var(--ink-quiet);
+}
+
+:root[data-theme='neon'] .sel-set,
+:root[data-theme='neon'] .sel-more summary,
+:root[data-theme='neon'] .school-pager button {
+  border: 1px solid var(--t-line);
+  border-radius: 0;
+  background: rgba(12, 20, 36, 0.85);
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  letter-spacing: 1px;
+}
+
+:root[data-theme='neon'] .sel-set:hover,
+:root[data-theme='neon'] .sel-more summary:hover,
+:root[data-theme='neon'] .school-pager button:hover {
+  border-color: var(--t-cyan);
+  background: rgba(63, 224, 255, 0.12);
+  color: #fff;
+}
+
+:root[data-theme='neon'] .sel-more-menu {
+  border-color: var(--t-cyan);
+  border-radius: 0;
+  background: #0c1424;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+}
+
+:root[data-theme='neon'] .sel-modes {
+  border-bottom-color: var(--t-line);
+}
+
+:root[data-theme='neon'] .sel-modes > button.on {
+  color: #fff;
+  border-bottom-color: var(--t-cyan);
+}
+
+:root[data-theme='neon'] .sel-modes > .sel-random {
+  border: 1px solid var(--t-cyan);
+  border-radius: 0;
+  background: rgba(63, 224, 255, 0.1);
+  color: var(--t-cyan);
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+}
+
+:root[data-theme='neon'] .school-tabs button {
+  border-radius: 0;
+  border-color: rgba(63, 224, 255, 0.2);
+  background: rgba(12, 20, 36, 0.85);
+}
+
+:root[data-theme='neon'] .school-tabs button.on {
+  border-color: var(--t-cyan);
+  background: var(--t-cyan);
+  color: var(--t-on-bright);
+}
+
+:root[data-theme='neon'] .school-head {
+  border-bottom: 1px solid var(--t-line);
+}
+
+:root[data-theme='neon'] .school-head b {
+  color: #fff;
+}
+
+:root[data-theme='neon'] .school-head b::before {
+  content: '▍';
+  color: var(--s);
+}
+
+:root[data-theme='neon'] .char-card {
+  border: 1px solid rgba(63, 224, 255, 0.22);
+  border-radius: 0;
+  background: linear-gradient(170deg, color-mix(in srgb, var(--c) 38%, #070b14), #070b14 85%);
+}
+
+:root[data-theme='neon'] .char-card::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  z-index: 2;
+  pointer-events: none;
+  background: var(--t-corners);
+  opacity: 0.55;
+  transition: opacity 0.15s, inset 0.15s;
+}
+
+:root[data-theme='neon'] .char-card .char-portrait {
+  color: color-mix(in srgb, var(--c) 45%, white);
+}
+
+:root[data-theme='neon'] .char-card .char-name {
+  background: linear-gradient(transparent, rgba(7, 11, 20, 0.96) 40%);
+  letter-spacing: 1px;
+}
+
+:root[data-theme='neon'] .char-card .char-name small {
+  color: var(--t-cyan);
+  font-weight: 700;
+}
+
+:root[data-theme='neon'] .char-cost {
+  border-radius: 0;
+  border: 1px solid var(--t-line);
+  background: rgba(7, 11, 20, 0.9);
+  color: var(--t-cyan);
+  font-family: var(--t-num);
+  font-size: 14px;
+}
+
+:root[data-theme='neon'] .char-card:hover,
+:root[data-theme='neon'] .char-card.armed {
+  border-color: var(--t-cyan);
+  box-shadow: 0 0 0 1px var(--t-cyan), 0 0 18px rgba(63, 224, 255, 0.3);
+}
+
+:root[data-theme='neon'] .char-card:hover::after,
+:root[data-theme='neon'] .char-card.armed::after {
+  inset: 2px;
+  opacity: 1;
+}
+
+:root[data-theme='neon'] .char-tip {
+  background:
+    radial-gradient(ellipse at 50% 42%, color-mix(in srgb, var(--c) 32%, transparent), transparent 62%),
+    linear-gradient(180deg, #0c1424, #070b14);
+  border-right: 1px solid var(--t-line);
+}
+
+:root[data-theme='neon'] .char-tip .hero-art::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  width: 70%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 1px dashed rgba(63, 224, 255, 0.4);
+  box-shadow: 0 0 0 14px rgba(63, 224, 255, 0.04), 0 0 0 15px rgba(63, 224, 255, 0.22);
+}
+
+:root[data-theme='neon'] .char-tip .hero-art span {
+  color: color-mix(in srgb, var(--c) 40%, white);
+}
+
+:root[data-theme='neon'] .char-tip .hero-art img {
+  filter: drop-shadow(0 0 14px color-mix(in srgb, var(--c) 45%, transparent));
+}
+
+:root[data-theme='neon'] .hero-plate {
+  background: var(--t-corners), rgba(7, 11, 20, 0.92);
+  border: 1px solid var(--t-line);
+}
+
+:root[data-theme='neon'] .char-tip .char-name {
+  color: #fff;
+}
+
+:root[data-theme='neon'] .char-tip .char-school {
+  color: var(--t-cyan);
+  font-weight: 700;
+}
+
+:root[data-theme='neon'] .char-tip .char-ability {
+  color: var(--t-hot);
+  font-weight: 700;
+}
+
+:root[data-theme='neon'] .char-tip .char-desc {
+  color: #b6c6d8;
+}
+
+:root[data-theme='neon'] .hero-cost {
+  border-radius: 0;
+  background: var(--t-hot);
+  color: var(--t-on-bright);
+  font-family: var(--t-num);
+}
+
+:root[data-theme='neon'] .hero-go {
+  border: none;
+  border-radius: 0;
+  background: var(--t-cyan);
+  color: var(--t-on-bright);
+  font-weight: 900;
+  letter-spacing: 6px;
+  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+}
+
+:root[data-theme='neon'] .hero-go:hover {
+  background: #fff;
+}
+
+:root[data-theme='neon'] .hero-rules {
+  border-color: var(--t-line);
+  border-radius: 0;
+  color: var(--t-cyan);
+}
+
+:root[data-theme='neon'] .hero-more {
+  color: var(--t-cyan);
+}
+
+/* 对局：头像是方框加四角角标，名牌下面一道霓虹线 */
+:root[data-theme='neon'] .seat-frame .portrait {
+  border: 1px solid rgba(63, 224, 255, 0.5);
+  border-radius: 0;
+  background: linear-gradient(170deg, color-mix(in srgb, var(--c) 60%, #070b14), #070b14);
+  box-shadow: 0 0 18px rgba(0, 0, 0, 0.7);
+}
+
+:root[data-theme='neon'] .seat-frame .portrait::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  pointer-events: none;
+  background: var(--t-corners);
+  opacity: 0.8;
+}
+
+:root[data-theme='neon'] .seat-frame.active .portrait {
+  border-color: var(--t-cyan);
+  box-shadow: 0 0 0 1px var(--t-cyan), 0 0 20px rgba(63, 224, 255, 0.55);
+}
+
+:root[data-theme='neon'] .seat-frame .wind {
+  border-radius: 0;
+  background: #070b14;
+  border-color: var(--t-cyan);
+  color: #fff;
+  font-family: var(--t-body);
+}
+
+:root[data-theme='neon'] .seat-info {
+  margin-top: 7px;
+  border: none;
+  border-radius: 0;
+  background: rgba(7, 11, 20, 0.94);
+  box-shadow: inset 0 -2px 0 var(--c);
+  letter-spacing: 1px;
+}
+
+:root[data-theme='neon'] .seat-frame.active .seat-info {
+  color: var(--t-on-bright);
+  background: var(--t-cyan);
+  box-shadow: none;
+}
+
+:root[data-theme='neon'] .act {
+  border: 1px solid var(--t-cyan);
+  border-radius: 0;
+  background: rgba(7, 14, 28, 0.94);
+  color: #fff;
+  letter-spacing: 2px;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  box-shadow: inset 0 0 12px rgba(63, 224, 255, 0.22);
+}
+
+:root[data-theme='neon'] .act.ron,
+:root[data-theme='neon'] .act.tsumo {
+  border-color: var(--t-hot);
+  background: var(--t-hot);
+  color: var(--t-on-bright);
+  font-weight: 900;
+  box-shadow: none;
+}
+
+:root[data-theme='neon'] .act.riichi {
+  border-color: var(--t-hot);
+  box-shadow: inset 0 0 12px rgba(255, 92, 200, 0.3);
+}
+
+:root[data-theme='neon'] .act.riichi.on {
+  outline: none;
+  background: rgba(255, 92, 200, 0.28);
+}
+
+:root[data-theme='neon'] .act.pass {
+  border-color: #4a6076;
+  color: #b6c6d8;
+  box-shadow: none;
+}
+
+:root[data-theme='neon'] .waits {
+  border: 1px solid var(--t-line);
+  border-radius: 0;
+  background: var(--t-corners), rgba(7, 11, 20, 0.94);
+}
+
+:root[data-theme='neon'] .waits-title {
+  color: var(--t-cyan);
+  letter-spacing: 2px;
+}
+
+:root[data-theme='neon'] .wait-han.ron,
+:root[data-theme='neon'] .wait-pts {
+  color: var(--t-cyan);
+}
+
+:root[data-theme='neon'] .wait-han.tsumo,
+:root[data-theme='neon'] .wait-wall {
+  color: var(--t-plus);
+}
+
+:root[data-theme='neon'] .hud .hint {
+  padding: 2px 12px;
+  background: rgba(7, 11, 20, 0.82);
+  color: var(--t-cyan);
+  letter-spacing: 2px;
+  text-shadow: none;
+}
+
+:root[data-theme='neon'] .auto-btn {
+  border-color: var(--t-line);
+  border-radius: 0;
+  background: rgba(7, 11, 20, 0.9);
+}
+
+:root[data-theme='neon'] .auto-btn.on {
+  border-color: var(--t-hot);
+  background: var(--t-hot);
+  color: var(--t-on-bright);
+}
+
+:root[data-theme='neon'] .ability-panel,
+:root[data-theme='neon'] .nameplate {
+  border-radius: 0;
+  background: rgba(7, 11, 20, 0.94);
+  border-color: var(--t-line);
+}
+
+:root[data-theme='neon'] .center {
+  border: 1px solid var(--t-line);
+  border-radius: 0;
+  background: var(--t-corners), rgba(7, 11, 20, 0.9);
+}
+
+:root[data-theme='neon'] .modal {
+  background: rgba(4, 7, 14, 0.8);
+}
+
+:root[data-theme='neon'] .result {
+  border: 1px solid var(--t-line);
+  border-radius: 0;
+  background: var(--t-corners), linear-gradient(#0c1424, #070b14);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+}
+
+:root[data-theme='neon'] .result h2 {
+  color: #fff;
+  letter-spacing: 4px;
+}
+
+:root[data-theme='neon'] .summary {
+  font-family: var(--t-num), var(--t-body);
+  font-weight: 900;
+  color: var(--t-hot);
+}
+
+:root[data-theme='neon'] .delta .plus,
+:root[data-theme='neon'] .rank-row .plus {
+  color: var(--t-plus);
+}
+
+:root[data-theme='neon'] .delta .minus,
+:root[data-theme='neon'] .rank-row .minus {
+  color: var(--t-hot);
+}
+
+:root[data-theme='neon'] .primary {
+  border-radius: 0;
+  background: var(--t-cyan);
+  color: var(--t-on-bright);
+  font-weight: 900;
+  letter-spacing: 4px;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+}
+
+:root[data-theme='neon'] .win-art {
+  border-radius: 0;
+}
+
+:root[data-theme='neon'] .rbn-band {
+  background: linear-gradient(90deg, transparent, rgba(7, 11, 20, 0.92) 18%, rgba(7, 11, 20, 0.92) 82%, transparent);
+  border-top: 1px solid var(--t-cyan);
+  border-bottom: 1px solid var(--t-cyan);
+}
+
+:root[data-theme='neon'] .rbn-main {
+  font-family: var(--t-title);
+  color: #fff;
+  text-shadow: 0 0 16px rgba(63, 224, 255, 0.55);
+}
+
+:root[data-theme='neon'] .rbn-sub {
+  color: var(--t-hot);
+}
+
+:root[data-theme='neon'] .setup {
+  border: 1px solid var(--t-line);
+  border-radius: 0;
+  background: var(--t-corners), linear-gradient(#0c1424, #070b14);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+  --set-quiet: var(--ink-quiet);
+  --set-line: rgba(63, 224, 255, 0.28);
+  --set-row: rgba(63, 224, 255, 0.1);
+  --set-btn-line: rgba(63, 224, 255, 0.35);
+  --set-field: #070b14;
+}
+
+:root[data-theme='neon'] .setup h2 {
+  letter-spacing: 3px;
+}
+
+:root[data-theme='neon'] .set-sec {
+  color: var(--t-cyan);
+}
+
+:root[data-theme='neon'] .setup-opts button,
+:root[data-theme='neon'] .setup-select,
+:root[data-theme='neon'] .setup-input,
+:root[data-theme='neon'] .setup-actions button {
+  border-radius: 0;
+}
+
+:root[data-theme='neon'] .setup-opts button.on,
+:root[data-theme='neon'] .setup-actions .primary {
+  border-color: var(--t-cyan);
+  background: var(--t-cyan);
+  color: var(--t-on-bright);
+}
+
+/* ======================================================================
+   F 漫画分镜
+   ====================================================================== */
+
+:root[data-theme='manga'] {
+  /* 深底上的强调色用荧光笔的黄，白纸上的强调色用红 */
+  --gold: #ffe14d;
+  --ink: #f7f6f2;
+  --ink-quiet: #cfccc4;
+  --felt: #e2dfd6;
+  --felt-dark: #c9c5ba;
+  --tile-back: #1a1a1a;
+  --t-bg: #fbfaf5;
+  --t-paper: #ffffff;
+  --t-dark: #141414;
+  --t-mid: #3a3a3a;
+  --t-soft: #555555;
+  --t-hot: #c2141f;
+  --t-hot-l: #ff6f76;
+  --t-plus: #166a3a;
+  --t-plus-l: #6fd195;
+  --t-yellow: #ffe14d;
+  /* 荧光笔划过字的下半截 */
+  --t-marker: linear-gradient(transparent 58%, var(--t-yellow) 58% 92%, transparent 92%);
+  --t-num: 'Bangers', 'ZCOOL KuaiLe', 'Noto Sans SC', sans-serif;
+  --t-title: 'ZCOOL KuaiLe', 'Noto Sans SC', sans-serif;
+  --t-body: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  /* 网点 */
+  --t-dots: radial-gradient(rgba(20, 20, 20, 0.2) 1.1px, transparent 1.5px) 0 0 / 6px 6px;
+  --t-pop: 5px 5px 0 var(--t-dark);
+}
+
+/* 白纸的地方：字和强调色换成深的。团体赛那几页（.team-screen）没重画，留黑底 */
+:root[data-theme='manga'] .select-screen:not(.team-screen),
+:root[data-theme='manga'] .setup,
+:root[data-theme='manga'] .waits,
+:root[data-theme='manga'] .sel-more-menu {
+  color-scheme: light;
+  --ink: var(--t-dark);
+  --ink-quiet: var(--t-soft);
+  --gold: var(--t-hot);
+  color: var(--t-dark);
+}
+
+:root[data-theme='manga'] .select-screen:not(.team-screen) {
+  background: var(--t-bg);
+}
+
+/* 团体赛几页：黑底，桌布换成深灰 */
+:root[data-theme='manga'] .select-screen.team-screen {
+  --felt: #3a3a3a;
+  --felt-dark: #262626;
+  background: #1e1e1e;
+}
+
+:root[data-theme='manga'] .select-screen.team-screen h1 {
+  color: var(--t-yellow);
+  background: none;
+}
+
+:root[data-theme='manga'] .sel-main {
+  background: var(--t-bg);
+}
+
+:root[data-theme='manga'] .select-screen h1 {
+  display: inline-block;
+  font-weight: 400;
+  font-size: 42px;
+  letter-spacing: 6px;
+  color: var(--t-dark);
+  transform: rotate(-2deg);
+  transform-origin: left center;
+  background: var(--t-marker);
+}
+
+:root[data-theme='manga'] .select-screen h1::after {
+  content: '!!';
+  margin-left: 4px;
+  font-family: var(--t-num);
+  color: var(--t-hot);
+}
+
+@media (max-height: 500px) {
+  :root[data-theme='manga'] .select-screen h1 {
+    font-size: 26px;
+  }
+}
+
+:root[data-theme='manga'] .subtitle,
+:root[data-theme='manga'] .footnote {
+  color: var(--t-soft);
+}
+
+:root[data-theme='manga'] .sel-set,
+:root[data-theme='manga'] .sel-more summary,
+:root[data-theme='manga'] .school-pager button {
+  border: 2px solid var(--t-dark);
+  border-radius: 2px;
+  background: var(--t-paper);
+  color: var(--t-dark);
+  box-shadow: 3px 3px 0 var(--t-dark);
+}
+
+:root[data-theme='manga'] .sel-set:hover,
+:root[data-theme='manga'] .sel-more summary:hover,
+:root[data-theme='manga'] .school-pager button:hover {
+  background: var(--t-yellow);
+}
+
+:root[data-theme='manga'] .sel-set svg {
+  color: var(--t-hot);
+}
+
+:root[data-theme='manga'] .sel-more-menu {
+  border: 2px solid var(--t-dark);
+  border-radius: 2px;
+  background: var(--t-paper);
+  box-shadow: var(--t-pop);
+}
+
+:root[data-theme='manga'] .sel-more-menu button:hover {
+  background: var(--t-yellow);
+}
+
+:root[data-theme='manga'] .sel-modes {
+  border-bottom: 2px solid var(--t-dark);
+}
+
+:root[data-theme='manga'] .sel-modes > button {
+  font-family: var(--t-title);
+  font-weight: 400;
+  font-size: 20px;
+}
+
+:root[data-theme='manga'] .sel-modes > button.on {
+  border-bottom: 5px solid var(--t-hot);
+}
+
+:root[data-theme='manga'] .sel-modes > .sel-random {
+  border: 2px solid var(--t-dark);
+  border-radius: 2px;
+  background: var(--t-yellow);
+  color: var(--t-dark);
+  font-family: var(--t-body);
+  font-weight: 900;
+  font-size: 14px;
+  box-shadow: 3px 3px 0 var(--t-dark);
+}
+
+:root[data-theme='manga'] .school-tabs button {
+  border: 2px solid var(--t-dark);
+  border-radius: 2px;
+  background: var(--t-paper);
+  color: var(--t-dark);
+  font-weight: 700;
+}
+
+:root[data-theme='manga'] .school-tabs button.on {
+  background: var(--t-dark);
+  color: #fff;
+  box-shadow: 3px 3px 0 var(--t-hot);
+}
+
+:root[data-theme='manga'] .school-head {
+  border-bottom: 2px solid var(--t-dark);
+}
+
+:root[data-theme='manga'] .school-head b {
+  font-family: var(--t-title);
+  font-weight: 400;
+  font-size: 26px;
+  color: var(--t-dark);
+}
+
+/* 角色卡是一格格分镜：黑粗框、硬阴影、错落地歪一点 */
+:root[data-theme='manga'] .char-card {
+  overflow: hidden;
+  border: 3px solid var(--t-dark);
+  border-radius: 2px;
+  background: var(--t-paper);
+  box-shadow: var(--t-pop);
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+
+:root[data-theme='manga'] .char-card:nth-child(odd) {
+  transform: rotate(-1.2deg);
+}
+
+:root[data-theme='manga'] .char-card:nth-child(even) {
+  transform: rotate(1deg) translateY(4px);
+}
+
+:root[data-theme='manga'] .char-card .char-portrait {
+  bottom: 50px;
+  padding-bottom: 0;
+  background: var(--t-dots), linear-gradient(170deg, color-mix(in srgb, var(--c) 40%, white), #fff);
+  border-bottom: 3px solid var(--t-dark);
+  color: var(--t-dark);
+  font-family: var(--t-title);
+  font-weight: 400;
+}
+
+:root[data-theme='manga'] .char-card .char-name {
+  height: 50px;
+  padding: 5px 2px;
+  color: var(--t-dark);
+  background: var(--t-paper);
+  font-weight: 900;
+}
+
+:root[data-theme='manga'] .char-card .char-name small {
+  color: var(--t-hot);
+  font-weight: 700;
+}
+
+:root[data-theme='manga'] .char-cost {
+  border: 2px solid var(--t-dark);
+  border-radius: 50%;
+  background: var(--t-yellow);
+  color: var(--t-dark);
+  font-family: var(--t-num);
+  font-size: 16px;
+  line-height: 19px;
+  letter-spacing: 1px;
+}
+
+:root[data-theme='manga'] .char-card:hover,
+:root[data-theme='manga'] .char-card.armed {
+  transform: rotate(0) translate(-2px, -3px);
+  box-shadow: 8px 8px 0 var(--t-hot);
+}
+
+@media (max-height: 500px) {
+  :root[data-theme='manga'] .char-card .char-portrait {
+    bottom: 38px;
+  }
+
+  :root[data-theme='manga'] .char-card .char-name {
+    height: 38px;
+    padding: 2px 1px;
+  }
+}
+
+/* 立绘面板：集中线 */
+:root[data-theme='manga'] .char-tip {
+  background:
+    radial-gradient(circle at 50% 42%, #fff 0 22%, transparent 48%),
+    repeating-conic-gradient(from 0deg at 50% 42%, rgba(18, 18, 18, 0.85) 0 0.6deg, transparent 0.6deg 4deg),
+    #fff;
+  border-right: 4px solid var(--t-dark);
+}
+
+:root[data-theme='manga'] .char-tip .hero-art span {
+  color: var(--t-dark);
+  font-family: var(--t-title);
+  font-weight: 400;
+  -webkit-text-stroke: 3px var(--t-dark);
+  -webkit-text-fill-color: color-mix(in srgb, var(--c) 60%, white);
+}
+
+:root[data-theme='manga'] .char-tip .hero-art img {
+  filter: drop-shadow(3px 0 0 #121212) drop-shadow(-3px 0 0 #121212) drop-shadow(0 3px 0 #121212) drop-shadow(0 -3px 0 #121212);
+}
+
+:root[data-theme='manga'] .hero-plate {
+  border: 3px solid var(--t-dark);
+  border-radius: 2px;
+  background: #fff;
+  color: var(--t-dark);
+  box-shadow: 6px 6px 0 var(--t-dark);
+  transform: rotate(-1deg);
+}
+
+:root[data-theme='manga'] .char-tip .char-name {
+  align-self: flex-start;
+  font-family: var(--t-title);
+  font-weight: 400;
+  letter-spacing: 2px;
+  background: var(--t-marker);
+}
+
+:root[data-theme='manga'] .char-tip .char-school {
+  color: var(--t-dark);
+  font-weight: 900;
+}
+
+:root[data-theme='manga'] .char-tip .char-school span {
+  color: var(--t-soft);
+  opacity: 1;
+}
+
+:root[data-theme='manga'] .char-tip .char-ability {
+  display: inline-block;
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 0 8px;
+  background: var(--t-dark);
+  color: #fff;
+  font-weight: 900;
+}
+
+:root[data-theme='manga'] .char-tip .char-desc {
+  margin-top: 6px;
+  color: var(--t-mid);
+}
+
+:root[data-theme='manga'] .hero-more {
+  color: var(--t-hot);
+  font-weight: 700;
+}
+
+:root[data-theme='manga'] .hero-cost {
+  border: 2px solid var(--t-dark);
+  background: var(--t-yellow);
+  color: var(--t-dark);
+  font-family: var(--t-num);
+}
+
+:root[data-theme='manga'] .hero-go {
+  border: 3px solid var(--t-dark);
+  border-radius: 2px;
+  background: var(--t-hot);
+  color: #fff;
+  font-family: var(--t-title);
+  font-weight: 400;
+  font-size: 24px;
+  letter-spacing: 4px;
+  box-shadow: 4px 4px 0 var(--t-dark);
+}
+
+:root[data-theme='manga'] .hero-go:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 6px 6px 0 var(--t-dark);
+}
+
+:root[data-theme='manga'] .hero-rules {
+  border: 2px solid var(--t-dark);
+  border-radius: 2px;
+  color: var(--t-dark);
+  font-weight: 700;
+}
+
+:root[data-theme='manga'] .hero-rules:hover {
+  background: var(--t-yellow);
+}
+
+/* 2D 牌桌中间：白纸黑框 */
+:root[data-theme='manga'] .center {
+  --ink: var(--t-dark);
+  --ink-quiet: var(--t-soft);
+  --gold: var(--t-hot);
+  color: var(--t-dark);
+  border: 3px solid var(--t-dark);
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: var(--t-pop);
+}
+
+:root[data-theme='manga'] .center .score .wind {
+  color: color-mix(in srgb, var(--c) 45%, #1a1a1a);
+  filter: none;
+}
+
+:root[data-theme='manga'] .center .kan-peek {
+  color: var(--t-hot);
+}
+
+/* 对局：头像是粗黑框分镜，名字放在对白框里 */
+:root[data-theme='manga'] .seat-frame .portrait {
+  border: 3px solid var(--t-dark);
+  border-radius: 2px;
+  background: var(--t-dots), linear-gradient(170deg, color-mix(in srgb, var(--c) 45%, white), #fff);
+  color: var(--t-dark);
+  text-shadow: none;
+  box-shadow: var(--t-pop);
+}
+
+:root[data-theme='manga'] .seat-frame.active .portrait {
+  border-color: var(--t-dark);
+  box-shadow: 5px 5px 0 var(--t-hot);
+}
+
+:root[data-theme='manga'] .seat-frame .wind {
+  border: 2px solid var(--t-dark);
+  background: var(--t-yellow);
+  color: var(--t-dark);
+  font-weight: 900;
+}
+
+:root[data-theme='manga'] .seat-info {
+  position: relative;
+  overflow: visible;
+  margin-top: 12px;
+  border: 2.5px solid var(--t-dark);
+  border-radius: 50% / 46%;
+  background: #fff;
+  color: var(--t-dark);
+  font-weight: 900;
+  box-shadow: 3px 3px 0 var(--t-dark);
+}
+
+/* 对白框的小尾巴，指向头像 */
+:root[data-theme='manga'] .seat-info::before {
+  content: '';
+  position: absolute;
+  left: 32%;
+  top: -10px;
+  width: 12px;
+  height: 10px;
+  background: var(--t-dark);
+  clip-path: polygon(0 100%, 30% 0, 100% 100%);
+}
+
+:root[data-theme='manga'] .seat-info::after {
+  content: '';
+  position: absolute;
+  left: calc(32% + 3px);
+  top: -5px;
+  width: 7px;
+  height: 7px;
+  background: #fff;
+  clip-path: polygon(0 100%, 30% 0, 100% 100%);
+}
+
+:root[data-theme='manga'] .seat-frame.active .seat-info {
+  background: var(--t-yellow);
+  color: var(--t-dark);
+}
+
+:root[data-theme='manga'] .seat-frame.active .seat-info::after {
+  background: var(--t-yellow);
+}
+
+:root[data-theme='manga'] .act {
+  border: 3px solid var(--t-dark);
+  border-radius: 2px;
+  background: #fff;
+  color: var(--t-dark);
+  font-weight: 900;
+  box-shadow: 4px 4px 0 var(--t-dark);
+}
+
+:root[data-theme='manga'] .act:hover {
+  filter: none;
+  background: var(--t-yellow);
+}
+
+/* 荣和、自摸：爆炸框 */
+:root[data-theme='manga'] .act.ron,
+:root[data-theme='manga'] .act.tsumo {
+  padding: 18px 30px;
+  border: none;
+  background: var(--t-hot);
+  color: #fff;
+  font-family: var(--t-title);
+  font-weight: 400;
+  font-size: 24px;
+  box-shadow: none;
+  clip-path: polygon(50% 0, 60% 18%, 80% 4%, 77% 26%, 100% 22%, 86% 42%, 100% 56%, 82% 64%, 92% 86%, 70% 78%, 62% 100%, 50% 82%, 36% 100%, 30% 78%, 8% 88%, 18% 64%, 0 54%, 16% 42%, 2% 20%, 24% 24%, 22% 2%, 40% 16%);
+  filter: drop-shadow(3px 3px 0 #141414);
+}
+
+:root[data-theme='manga'] .act.ron:hover,
+:root[data-theme='manga'] .act.tsumo:hover {
+  background: #d81e2c;
+}
+
+:root[data-theme='manga'] .act.riichi {
+  background: var(--t-dark);
+  color: #fff;
+  box-shadow: 4px 4px 0 var(--t-hot);
+}
+
+:root[data-theme='manga'] .act.riichi.on {
+  outline: 3px solid var(--t-hot);
+}
+
+:root[data-theme='manga'] .act.pass {
+  background: #e9e7e1;
+  color: var(--t-mid);
+}
+
+:root[data-theme='manga'] .waits {
+  border: 3px solid var(--t-dark);
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: var(--t-pop);
+}
+
+:root[data-theme='manga'] .waits-title {
+  font-weight: 900;
+}
+
+:root[data-theme='manga'] .wait-han.ron,
+:root[data-theme='manga'] .wait-pts {
+  color: var(--t-hot);
+}
+
+:root[data-theme='manga'] .wait-han.tsumo,
+:root[data-theme='manga'] .wait-wall {
+  color: var(--t-plus);
+}
+
+:root[data-theme='manga'] .hud .hint,
+:root[data-theme='manga'] .table .hint {
+  padding: 1px 10px;
+  border: 2px solid var(--t-dark);
+  background: #fff;
+  color: var(--t-dark);
+  font-weight: 900;
+  box-shadow: 3px 3px 0 var(--t-dark);
+}
+
+:root[data-theme='manga'] .auto-btn {
+  border: 2px solid var(--t-dark);
+  border-radius: 2px;
+  background: #fff;
+  color: var(--t-dark);
+  box-shadow: 3px 3px 0 var(--t-dark);
+}
+
+:root[data-theme='manga'] .auto-btn.on {
+  background: var(--t-yellow);
+  border-color: var(--t-dark);
+  box-shadow: 3px 3px 0 var(--t-hot);
+}
+
+:root[data-theme='manga'] .ability-panel,
+:root[data-theme='manga'] .nameplate {
+  border: 2px solid #fff;
+  border-radius: 2px;
+  background: rgba(20, 20, 20, 0.94);
+  box-shadow: 4px 4px 0 rgba(20, 20, 20, 0.35);
+}
+
+:root[data-theme='manga'] .modal {
+  background: var(--t-dots), rgba(251, 250, 245, 0.6);
+}
+
+:root[data-theme='manga'] .result {
+  border: 4px solid #fff;
+  border-radius: 2px;
+  background: var(--t-dark);
+  box-shadow: 0 0 0 3px var(--t-dark), 12px 12px 0 var(--t-hot);
+}
+
+:root[data-theme='manga'] .result h2 {
+  font-family: var(--t-title);
+  font-weight: 400;
+  font-size: 34px;
+  color: var(--t-yellow);
+}
+
+:root[data-theme='manga'] .summary {
+  font-family: var(--t-num), var(--t-title);
+  font-size: 30px;
+  letter-spacing: 1px;
+  color: #fff;
+}
+
+:root[data-theme='manga'] .yaku,
+:root[data-theme='manga'] .trace {
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+:root[data-theme='manga'] .result .ura,
+:root[data-theme='manga'] .result .pd-sub,
+:root[data-theme='manga'] .trace-turn {
+  color: var(--ink-quiet);
+}
+
+:root[data-theme='manga'] .delta .plus,
+:root[data-theme='manga'] .rank-row .plus {
+  color: var(--t-plus-l);
+}
+
+:root[data-theme='manga'] .delta .minus,
+:root[data-theme='manga'] .rank-row .minus {
+  color: var(--t-hot-l);
+}
+
+:root[data-theme='manga'] .rank-row {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+:root[data-theme='manga'] .primary {
+  border: 3px solid var(--t-dark);
+  border-radius: 2px;
+  background: var(--t-hot);
+  color: #fff;
+  font-family: var(--t-title);
+  font-weight: 400;
+  font-size: 22px;
+  box-shadow: 4px 4px 0 var(--t-dark);
+}
+
+/* 黑底上的主按钮：黄底黑字 */
+:root[data-theme='manga'] .result .primary,
+:root[data-theme='manga'] .team-screen .primary {
+  border-color: #fff;
+  background: var(--t-yellow);
+  color: var(--t-dark);
+  box-shadow: 4px 4px 0 var(--t-hot);
+}
+
+:root[data-theme='manga'] .win-art {
+  border: 3px solid #fff;
+  border-radius: 2px;
+}
+
+:root[data-theme='manga'] .rbn-band {
+  border-top: 4px solid var(--t-dark);
+  border-bottom: 4px solid var(--t-dark);
+  background: repeating-linear-gradient(90deg, #fff 0 3px, transparent 3px 7px), #fff;
+  color: var(--t-dark);
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+:root[data-theme='manga'] .rbn-main {
+  font-family: var(--t-title);
+  font-weight: 400;
+  color: var(--t-dark);
+  text-shadow: none;
+  background: var(--t-marker);
+}
+
+:root[data-theme='manga'] .rbn-sub {
+  font-weight: 900;
+  color: var(--t-hot);
+}
+
+:root[data-theme='manga'] .setup {
+  border: 4px solid var(--t-dark);
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 10px 10px 0 var(--t-dark);
+  --set-name: var(--t-dark);
+  --set-quiet: var(--t-soft);
+  --set-line: var(--t-dark);
+  --set-row: rgba(20, 20, 20, 0.15);
+  --set-btn: #fff;
+  --set-btn-line: var(--t-dark);
+  --set-field: #fff;
+}
+
+:root[data-theme='manga'] .setup h2 {
+  font-family: var(--t-title);
+  font-weight: 400;
+  font-size: 28px;
+}
+
+:root[data-theme='manga'] .setup-opts button,
+:root[data-theme='manga'] .setup-select,
+:root[data-theme='manga'] .setup-input,
+:root[data-theme='manga'] .setup-actions button {
+  border-width: 2px;
+  border-radius: 2px;
+}
+
+:root[data-theme='manga'] .setup-opts button.on,
+:root[data-theme='manga'] .setup-actions .primary {
+  border-color: var(--t-dark);
+  background: var(--t-dark);
+  color: #fff;
+  box-shadow: 3px 3px 0 var(--t-hot);
+}
+
+:root[data-theme='manga'] .set-x:hover {
+  background: var(--t-yellow);
+}
+
+/* ======================================================================
+   G 复古街机
+   ====================================================================== */
+
+:root[data-theme='arcade'] {
+  /* 靛蓝底、金黄主色；粉只给“出场”“和牌”这种最要紧的按钮，青只给小字说明 */
+  --gold: #ffd23f;
+  --ink: #f6f5ff;
+  --ink-quiet: #b0abe0;
+  --felt: #221e52;
+  --felt-dark: #17143a;
+  --tile-back: #e0a82e;
+  --t-bg: #0d0b1e;
+  --t-panel: #17143a;
+  --t-panel-2: #221e52;
+  --t-line: #4a43a8;
+  --t-hot: #ff4f81;
+  --t-cyan: #3ad4f0;
+  --t-on-bright: #0d0b1e;
+  --t-plus: #6cf58a;
+  --t-num: 'Press Start 2P', 'ZCOOL QingKe HuangYou', monospace;
+  /* 像素味的标题字只给大标题用；名字、按钮、说明都用正文字体，不然小字认不出来 */
+  --t-title: 'ZCOOL QingKe HuangYou', 'Noto Sans SC', sans-serif;
+  --t-body: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --t-px-c: #f6f5ff;
+}
+
+/* 像素描边：上下左右各挪 4px 的硬边，四角缺一格，再加一道往下的黑影。
+   颜色 --t-px-c 每个元素自己能换，所以 --t-px 要在每个元素上重新算（写在 :root 上就只按根上的颜色算一次） */
+:root[data-theme='arcade'] * {
+  --t-px: 0 -4px 0 0 var(--t-px-c), 0 4px 0 0 var(--t-px-c), -4px 0 0 0 var(--t-px-c), 4px 0 0 0 var(--t-px-c), 0 8px 0 0 rgba(0, 0, 0, 0.55);
+}
+
+:root[data-theme='arcade'] .select-screen {
+  position: relative;
+  background:
+    repeating-linear-gradient(transparent 0 3px, rgba(0, 0, 0, 0.16) 3px 4px),
+    radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(0, 0, 0, 0.5)),
+    linear-gradient(#0d0b1e, #17143a);
+}
+
+:root[data-theme='arcade'] .select-screen h1 {
+  font-weight: 400;
+  font-size: 40px;
+  letter-spacing: 6px;
+  color: var(--gold);
+  text-shadow: 4px 4px 0 rgba(0, 0, 0, 0.65);
+}
+
+:root[data-theme='arcade'] .select-screen h1::after {
+  content: 'INSERT COIN';
+  margin-left: 18px;
+  font: 400 11px var(--t-num);
+  letter-spacing: 1px;
+  color: #fff;
+  text-shadow: none;
+  vertical-align: 10px;
+  animation: arcade-blink 1.1s steps(1) infinite;
+}
+
+@keyframes arcade-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (max-height: 500px) {
+  :root[data-theme='arcade'] .select-screen h1 {
+    font-size: 24px;
+    text-shadow: 3px 3px 0 rgba(0, 0, 0, 0.65);
+  }
+
+  :root[data-theme='arcade'] .select-screen h1::after {
+    display: none;
+  }
+}
+
+:root[data-theme='arcade'] .subtitle,
+:root[data-theme='arcade'] .footnote {
+  color: var(--ink-quiet);
+}
+
+:root[data-theme='arcade'] .sel-set,
+:root[data-theme='arcade'] .sel-more summary,
+:root[data-theme='arcade'] .school-pager button {
+  border: none;
+  border-radius: 0;
+  background: var(--t-panel);
+  box-shadow: var(--t-px);
+  --t-px-c: #6a63c0;
+}
+
+:root[data-theme='arcade'] .sel-set:hover,
+:root[data-theme='arcade'] .sel-more summary:hover,
+:root[data-theme='arcade'] .school-pager button:hover {
+  background: var(--t-panel-2);
+  --t-px-c: var(--gold);
+}
+
+:root[data-theme='arcade'] .sel-more-menu {
+  border: none;
+  border-radius: 0;
+  background: var(--t-panel);
+  box-shadow: var(--t-px);
+}
+
+:root[data-theme='arcade'] .sel-modes {
+  border-bottom: 4px solid var(--t-line);
+}
+
+:root[data-theme='arcade'] .sel-modes > button {
+  font-weight: 900;
+}
+
+:root[data-theme='arcade'] .sel-modes > button.on {
+  margin-bottom: -4px;
+  border-bottom: 4px solid var(--gold);
+  color: var(--gold);
+}
+
+:root[data-theme='arcade'] .sel-modes > button.on::before {
+  content: '▶';
+  margin-right: 6px;
+  font-size: 13px;
+  animation: arcade-blink 0.8s steps(1) infinite;
+}
+
+:root[data-theme='arcade'] .sel-modes > .sel-random {
+  border: none;
+  border-radius: 0;
+  background: var(--gold);
+  color: var(--t-on-bright);
+  box-shadow: var(--t-px);
+  --t-px-c: #fff;
+}
+
+:root[data-theme='arcade'] .school-tabs {
+  gap: 10px;
+}
+
+:root[data-theme='arcade'] .school-tabs button {
+  border: none;
+  border-radius: 0;
+  background: var(--t-panel);
+  box-shadow: 0 0 0 2px var(--t-line);
+  font-weight: 700;
+}
+
+:root[data-theme='arcade'] .school-tabs button.on {
+  background: var(--gold);
+  color: var(--t-on-bright);
+  box-shadow: 0 0 0 2px #fff, 4px 4px 0 2px rgba(0, 0, 0, 0.6);
+}
+
+:root[data-theme='arcade'] .school-head {
+  border-bottom: 4px dashed var(--t-line);
+}
+
+:root[data-theme='arcade'] .school-head b {
+  font-family: var(--t-body);
+  font-weight: 900;
+  color: #fff;
+}
+
+:root[data-theme='arcade'] .school-head b::before {
+  content: '';
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 10px;
+  background: var(--s);
+  box-shadow: 0 0 0 2px #fff;
+}
+
+/* 角色卡：像素框，选中时外面一圈黄框闪 */
+:root[data-theme='arcade'] .char-card {
+  border: none;
+  border-radius: 0;
+  overflow: visible;
+  background: var(--t-panel);
+  box-shadow: var(--t-px);
+  --t-px-c: #4a43a8;
+  image-rendering: pixelated;
+}
+
+:root[data-theme='arcade'] .char-card .char-portrait {
+  bottom: 46px;
+  padding-bottom: 0;
+  overflow: hidden;
+  background:
+    linear-gradient(rgba(0, 0, 0, 0.18) 50%, transparent 50%) 0 0 / 100% 4px,
+    linear-gradient(170deg, color-mix(in srgb, var(--c) 60%, #0d0b1e), #0d0b1e);
+  color: color-mix(in srgb, var(--c) 35%, white);
+  font-family: var(--t-title);
+  font-weight: 400;
+}
+
+:root[data-theme='arcade'] .char-card .char-name {
+  height: 46px;
+  padding: 5px 2px;
+  background: #0d0b1e;
+  border-top: 4px solid var(--c);
+}
+
+:root[data-theme='arcade'] .char-card .char-name small {
+  color: var(--gold);
+  font-family: var(--t-body);
+  font-weight: 700;
+}
+
+:root[data-theme='arcade'] .char-cost {
+  border-radius: 0;
+  background: #0d0b1e;
+  color: var(--gold);
+  font-family: var(--t-num);
+  font-size: 11px;
+  box-shadow: 0 0 0 2px var(--gold);
+}
+
+:root[data-theme='arcade'] .char-card:hover,
+:root[data-theme='arcade'] .char-card.armed {
+  --t-px-c: var(--gold);
+  transform: translateY(-4px);
+}
+
+:root[data-theme='arcade'] .char-card.armed::before {
+  content: '1P';
+  position: absolute;
+  z-index: 3;
+  right: 4px;
+  top: -14px;
+  padding: 3px 4px;
+  background: var(--t-hot);
+  color: var(--t-on-bright);
+  font: 400 10px var(--t-num);
+  animation: arcade-blink 0.9s steps(1) infinite;
+}
+
+@media (max-height: 500px) {
+  :root[data-theme='arcade'] .char-card .char-portrait {
+    bottom: 36px;
+  }
+
+  :root[data-theme='arcade'] .char-card .char-name {
+    height: 36px;
+    padding: 2px 1px;
+  }
+}
+
+:root[data-theme='arcade'] .char-tip {
+  background:
+    linear-gradient(rgba(0, 0, 0, 0.2) 50%, transparent 50%) 0 0 / 100% 4px,
+    linear-gradient(180deg, color-mix(in srgb, var(--c) 42%, #0d0b1e), #0d0b1e 75%);
+  border-right: 4px solid var(--t-line);
+}
+
+:root[data-theme='arcade'] .char-tip .hero-art span {
+  color: color-mix(in srgb, var(--c) 45%, white);
+  font-family: var(--t-title);
+  font-weight: 400;
+  text-shadow: 8px 8px 0 rgba(0, 0, 0, 0.5);
+}
+
+:root[data-theme='arcade'] .char-tip .hero-art img {
+  filter: drop-shadow(6px 6px 0 rgba(0, 0, 0, 0.55));
+}
+
+:root[data-theme='arcade'] .hero-plate {
+  margin: 4px;
+  background: rgba(13, 11, 30, 0.96);
+  box-shadow: var(--t-px);
+}
+
+:root[data-theme='arcade'] .char-tip .char-name {
+  font-family: var(--t-body);
+  font-weight: 900;
+  letter-spacing: 2px;
+  color: #fff;
+}
+
+:root[data-theme='arcade'] .char-tip .char-school {
+  color: var(--t-cyan);
+  font-weight: 700;
+}
+
+:root[data-theme='arcade'] .char-tip .char-ability {
+  color: var(--gold);
+  font-weight: 900;
+}
+
+:root[data-theme='arcade'] .char-tip .char-ability::before {
+  content: '★ ';
+}
+
+:root[data-theme='arcade'] .char-tip .char-desc {
+  color: #d3d0f2;
+}
+
+:root[data-theme='arcade'] .hero-more {
+  color: var(--t-cyan);
+}
+
+:root[data-theme='arcade'] .hero-cost {
+  border-radius: 0;
+  background: var(--gold);
+  color: var(--t-on-bright);
+  font-family: var(--t-num);
+  font-size: 15px;
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.6);
+}
+
+:root[data-theme='arcade'] .hero-go {
+  border: none;
+  border-radius: 0;
+  background: var(--t-hot);
+  color: var(--t-on-bright);
+  font-family: var(--t-title);
+  font-weight: 400;
+  font-size: 24px;
+  letter-spacing: 6px;
+  box-shadow: var(--t-px);
+  --t-px-c: #fff;
+}
+
+:root[data-theme='arcade'] .hero-go:hover {
+  background: #ff7fa3;
+}
+
+:root[data-theme='arcade'] .hero-rules {
+  border: none;
+  border-radius: 0;
+  color: var(--t-cyan);
+  box-shadow: 0 0 0 2px var(--t-line);
+}
+
+/* 对局：头像像素框，名牌是游戏里的血条牌子 */
+:root[data-theme='arcade'] .seat-frame .portrait {
+  border: none;
+  border-radius: 0;
+  background:
+    linear-gradient(rgba(0, 0, 0, 0.18) 50%, transparent 50%) 0 0 / 100% 4px,
+    linear-gradient(170deg, color-mix(in srgb, var(--c) 60%, #0d0b1e), #0d0b1e);
+  box-shadow: var(--t-px);
+  --t-px-c: #f6f5ff;
+  font-family: var(--t-title);
+  font-weight: 400;
+}
+
+:root[data-theme='arcade'] .seat-frame.active .portrait {
+  --t-px-c: var(--gold);
+  box-shadow: var(--t-px), 0 0 0 8px rgba(255, 210, 63, 0.25);
+}
+
+:root[data-theme='arcade'] .seat-frame .wind {
+  border: none;
+  border-radius: 0;
+  background: var(--gold);
+  color: var(--t-on-bright);
+  box-shadow: 0 0 0 2px #0d0b1e;
+}
+
+:root[data-theme='arcade'] .seat-info {
+  margin-top: 10px;
+  border: none;
+  border-radius: 0;
+  background: #0d0b1e;
+  letter-spacing: 1px;
+  box-shadow: 0 0 0 2px var(--c), 4px 4px 0 2px rgba(0, 0, 0, 0.6);
+}
+
+:root[data-theme='arcade'] .seat-frame.active .seat-info {
+  color: var(--t-on-bright);
+  background: var(--gold);
+  box-shadow: 0 0 0 2px #fff, 4px 4px 0 2px rgba(0, 0, 0, 0.6);
+}
+
+:root[data-theme='arcade'] .act {
+  border: none;
+  border-radius: 0;
+  background: var(--t-panel-2);
+  color: #fff;
+  font-weight: 900;
+  font-size: 19px;
+  box-shadow: var(--t-px);
+  --t-px-c: #f6f5ff;
+}
+
+:root[data-theme='arcade'] .act:active {
+  transform: translateY(4px);
+}
+
+:root[data-theme='arcade'] .act.ron,
+:root[data-theme='arcade'] .act.tsumo {
+  background: var(--t-hot);
+  color: var(--t-on-bright);
+  font-family: var(--t-title);
+  font-weight: 400;
+  font-size: 24px;
+}
+
+:root[data-theme='arcade'] .act.riichi {
+  background: var(--gold);
+  color: var(--t-on-bright);
+}
+
+:root[data-theme='arcade'] .act.riichi.on {
+  outline: none;
+  --t-px-c: var(--t-hot);
+}
+
+:root[data-theme='arcade'] .act.chi,
+:root[data-theme='arcade'] .act.pon,
+:root[data-theme='arcade'] .act.daiminkan,
+:root[data-theme='arcade'] .act.ankan,
+:root[data-theme='arcade'] .act.kakan {
+  --t-px-c: var(--t-cyan);
+}
+
+:root[data-theme='arcade'] .act.pass {
+  background: var(--t-panel);
+  color: #d3d0f2;
+  --t-px-c: #6a63c0;
+}
+
+:root[data-theme='arcade'] .waits {
+  border: none;
+  border-radius: 0;
+  background: rgba(13, 11, 30, 0.96);
+  box-shadow: var(--t-px);
+  --t-px-c: var(--gold);
+}
+
+:root[data-theme='arcade'] .waits-title {
+  font-weight: 900;
+  color: var(--gold);
+}
+
+:root[data-theme='arcade'] .wait-han.ron,
+:root[data-theme='arcade'] .wait-pts {
+  color: var(--gold);
+}
+
+:root[data-theme='arcade'] .wait-han.tsumo,
+:root[data-theme='arcade'] .wait-wall {
+  color: var(--t-plus);
+}
+
+:root[data-theme='arcade'] .hud .hint {
+  padding: 2px 12px;
+  background: rgba(13, 11, 30, 0.88);
+  color: #fff;
+  font-weight: 700;
+  text-shadow: none;
+  box-shadow: 0 0 0 2px var(--t-line);
+}
+
+:root[data-theme='arcade'] .auto-btn {
+  border: none;
+  border-radius: 0;
+  background: var(--t-panel);
+  font-weight: 900;
+  box-shadow: 0 0 0 3px #6a63c0;
+}
+
+:root[data-theme='arcade'] .auto-btn.on {
+  background: var(--gold);
+  color: var(--t-on-bright);
+  box-shadow: 0 0 0 3px #fff;
+}
+
+:root[data-theme='arcade'] .ability-panel,
+:root[data-theme='arcade'] .nameplate {
+  border: none;
+  border-radius: 0;
+  background: rgba(13, 11, 30, 0.95);
+  box-shadow: 0 0 0 3px var(--t-line);
+}
+
+
+:root[data-theme='arcade'] .center {
+  border: none;
+  border-radius: 0;
+  background: rgba(13, 11, 30, 0.94);
+  box-shadow: 0 0 0 4px var(--t-line);
+}
+
+:root[data-theme='arcade'] .center .round {
+  font-weight: 900;
+}
+
+:root[data-theme='arcade'] .modal {
+  background: repeating-linear-gradient(transparent 0 3px, rgba(0, 0, 0, 0.25) 3px 4px), rgba(13, 11, 30, 0.8);
+}
+
+:root[data-theme='arcade'] .result {
+  border: none;
+  border-radius: 0;
+  background: #110e2c;
+  box-shadow: var(--t-px), 0 0 0 12px rgba(0, 0, 0, 0.35);
+}
+
+:root[data-theme='arcade'] .result h2 {
+  font-family: var(--t-title);
+  font-weight: 400;
+  font-size: 32px;
+  color: var(--gold);
+  text-shadow: 4px 4px 0 rgba(0, 0, 0, 0.65);
+}
+
+:root[data-theme='arcade'] .summary {
+  font-family: var(--t-body);
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1.6;
+  color: #fff;
+}
+
+:root[data-theme='arcade'] .delta .plus,
+:root[data-theme='arcade'] .rank-row .plus {
+  color: var(--t-plus);
+}
+
+:root[data-theme='arcade'] .delta .minus,
+:root[data-theme='arcade'] .rank-row .minus {
+  color: #ff7fa3;
+}
+
+:root[data-theme='arcade'] .primary {
+  border-radius: 0;
+  background: var(--gold);
+  color: var(--t-on-bright);
+  font-family: var(--t-title);
+  font-weight: 400;
+  font-size: 22px;
+  letter-spacing: 4px;
+  box-shadow: var(--t-px);
+  --t-px-c: #fff;
+}
+
+:root[data-theme='arcade'] .win-art {
+  border-radius: 0;
+  image-rendering: pixelated;
+}
+
+:root[data-theme='arcade'] .rbn-band {
+  border-top: 4px solid var(--gold);
+  border-bottom: 4px solid var(--gold);
+  background: rgba(13, 11, 30, 0.94);
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+:root[data-theme='arcade'] .rbn-main {
+  font-family: var(--t-title);
+  font-weight: 400;
+  color: var(--gold);
+  text-shadow: 5px 5px 0 rgba(0, 0, 0, 0.65);
+}
+
+:root[data-theme='arcade'] .rbn-sub {
+  font-family: var(--t-body);
+  font-weight: 900;
+  font-size: clamp(11px, 2.6vh, 18px);
+  color: #fff;
+}
+
+:root[data-theme='arcade'] .setup {
+  border: none;
+  border-radius: 0;
+  background: #110e2c;
+  box-shadow: var(--t-px), 0 0 0 12px rgba(0, 0, 0, 0.35);
+  --set-quiet: var(--ink-quiet);
+  --set-line: var(--t-line);
+  --set-row: rgba(140, 134, 201, 0.18);
+  --set-btn: var(--t-panel);
+  --set-btn-line: #6a63c0;
+  --set-field: #0d0b1e;
+}
+
+:root[data-theme='arcade'] .setup h2 {
+  font-family: var(--t-title);
+  font-weight: 400;
+  font-size: 26px;
+  color: var(--gold);
+  text-shadow: 3px 3px 0 rgba(0, 0, 0, 0.65);
+}
+
+:root[data-theme='arcade'] .set-sec {
+  font-weight: 900;
+  color: var(--t-cyan);
+}
+
+:root[data-theme='arcade'] .setup-opts button,
+:root[data-theme='arcade'] .setup-select,
+:root[data-theme='arcade'] .setup-input,
+:root[data-theme='arcade'] .setup-actions button {
+  border-radius: 0;
+}
+
+:root[data-theme='arcade'] .setup-opts button.on,
+:root[data-theme='arcade'] .setup-actions .primary {
+  border-color: #fff;
+  background: var(--gold);
+  color: var(--t-on-bright);
+}
+
+/* 动画少一点的设置：街机的闪烁字停下来 */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme='arcade'] .select-screen h1::after,
+  :root[data-theme='arcade'] .sel-modes > button.on::before,
+  :root[data-theme='arcade'] .char-card.armed::before {
+    animation: none;
+  }
+}
+
+/* ======================================================================
+   四套共用：对比度检查查出来的漏
+   游戏本身的界面里有几处字太淡，或者白字压在亮色上，换哪套皮肤都看不清，这里一并补上
+   ====================================================================== */
+
+/* 团体赛选人：队名牌是白字压队色，黄队、绿队的看不清，把底色压暗一档 */
+:root:is([data-theme='porcelain'], [data-theme='neon'], [data-theme='manga'], [data-theme='arcade']) .tmd-lab {
+  background: color-mix(in srgb, var(--t) 60%, #000);
+}
+
+:root:is([data-theme='porcelain'], [data-theme='neon'], [data-theme='manga'], [data-theme='arcade']) .tmd-sum {
+  opacity: 1;
+}
+
+/* 牌桌右边“理、和、鸣、切”四个小开关：关着的那几个原来只有三成半的白 */
+:root:is([data-theme='porcelain'], [data-theme='neon'], [data-theme='manga'], [data-theme='arcade']) .assist-bar button:not(.on) {
+  background: rgba(14, 20, 28, 0.92);
+  color: rgba(255, 255, 255, 0.74);
+}
+
+/* 高校页签上的人数 */
+:root:is([data-theme='porcelain'], [data-theme='neon'], [data-theme='manga'], [data-theme='arcade']) .school-tabs button small {
+  opacity: 0.85;
+}
+
+/* 团体赛选人：已经被选走的牌上斜着的“某队”小牌子，同样把队色压暗；每档标题后面的小字用正文色 */
+:root:is([data-theme='porcelain'], [data-theme='neon'], [data-theme='manga'], [data-theme='arcade']) .tmd-tag {
+  background: color-mix(in srgb, var(--t) 55%, #000);
+}
+
+:root:is([data-theme='porcelain'], [data-theme='neon'], [data-theme='manga'], [data-theme='arcade']) .tmd-pool-head span {
+  color: var(--ink);
+}
+
+:root:is([data-theme='porcelain'], [data-theme='neon'], [data-theme='manga'], [data-theme='arcade']) .tmd-tile.back {
+  color: #fff;
+}
+
+/* 街机的牌背是金色，上面的名字用深色 */
+:root[data-theme='arcade'] .tmd-tile.back {
+  color: var(--t-on-bright);
+}
+
+/* 平面牌桌左上的能力说明：能力名跟着角色色走，遇到深色角色就看不清，统一提亮 */
+:root:is([data-theme='porcelain'], [data-theme='neon'], [data-theme='manga'], [data-theme='arcade']) .ability-panel .ab-name {
+  color: color-mix(in srgb, var(--c) 45%, #fff);
+  filter: none;
+}
+
+/* 平面牌桌中间四家的风位字：深色底的两套同样提亮（浅色底的白瓷、漫画在各自那段里压暗） */
+:root:is([data-theme='neon'], [data-theme='arcade']) .center .score .wind {
+  color: color-mix(in srgb, var(--c) 45%, #fff);
+  filter: none;
+}
+
+/* 结算页“能力痕迹”里每行前面的巡目 */
+:root:is([data-theme='porcelain'], [data-theme='neon'], [data-theme='manga'], [data-theme='arcade']) .trace-turn {
+  color: var(--ink);
+}

@@ -1,0 +1,530 @@
+/* ---------- 怜的膝枕的演出：演算中、裂地挂牌、枕神怜摆手（src/ui/pillowFx.ts） ---------- */
+
+.pillow-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  overflow: hidden;
+  color: #f3f7f5;
+  /* 挡住下面的牌桌：演出的时候什么都点不了 */
+  pointer-events: auto;
+  user-select: none;
+  animation: pl-in 0.45s ease-out both;
+}
+
+@keyframes pl-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* 演算中、没找到：画面暗下来，中间一个框 */
+.pillow-layer.seek,
+.pillow-layer.none {
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at 50% 50%, rgba(8, 14, 12, 0.5), rgba(4, 7, 6, 0.82));
+  -webkit-backdrop-filter: grayscale(0.7) blur(1.5px);
+  backdrop-filter: grayscale(0.7) blur(1.5px);
+}
+
+/* 演算中：框放在下面一点，不挡「怜的膝枕」发动的特写；画面只暗一点 */
+.pillow-layer.seek {
+  place-items: end center;
+  padding-bottom: 16vh;
+  background: radial-gradient(ellipse at 50% 60%, rgba(8, 14, 12, 0.25), rgba(4, 7, 6, 0.62));
+  -webkit-backdrop-filter: grayscale(0.35);
+  backdrop-filter: grayscale(0.35);
+}
+
+.pillow-layer .pl-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 22px 34px 24px;
+  max-width: min(92vw, 460px);
+  text-align: center;
+  border-radius: 16px;
+  background: rgba(12, 20, 17, 0.78);
+  border: 1px solid color-mix(in srgb, var(--c) 60%, #fff 10%);
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+}
+
+.pillow-layer .pl-box b {
+  font-size: 22px;
+  letter-spacing: 0.12em;
+}
+
+.pillow-layer .pl-box span {
+  font-size: 14px;
+  opacity: 0.9;
+}
+
+.pillow-layer .pl-box small {
+  font-size: 13px;
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+}
+
+.pillow-layer .pl-ring {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.pillow-layer .pl-ring i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--c) 45%, #dffff0);
+  animation: pl-dot 1s ease-in-out infinite;
+}
+
+.pillow-layer .pl-ring i:nth-child(2) {
+  animation-delay: 0.16s;
+}
+
+.pillow-layer .pl-ring i:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
+@keyframes pl-dot {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  40% {
+    transform: translateY(-7px);
+    opacity: 1;
+  }
+}
+
+/* 找到了：下面的牌桌（和牌那一刻的画面）罩成灰白 */
+.pillow-layer.show {
+  background: linear-gradient(rgba(10, 14, 13, 0.3), rgba(10, 14, 13, 0.12) 30%, rgba(10, 14, 13, 0.34));
+  -webkit-backdrop-filter: grayscale(1) contrast(1.08) brightness(0.86);
+  backdrop-filter: grayscale(1) contrast(1.08) brightness(0.86);
+}
+
+.pillow-layer .pl-crack {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.pillow-layer .pl-crack path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  /* 还没裂到的那一段先藏起来：圆头的线段没开始画时会留一个点 */
+  visibility: hidden;
+  animation:
+    pl-grow var(--d) cubic-bezier(0.3, 0.6, 0.3, 1) var(--t) forwards,
+    pl-shown 0s linear var(--t) forwards;
+}
+
+/* 主干、枝一小段一小段接着裂：每段匀速，整条的快慢在 --t、--d 里排好了 */
+.pillow-layer .pl-crack .trunk,
+.pillow-layer .pl-crack .branch {
+  animation-timing-function: linear, linear;
+}
+
+@keyframes pl-grow {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes pl-shown {
+  to {
+    visibility: visible;
+  }
+}
+
+/* 粉色的树：外面一圈深一点的边、粉色的树身（底色）、树身里透出来的浅粉的光、最亮的一线。
+   --w 是这一段的粗细：主干下粗上细，枝靠主干的一头粗。半透明的放在整层上，段和段接头的地方不会叠出深浅 */
+.pillow-layer.show {
+  --pk-rim: #7a1846;
+  --pk-base: #ef6aa8;
+  --pk-glow: #ffc0dc;
+  --pk-core: #fff7fb;
+  --pk-shine: #ff9ccb;
+}
+
+.pillow-layer .pl-rim {
+  opacity: 0.85;
+}
+
+.pillow-layer .pl-rim path {
+  stroke: var(--pk-rim);
+  stroke-width: calc(15px * var(--ps, 1) * var(--w, 1));
+}
+
+.pillow-layer .pl-rim .trunk {
+  stroke-width: calc(30px * var(--ps, 1) * var(--w, 1));
+}
+
+.pillow-layer .pl-rim .twig {
+  stroke-width: calc(6px * var(--ps, 1));
+}
+
+.pillow-layer .pl-dark path {
+  stroke: var(--pk-base);
+  stroke-width: calc(11px * var(--ps, 1) * var(--w, 1));
+}
+
+.pillow-layer .pl-dark .trunk {
+  stroke-width: calc(24px * var(--ps, 1) * var(--w, 1));
+}
+
+.pillow-layer .pl-dark .twig {
+  stroke-width: calc(4px * var(--ps, 1));
+}
+
+.pillow-layer .pl-glow {
+  filter: blur(calc(3.5px * var(--ps, 1)));
+  opacity: 0.9;
+}
+
+.pillow-layer .pl-glow path {
+  stroke: var(--pk-glow);
+  stroke-width: calc(4px * var(--ps, 1) * var(--w, 1));
+}
+
+.pillow-layer .pl-glow .trunk {
+  stroke-width: calc(9px * var(--ps, 1) * var(--w, 1));
+}
+
+.pillow-layer .pl-glow .twig {
+  stroke-width: calc(2px * var(--ps, 1));
+}
+
+.pillow-layer .pl-core path {
+  stroke: var(--pk-core);
+  stroke-width: calc(1.2px * var(--ps, 1) * var(--w, 1));
+}
+
+.pillow-layer .pl-core .trunk {
+  stroke-width: calc(2.4px * var(--ps, 1) * var(--w, 1));
+}
+
+.pillow-layer .pl-core .twig {
+  stroke-width: calc(0.9px * var(--ps, 1));
+}
+
+/* 枝头挂的牌：左上角是第几巡 */
+.pillow-layer .pl-tip {
+  position: absolute;
+  translate: -50% -50%;
+  scale: calc(1.28 * var(--ps, 1) * var(--ts, 1));
+  filter: drop-shadow(0 0 7px var(--pk-shine));
+  animation: pl-pop 0.34s cubic-bezier(0.2, 1.5, 0.4, 1) var(--t) both;
+}
+
+.pillow-layer .pl-tip .tile {
+  display: block;
+}
+
+.pillow-layer .pl-tip > span {
+  position: absolute;
+  left: -9px;
+  top: -9px;
+  z-index: 1;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 3px;
+  border-radius: 9px;
+  font-size: 11px;
+  line-height: 17px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  background: #2a0c1b;
+  border: 1px solid var(--pk-shine);
+  color: #fff0f7;
+}
+
+.pillow-layer .pl-tip em {
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  translate: -50% 4px;
+  font-style: normal;
+  font-size: 10px;
+  white-space: nowrap;
+  padding: 0 5px;
+  border-radius: 7px;
+  background: #b3312f;
+  color: #fff;
+}
+
+.pillow-layer .pl-tip em.dim {
+  background: rgba(20, 28, 25, 0.85);
+  color: #cfe3da;
+}
+
+.pillow-layer .pl-tip.riichi .tile {
+  rotate: 90deg;
+}
+
+@keyframes pl-pop {
+  from {
+    opacity: 0;
+    scale: 0.2;
+  }
+}
+
+/* 裂缝尽头：和了牌 */
+.pillow-layer .pl-win {
+  position: absolute;
+  translate: -50% -62%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  scale: calc(0.9 * var(--ps, 1));
+  filter: drop-shadow(0 0 16px var(--pk-shine));
+  animation: pl-pop 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) var(--t) both;
+}
+
+.pillow-layer .pl-win b {
+  font-size: 15px;
+  white-space: nowrap;
+  padding: 1px 10px;
+  border-radius: 10px;
+  background: #2a0c1b;
+  border: 1px solid var(--pk-shine);
+}
+
+.pillow-layer .pl-head {
+  position: absolute;
+  left: 50%;
+  top: max(10px, 2.2vh);
+  translate: -50% 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: max-content;
+  max-width: 94vw;
+  padding: 8px 20px 9px;
+  text-align: center;
+  border-radius: 12px;
+  background: rgba(20, 9, 15, 0.82);
+  border: 1px solid color-mix(in srgb, var(--pk-shine) 70%, #fff 10%);
+  animation: pl-in 0.5s ease-out 0.2s both;
+}
+
+.pillow-layer .pl-head b {
+  font-size: 19px;
+  letter-spacing: 0.14em;
+}
+
+.pillow-layer .pl-head span {
+  font-size: 13px;
+  opacity: 0.92;
+}
+
+.pillow-layer .pl-head .pl-sum {
+  color: var(--pk-glow);
+}
+
+.pillow-layer .pl-head small {
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.pillow-layer .pl-foot {
+  position: absolute;
+  right: max(14px, 3vw);
+  bottom: max(14px, 4vh);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  animation: pl-in 0.5s ease-out 1.5s both;
+}
+
+.pillow-layer button.primary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 9px 22px;
+  font-size: 16px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.pillow-layer button.primary small {
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+/* 窗口大小变了重画时不再放一遍动画 */
+.pillow-layer.still,
+.pillow-layer.still * {
+  animation-duration: 0.01s !important;
+  animation-delay: 0s !important;
+}
+
+/* 占位的枕神怜 */
+.pillow-layer .pm-wrap {
+  position: relative;
+  width: 150px;
+  height: 165px;
+}
+
+.pillow-layer .pm-doll {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.pillow-layer .pm-bob {
+  animation: pm-bob 1.6s ease-in-out infinite;
+}
+
+.pillow-layer .pm-arm {
+  transform-box: view-box;
+  transform-origin: 124px 126px;
+  animation: pm-wave 0.55s ease-in-out infinite alternate;
+}
+
+@keyframes pm-bob {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes pm-wave {
+  from {
+    transform: rotate(-16deg);
+  }
+  to {
+    transform: rotate(20deg);
+  }
+}
+
+.pillow-layer .pm-say {
+  position: absolute;
+  left: 78%;
+  top: 4px;
+  padding: 4px 11px;
+  font-size: 14px;
+  white-space: nowrap;
+  border-radius: 12px 12px 12px 3px;
+  background: #fff;
+  color: #333;
+  animation: pl-pop 0.4s cubic-bezier(0.2, 1.5, 0.4, 1) 0.3s both;
+}
+
+.pillow-layer .pl-box .pm-note {
+  font-size: 11px;
+  opacity: 0.45;
+}
+
+.pillow-layer.none button.primary {
+  margin-top: 6px;
+  padding: 7px 26px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pillow-layer .pl-crack path {
+    animation-duration: 0.01s;
+    animation-delay: 0s;
+  }
+}
+
+/* 照路线打的那一局：技能栏里接下来要打的几张，挂机按钮换成「膝枕接管中」 */
+.pillow-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.pillow-strip .ps-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0.6;
+}
+
+.pillow-strip .ps-step.now {
+  opacity: 1;
+  filter: drop-shadow(0 0 4px #ff9ccb);
+}
+
+.pillow-strip .ps-step b {
+  font-size: 11px;
+  color: #ffd9a8;
+}
+
+.pillow-strip .ps-more {
+  opacity: 0.6;
+}
+
+/* 2D 的能力面板限高 200：龙华的说明长，无极天的按钮、照路线打时排着的牌会被挤到面板外面。说明文字自己滚，按钮和路线一直露着 */
+.stage .ability-panel[data-ab='ryuuka'] .ab-desc {
+  max-height: 66px;
+  overflow-y: auto;
+}
+
+.stage .ability-panel[data-ab='ryuuka']:has(.pillow-strip) .ab-desc {
+  max-height: 34px;
+}
+
+.auto-btn.pillow:disabled {
+  opacity: 0.9;
+  cursor: default;
+}
+
+/* 矮的画面（手机横屏）：标题、按钮收小 */
+@media (max-height: 560px) {
+  .pillow-layer .pl-head {
+    top: 6px;
+    padding: 4px 14px 5px;
+    gap: 1px;
+  }
+
+  .pillow-layer .pl-head b {
+    font-size: 14px;
+  }
+
+  .pillow-layer .pl-head span {
+    font-size: 11px;
+  }
+
+  .pillow-layer .pl-head small {
+    display: none;
+  }
+
+  .pillow-layer .pl-foot {
+    right: 8px;
+    bottom: 8px;
+  }
+
+  .pillow-layer button.primary {
+    padding: 5px 14px;
+    font-size: 13px;
+  }
+
+  .pillow-layer .pl-box {
+    padding: 12px 22px 14px;
+    gap: 4px;
+  }
+
+  .pillow-layer .pl-box b {
+    font-size: 17px;
+  }
+
+  .pillow-layer .pm-wrap {
+    width: 96px;
+    height: 106px;
+  }
+}

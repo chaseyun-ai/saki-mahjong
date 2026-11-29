@@ -1,0 +1,1101 @@
+/* ---------- 新结算（试做）：盖在 3D / 2.5D 牌桌上的几页，见 resultFlow.ts ---------- */
+
+.rf-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+}
+
+.rf-page {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  color: #f2f5fa;
+  font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+
+/* 继续：右下角，数字是倒数 */
+.rf-next {
+  position: absolute;
+  right: 28px;
+  bottom: 24px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 26px 10px 30px;
+  border: none;
+  clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+  background: linear-gradient(180deg, #ffe08a, #f0b43c);
+  color: #2a1a00;
+  font: 900 18px/1 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+  letter-spacing: 2px;
+  cursor: pointer;
+}
+
+.rf-next i {
+  min-width: 22px;
+  font-style: normal;
+  font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  font-size: 18px;
+  opacity: 0.7;
+}
+
+.rf-next i:empty {
+  display: none;
+}
+
+/* 结算页盖着的时候，牌桌上自己的听牌提示框先收起来（不然隔着半透明的底透出来） */
+.stage3d:has(.rf-page) .hud .waits {
+  display: none;
+}
+
+/* ---------- 流局：牌桌中间的大字和每家的「听牌 / 不听」 ---------- */
+
+.rf-draw {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.rf-draw-band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 40%;
+  translate: 0 -50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 14px 0 16px;
+  background: linear-gradient(90deg, transparent, rgba(16, 10, 40, 0.82) 22%, rgba(16, 10, 40, 0.82) 78%, transparent);
+  animation: rf-band 0.45s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+
+.rf-draw-main {
+  font: 400 clamp(44px, 10vh, 92px)/1.05 'Ma Shan Zheng', 'Noto Serif SC', serif;
+  letter-spacing: 0.12em;
+  color: #f4ecff;
+  text-shadow:
+    0 0 18px rgba(170, 130, 255, 0.9),
+    0 3px 0 #4b2a8c;
+  animation: rf-ink 0.6s ease-out 0.1s both;
+}
+
+.rf-draw-sub {
+  margin-top: 4px;
+  font-size: clamp(14px, 2.6vh, 20px);
+  font-weight: 700;
+  color: #cdbfff;
+}
+
+.rf-tag {
+  position: absolute;
+  translate: -50% -100%;
+  padding: 4px 16px;
+  border-radius: 6px;
+  font: 900 clamp(14px, 2.6vh, 20px)/1.2 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+  letter-spacing: 2px;
+  color: #dfe5ee;
+  background: rgba(40, 48, 62, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+  animation: rf-pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) 0.45s both;
+}
+
+.rf-tag.yes {
+  color: #fff;
+  background: linear-gradient(180deg, #ff9a4d, #e2541f);
+  border-color: #ffd0a8;
+}
+
+/* 听牌的牌子上接着摆听的那几张 */
+.rf-tag.with-tiles {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px 4px 14px;
+  white-space: nowrap;
+}
+
+.rf-tag-waits {
+  display: flex;
+  gap: 3px;
+  letter-spacing: 0;
+}
+
+/* ---------- 和牌：一个和牌的人一页 ---------- */
+
+.rf-win {
+  display: grid;
+  grid-template-columns: minmax(0, 38%) minmax(0, 1fr);
+  background:
+    linear-gradient(105deg, transparent 0 36%, rgba(255, 255, 255, 0.04) 36% 37%, transparent 37%),
+    radial-gradient(120% 90% at 20% 100%, color-mix(in srgb, var(--c) 45%, transparent), transparent 60%),
+    linear-gradient(160deg, rgba(10, 16, 34, 0.96), rgba(18, 30, 62, 0.96));
+  animation: rf-fade 0.3s ease-out both;
+}
+
+.rf-art {
+  position: relative;
+  overflow: hidden;
+}
+
+.rf-art img {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: 30% 100%;
+  filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.5));
+  animation: rf-art 0.6s cubic-bezier(0.2, 0.9, 0.3, 1) 0.05s both;
+}
+
+.rf-art .rf-glyph {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: 400 26vh/1 'Ma Shan Zheng', serif;
+  color: color-mix(in srgb, var(--c) 70%, white);
+  opacity: 0.85;
+}
+
+.rf-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 36px 40px 90px 8px;
+}
+
+.rf-head {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+}
+
+.rf-name {
+  font-size: 28px;
+  font-weight: 900;
+}
+
+.rf-how {
+  padding: 2px 14px;
+  font: 400 30px/1.1 'Ma Shan Zheng', serif;
+  color: #fff;
+  background: linear-gradient(180deg, #e8473b, #b0201a);
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+
+.rf-from {
+  font-size: 15px;
+  color: #b9c4d6;
+}
+
+.rf-hand {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 2px;
+  animation: rf-slide 0.45s ease-out 0.15s both;
+}
+
+.rf-hand .tile.t-pond {
+  width: 42px;
+  height: 57px;
+  border-radius: 5px;
+}
+
+.rf-hand .gap {
+  width: 14px;
+}
+
+.rf-hand .win-tile {
+  box-shadow:
+    0 2px 0 var(--tile-edge),
+    0 0 14px rgba(255, 210, 90, 0.9);
+}
+
+.rf-hand .meld {
+  display: inline-flex;
+  align-items: flex-end;
+  margin-left: 10px;
+}
+
+.rf-dora {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 22px;
+  animation: rf-slide 0.45s ease-out 0.3s both;
+}
+
+.rf-dora > span {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.rf-dora label {
+  margin-right: 8px;
+  padding: 2px 10px;
+  font-size: 14px;
+  font-weight: 700;
+  background: rgba(232, 71, 59, 0.85);
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+}
+
+.rf-dora .tile.t-pond {
+  width: 30px;
+  height: 41px;
+}
+
+.rf-yaku {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 260px));
+  gap: 6px 36px;
+}
+
+.rf-y {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 4px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 20px;
+  animation: rf-slide 0.35s ease-out calc(0.6s + var(--i) * 0.28s) both;
+}
+
+.rf-y b {
+  color: #ffd36b;
+  font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  font-size: 22px;
+}
+
+.rf-total {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  margin-top: 6px;
+}
+
+/* 番符章：役都出来以后盖上去 */
+.rf-stamp {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 118px;
+  height: 118px;
+  border-radius: 50%;
+  border: 4px solid #e8473b;
+  color: #ffe9e6;
+  background: radial-gradient(circle, rgba(232, 71, 59, 0.28), rgba(120, 10, 10, 0.5));
+  rotate: -12deg;
+  animation: rf-stamp 0.32s cubic-bezier(0.3, 1.5, 0.5, 1) var(--at) both;
+}
+
+.rf-stamp b {
+  font: 700 54px/1 'Barlow Condensed', 'Arial Narrow', sans-serif;
+}
+
+.rf-stamp small {
+  position: absolute;
+  bottom: 18px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.rf-stamp em {
+  position: absolute;
+  top: 16px;
+  font-style: normal;
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.rf-stamp.yakuman b {
+  font: 400 34px/1 'Ma Shan Zheng', serif;
+}
+
+.rf-limit {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: rf-slide 0.35s ease-out var(--at) both;
+}
+
+.rf-limit span {
+  font: 400 34px/1.1 'Ma Shan Zheng', serif;
+  color: #ffd36b;
+}
+
+.rf-limit b {
+  font: 700 34px/1 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  color: #9ff0b5;
+}
+
+/* 能力痕迹：收起来放最下面，点开看 */
+.rf-trace {
+  margin-top: 8px;
+  max-width: 760px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.3);
+  animation: rf-fade 0.4s ease-out var(--at) both;
+}
+
+.rf-trace summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: #ffd36b;
+}
+
+.rf-trace .trace h3 {
+  display: none;
+}
+
+/* 流局时能力痕迹放在点数页左下角 */
+.rf-points .rf-trace {
+  position: absolute;
+  left: 20px;
+  bottom: 20px;
+  max-width: min(640px, 60vw);
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+/* ---------- 点数移动 ---------- */
+
+.rf-points {
+  background: radial-gradient(ellipse at 50% 50%, rgba(6, 10, 22, 0.55), rgba(6, 10, 22, 0.82));
+  animation: rf-fade 0.25s ease-out both;
+}
+
+.rf-round {
+  position: absolute;
+  top: 5%;
+  left: 50%;
+  translate: -50% 0;
+  font: 400 clamp(22px, 4.4vh, 36px)/1 'Ma Shan Zheng', serif;
+  letter-spacing: 0.2em;
+  color: #ffd36b;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+}
+
+.rf-card {
+  --w: clamp(220px, 22vw, 320px);
+  position: absolute;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+  width: var(--w);
+  padding: 10px 18px 10px 14px;
+  clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+  background: linear-gradient(100deg, rgba(20, 34, 70, 0.95), rgba(32, 52, 100, 0.92));
+  border-left: 5px solid var(--c);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  animation: rf-card 0.4s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+
+.rf-card.mine {
+  background: linear-gradient(100deg, rgba(120, 30, 40, 0.95), rgba(170, 50, 60, 0.92));
+}
+
+.rf-card.bottom {
+  left: 50%;
+  bottom: 16%;
+  translate: -50% 0;
+}
+
+.rf-card.top {
+  left: 50%;
+  top: 13%;
+  translate: -50% 0;
+}
+
+.rf-card.left {
+  left: 7%;
+  top: 44%;
+  translate: 0 -50%;
+}
+
+.rf-card.right {
+  right: 7%;
+  top: 44%;
+  translate: 0 -50%;
+}
+
+.rf-rank {
+  font: 700 18px/1 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+  color: #ffd36b;
+}
+
+.rf-rank b {
+  display: inline-block;
+  margin-right: 2px;
+  font: italic 700 46px/1 'Barlow Condensed', 'Arial Narrow', sans-serif;
+}
+
+.rf-rank.moved b {
+  animation: rf-rank 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+
+.rf-face {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--c) 70%, #000);
+  border: 2px solid color-mix(in srgb, var(--c) 70%, white);
+  font-size: 26px;
+  font-weight: 900;
+}
+
+.rf-face img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 15%;
+}
+
+.rf-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.rf-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.rf-cname {
+  min-width: 0;
+  font-size: 14px;
+  color: #c9d4e6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rf-score {
+  font: 700 34px/1 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.rf-delta {
+  flex: none;
+  font: 700 20px/1 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  animation: rf-fade 0.3s ease-out 0.4s both;
+}
+
+.rf-delta.plus {
+  color: #8ff0a8;
+}
+
+.rf-delta.minus {
+  color: #ff8f86;
+}
+
+.rf-delta.zero {
+  color: #9aa6b8;
+}
+
+/* 荒牌流局：点数卡下面一行，听牌写「听牌」和听的那几张，没听的写「未听」 */
+.rf-card .draw-wait {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
+  animation: rf-fade 0.3s ease-out 0.4s both;
+}
+
+.rf-card .draw-wait b {
+  font: 700 15px/1 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+  letter-spacing: 1px;
+  color: #dfe5ee;
+}
+
+.rf-card .draw-wait.yes b {
+  color: #ffd36b;
+}
+
+.rf-card .draw-wait-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+/* ---------- 点棒 ----------
+   颜色照自动麻将桌那套：10000 红、5000 黄、1000 蓝、500 绿、100 白；
+   上面的点照真实点棒的花样：10000 中间五个点、两头各两个黑点，5000 中间五个红点，1000 一个红点，500 一红两黑，100 两头各四个黑点 */
+
+.tb {
+  --tw: 30px;
+  --th: 6px;
+  --dr: calc(var(--th) * 0.19);
+  --b: #ccc;
+  display: block;
+  flex: none;
+  width: var(--tw);
+  height: var(--th);
+  border-radius: calc(var(--th) / 2);
+  background-color: var(--b);
+  box-shadow:
+    inset 0 -1px 0 rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    0 1px 1.5px rgba(0, 0, 0, 0.6);
+}
+
+/* 立体感：圆棒子，上面一道高光、下面暗下去，两头收一点 */
+.tb {
+  position: relative;
+}
+
+.tb::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0.5) 0%,
+      rgba(255, 255, 255, 0.75) 16%,
+      rgba(255, 255, 255, 0.12) 34%,
+      rgba(255, 255, 255, 0) 52%,
+      rgba(0, 0, 0, 0.12) 72%,
+      rgba(0, 0, 0, 0.45) 100%
+    ),
+    linear-gradient(to right, rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0) 3%, rgba(0, 0, 0, 0) 97%, rgba(0, 0, 0, 0.3));
+  pointer-events: none;
+}
+
+.tb-10000 {
+  --b: #d8403a;
+  background-image:
+    radial-gradient(circle at 50% 50%, #fff4e8 0 var(--dr), #0000 calc(var(--dr) + 0.7px)),
+    radial-gradient(circle at 45% 22%, #fff4e8 0 var(--dr), #0000 calc(var(--dr) + 0.7px)),
+    radial-gradient(circle at 55% 22%, #fff4e8 0 var(--dr), #0000 calc(var(--dr) + 0.7px)),
+    radial-gradient(circle at 45% 78%, #fff4e8 0 var(--dr), #0000 calc(var(--dr) + 0.7px)),
+    radial-gradient(circle at 55% 78%, #fff4e8 0 var(--dr), #0000 calc(var(--dr) + 0.7px)),
+    radial-gradient(circle at 9% 50%, #3a0d0b 0 var(--dr), #0000 calc(var(--dr) + 0.7px)),
+    radial-gradient(circle at 15% 50%, #3a0d0b 0 var(--dr), #0000 calc(var(--dr) + 0.7px)),
+    radial-gradient(circle at 85% 50%, #3a0d0b 0 var(--dr), #0000 calc(var(--dr) + 0.7px)),
+    radial-gradient(circle at 91% 50%, #3a0d0b 0 var(--dr), #0000 calc(var(--dr) + 0.7px));
+}
+
+.tb-5000 {
+  --b: #f0c23b;
+  background-image:
+    radial-gradient(circle at 50% 50%, #b8241f 0 var(--dr), #0000 calc(var(--dr) + 0.7px)),
+    radial-gradient(circle at 45% 22%, #b8241f 0 var(--dr), #0000 calc(var(--dr) + 0.7px)),
+    radial-gradient(circle at 55% 22%, #b8241f 0 var(--dr), #0000 calc(var(--dr) + 0.7px)),
+    radial-gradient(circle at 45% 78%, #b8241f 0 var(--dr), #0000 calc(var(--dr) + 0.7px)),
+    radial-gradient(circle at 55% 78%, #b8241f 0 var(--dr), #0000 calc(var(--dr) + 0.7px));
+}
+
+.tb-1000 {
+  --b: #3b7fd9;
+  --dr: calc(var(--th) * 0.24);
+  background-image: radial-gradient(circle at 50% 50%, #e3342c 0 var(--dr), #0000 calc(var(--dr) + 0.7px));
+}
+
+.tb-500 {
+  --b: #36a56a;
+  background-image:
+    radial-gradient(circle at 50% 50%, #e3342c 0 var(--dr), #0000 calc(var(--dr) + 0.7px)),
+    radial-gradient(circle at 36% 50%, #14301f 0 var(--dr), #0000 calc(var(--dr) + 0.7px)),
+    radial-gradient(circle at 64% 50%, #14301f 0 var(--dr), #0000 calc(var(--dr) + 0.7px));
+}
+
+.tb-100 {
+  --b: #f3efe3;
+  --dr: calc(var(--th) * 0.15);
+  background-image:
+    radial-gradient(circle at 10% 28%, #1d1d1d 0 var(--dr), #0000 calc(var(--dr) + 0.7px)),
+    radial-gradient(circle at 10% 72%, #1d1d1d 0 var(--dr), #0000 calc(var(--dr) + 0.7px)),
+    radial-gradient(circle at 17% 28%, #1d1d1d 0 var(--dr), #0000 calc(var(--dr) + 0.7px)),
+    radial-gradient(circle at 17% 72%, #1d1d1d 0 var(--dr), #0000 calc(var(--dr) + 0.7px)),
+    radial-gradient(circle at 83% 28%, #1d1d1d 0 var(--dr), #0000 calc(var(--dr) + 0.7px)),
+    radial-gradient(circle at 83% 72%, #1d1d1d 0 var(--dr), #0000 calc(var(--dr) + 0.7px)),
+    radial-gradient(circle at 90% 28%, #1d1d1d 0 var(--dr), #0000 calc(var(--dr) + 0.7px)),
+    radial-gradient(circle at 90% 72%, #1d1d1d 0 var(--dr), #0000 calc(var(--dr) + 0.7px));
+}
+
+/* 桌子中间的立直棒（供托） */
+.rf-pot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  min-width: 60px;
+  min-height: 30px;
+  transition: opacity 0.2s;
+}
+
+.rf-pot.empty {
+  opacity: 0;
+}
+
+.rf-pot .tb {
+  --tw: 52px;
+  --th: 10px;
+  margin-top: -6px;
+}
+
+.rf-pot b {
+  margin-top: 6px;
+  font: 700 14px/1 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+  letter-spacing: 1px;
+  color: #dfe5ee;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+
+/* 沿弧线一根根走的棒：比卡片上的大一点，带影子 */
+.rf-points {
+  --rw: 112px;
+}
+
+/* 沿弧线排队走的棒：中心走在路上、棒身横在路上跟着弯转；外层管位置和落在下面的影子 */
+.rf-run {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 5;
+  pointer-events: none;
+  opacity: 0;
+  filter: drop-shadow(0 6px 4px rgba(0, 0, 0, 0.5));
+}
+
+.rf-run .tb {
+  --tw: var(--rw);
+  --th: calc(var(--rw) * 0.11);
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+/* 路中间写这一笔多少点（找零是蓝的） */
+.rf-amt {
+  position: absolute;
+  z-index: 6;
+  translate: -50% -50%;
+  padding: 3px 9px;
+  border: 1px solid #ffd36b;
+  border-radius: 3px;
+  background: rgba(10, 16, 34, 0.92);
+  font: 700 18px/1 'Barlow Condensed', 'Noto Sans SC', sans-serif;
+  color: #ffe9a8;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  scale: 0.8;
+  transition:
+    opacity 0.2s,
+    scale 0.2s;
+}
+
+.rf-amt.on {
+  opacity: 1;
+  scale: 1;
+}
+
+.rf-amt.change {
+  border-color: #8cc8ff;
+  font-size: 15px;
+  color: #cdeaff;
+}
+
+/* 最下面的图例：颜色对点数 */
+.rf-legend {
+  position: absolute;
+  left: 50%;
+  bottom: 4%;
+  translate: -50% 0;
+  display: flex;
+  gap: 14px;
+  padding: 6px 12px;
+  border-radius: 4px;
+  background: rgba(4, 8, 20, 0.5);
+  font: 600 13px/1 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  color: #c9d4e6;
+  white-space: nowrap;
+  animation: rf-fade 0.3s ease-out 0.3s both;
+}
+
+.rf-legend span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.rf-legend .tb {
+  --tw: 26px;
+}
+
+/* 像素皮肤：棒、盒子、牌子都是直角，深色描边 */
+:root[data-theme='pixel'] :is(.tb, .rf-amt, .rf-legend) {
+  border-radius: 0;
+}
+
+:root[data-theme='pixel'] .tb::after {
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.45) 0 25%, rgba(255, 255, 255, 0) 25% 68%, rgba(0, 0, 0, 0.35) 68%);
+}
+
+:root[data-theme='pixel'] .tb {
+  box-shadow:
+    inset 0 -2px 0 rgba(0, 0, 0, 0.3),
+    0 0 0 1px #120d22;
+}
+
+:root[data-theme='pixel'] .rf-amt {
+  border: 2px solid var(--px-gold, #f4d35e);
+  background: var(--px-0, #120d22);
+  color: var(--px-gold, #f4d35e);
+}
+
+:root[data-theme='pixel'] .rf-amt.change {
+  border-color: var(--px-quiet, #bcaee0);
+  color: var(--px-text, #fdf6e3);
+}
+
+/* ---------- 横过来的手机 ---------- */
+
+@media (max-height: 500px) {
+  .rf-next {
+    right: 12px;
+    bottom: 10px;
+    padding: 6px 16px 6px 20px;
+    font-size: 14px;
+  }
+
+  .rf-body {
+    gap: 6px;
+    padding: 12px 16px 56px 4px;
+  }
+
+  .rf-name {
+    font-size: 18px;
+  }
+
+  .rf-how {
+    font-size: 20px;
+  }
+
+  .rf-hand .tile.t-pond {
+    width: 26px;
+    height: 35px;
+  }
+
+  .rf-dora .tile.t-pond {
+    width: 20px;
+    height: 27px;
+  }
+
+  .rf-y {
+    padding: 2px;
+    font-size: 14px;
+  }
+
+  .rf-y b {
+    font-size: 16px;
+  }
+
+  .rf-stamp {
+    width: 74px;
+    height: 74px;
+    border-width: 3px;
+  }
+
+  .rf-stamp b {
+    font-size: 32px;
+  }
+
+  .rf-stamp small,
+  .rf-stamp em {
+    font-size: 10px;
+  }
+
+  .rf-stamp small {
+    bottom: 10px;
+  }
+
+  .rf-stamp em {
+    top: 9px;
+  }
+
+  .rf-limit span,
+  .rf-limit b {
+    font-size: 22px;
+  }
+
+  .rf-card {
+    --w: 200px;
+    padding: 5px 12px 5px 10px;
+    column-gap: 8px;
+  }
+
+  .rf-rank b {
+    font-size: 30px;
+  }
+
+  .rf-face {
+    width: 38px;
+    height: 38px;
+  }
+
+  .rf-score {
+    font-size: 24px;
+  }
+
+  .rf-delta {
+    font-size: 15px;
+  }
+
+  .rf-card.bottom {
+    bottom: 14%;
+  }
+
+  .rf-card .draw-wait {
+    margin-top: 4px;
+    padding-top: 4px;
+  }
+
+  .rf-points {
+    --rw: 76px;
+  }
+
+  .rf-amt {
+    padding: 2px 6px;
+    font-size: 14px;
+  }
+
+  .rf-amt.change {
+    font-size: 12px;
+  }
+
+  .rf-legend {
+    bottom: 3%;
+    left: 12px;
+    translate: 0 0;
+    gap: 9px;
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+
+  .rf-legend .tb {
+    --tw: 18px;
+    --th: 5px;
+  }
+
+  .rf-card .draw-wait b {
+    font-size: 12px;
+  }
+
+  .rf-card .draw-wait .tile.t-mini,
+  .rf-tag-waits .tile.t-mini {
+    width: 17px;
+    height: 23px;
+  }
+}
+
+/* ---------- 竖着的手机：立绘放上面一条 ---------- */
+
+@media (orientation: portrait) and (max-width: 600px) {
+  .rf-win {
+    grid-template-columns: 1fr;
+    grid-template-rows: 28vh 1fr;
+  }
+
+  .rf-art img {
+    object-position: 50% 0;
+  }
+
+  .rf-body {
+    padding: 8px 14px 70px;
+  }
+
+  .rf-yaku {
+    grid-template-columns: 1fr;
+  }
+
+  .rf-hand .tile.t-pond {
+    width: 22px;
+    height: 30px;
+  }
+
+  .rf-card {
+    --w: 172px;
+    padding: 5px 12px 5px 10px;
+    column-gap: 6px;
+  }
+
+  .rf-rank {
+    font-size: 12px;
+  }
+
+  .rf-rank b {
+    font-size: 26px;
+  }
+
+  .rf-face {
+    width: 32px;
+    height: 32px;
+  }
+
+  .rf-cname {
+    font-size: 11px;
+  }
+
+  .rf-delta {
+    font-size: 13px;
+  }
+
+  .rf-score {
+    font-size: 20px;
+  }
+
+  .rf-round {
+    white-space: nowrap;
+    font-size: 22px;
+    top: 15%;
+  }
+
+  .rf-card.top {
+    top: 20%;
+  }
+
+  .rf-card.left {
+    left: 3%;
+  }
+
+  .rf-card.right {
+    right: 3%;
+  }
+
+  .rf-card.left,
+  .rf-card.right {
+    top: 50%;
+  }
+
+  .rf-points {
+    --rw: 76px;
+  }
+
+  .rf-amt {
+    padding: 2px 6px;
+    font-size: 14px;
+  }
+
+  .rf-amt.change {
+    font-size: 12px;
+  }
+
+  .rf-legend {
+    left: 10px;
+    bottom: 2.5%;
+    translate: 0 0;
+    flex-wrap: wrap;
+    max-width: 230px;
+    gap: 6px 10px;
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+
+  .rf-legend .tb {
+    --tw: 18px;
+    --th: 5px;
+  }
+}
+
+@keyframes rf-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes rf-band {
+  from {
+    opacity: 0;
+    scale: 1 0.2;
+  }
+}
+
+@keyframes rf-ink {
+  from {
+    opacity: 0;
+    letter-spacing: 0.6em;
+    filter: blur(6px);
+  }
+}
+
+@keyframes rf-pop {
+  from {
+    opacity: 0;
+    scale: 0.4;
+  }
+}
+
+@keyframes rf-art {
+  from {
+    opacity: 0;
+    translate: -30% 0;
+  }
+}
+
+@keyframes rf-slide {
+  from {
+    opacity: 0;
+    translate: 24px 0;
+  }
+}
+
+@keyframes rf-stamp {
+  from {
+    opacity: 0;
+    scale: 2.4;
+  }
+}
+
+@keyframes rf-card {
+  from {
+    opacity: 0;
+    scale: 0.85;
+  }
+}
+
+@keyframes rf-rank {
+  from {
+    scale: 1.8;
+    color: #fff;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rf-page *,
+  .rf-draw * {
+    animation-duration: 0.01s !important;
+    animation-delay: 0s !important;
+  }
+}

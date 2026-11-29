@@ -1,0 +1,16 @@
+/* 宫永照的旋风自摸（tornado2d.ts）的画布。照魔镜的演出在 mirrorCut.ts / mirrorCut.css */
+
+.teru-tornado {
+  position: fixed;
+  inset: 0;
+  z-index: 9995;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .teru-tornado {
+    display: none;
+  }
+}

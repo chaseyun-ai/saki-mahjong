@@ -1,0 +1,694 @@
+/* ---------- 涅莉（运势曲线版）：运势曲线、七姐妹的骑士盔甲、骑士碎掉的演出（src/ui/nellyWave.ts） ---------- */
+
+.nc-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.nc-svg.panel[data-curve-edit] {
+  touch-action: none;
+  cursor: ns-resize;
+}
+.nc-redzone {
+  fill: rgba(255, 70, 70, 0.1);
+}
+.nc-col {
+  fill: transparent;
+}
+.nc-col.odd {
+  fill: rgba(255, 255, 255, 0.025);
+}
+.nc-col.now {
+  fill: rgba(255, 207, 90, 0.12);
+}
+.nc-col.past {
+  fill: rgba(0, 0, 0, 0.22);
+}
+.nc-half {
+  stroke: rgba(255, 255, 255, 0.2);
+  stroke-dasharray: 2 4;
+}
+.nc-zero {
+  stroke: rgba(255, 255, 255, 0.55);
+  stroke-width: 1.2;
+}
+.nc-red {
+  stroke: #ff5a5a;
+  stroke-width: 1.4;
+  stroke-dasharray: 6 4;
+}
+.mini .nc-red {
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+.mini .nc-zero {
+  stroke-width: 0.8;
+}
+.nc-axis {
+  fill: var(--ink-quiet, #a9bcc0);
+  font-size: 12px;
+  text-anchor: end;
+}
+.nc-axis.red {
+  fill: #ff8a80;
+}
+.nc-area.up {
+  fill: rgba(255, 207, 90, 0.22);
+}
+.nc-area.dn {
+  fill: rgba(127, 178, 255, 0.2);
+}
+.nc-line {
+  fill: none;
+  stroke: #ffe7a6;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 3px rgba(255, 220, 140, 0.6));
+}
+.mini .nc-line {
+  stroke-width: 1.7;
+}
+.nc-svg.dragging .nc-line {
+  stroke: #fff;
+}
+/* 调过的曲线：原来的整条曲线（淡虚线） */
+.nc-ghost {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.38);
+  stroke-width: 1.6;
+  stroke-dasharray: 5 5;
+  pointer-events: none;
+}
+.nc-was {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.5);
+  stroke-dasharray: 2 2;
+}
+.nc-was-line {
+  stroke: rgba(255, 255, 255, 0.3);
+  stroke-dasharray: 2 3;
+}
+.nc-pt .hit {
+  fill: transparent;
+}
+.nc-pt .dot {
+  fill: #ffe7a6;
+  stroke: #10292e;
+  stroke-width: 2;
+}
+.mini .nc-pt .dot {
+  stroke-width: 1;
+}
+.nc-pt.low .dot {
+  fill: #9cc4ff;
+}
+.nc-pt.red .dot {
+  fill: #ff4b4b;
+  stroke: #ffd5d0;
+  filter: drop-shadow(0 0 5px rgba(255, 60, 60, 0.9));
+}
+.nc-pt.purple .dot {
+  fill: #b57bff;
+  stroke: #f1e2ff;
+  filter: drop-shadow(0 0 8px rgba(181, 123, 255, 0.95));
+}
+.nc-pt.edited .dot {
+  stroke: #fff;
+  stroke-width: 2.6;
+}
+.nc-pt.past .dot {
+  opacity: 0.45;
+}
+.nc-pt .ring {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.3;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: nc-ring 1.6s ease-in-out infinite;
+}
+@keyframes nc-ring {
+  50% {
+    opacity: 0.35;
+    transform: scale(1.25);
+  }
+}
+.nc-lab {
+  fill: var(--ink, #e8f1ef);
+  font-size: 13px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+.nc-lab.red {
+  fill: #ff8a80;
+}
+.nc-lab.purple {
+  fill: #d3b0ff;
+}
+.nc-deal {
+  fill: #ffcf5a;
+  font-size: 11px;
+  text-anchor: middle;
+}
+.nc-tag.purple {
+  fill: #e6d2ff;
+  font-size: 12px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+/* 快慢版：正红第几巡自摸（点的上面；手机上整张图缩小，字和局名一样大） */
+.nc-tag.turn {
+  fill: #ffb3ad;
+  font-size: 13px;
+  font-weight: 700;
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+/* 发牌前的面板：曲线底下一行小结、几个按钮 */
+.nc-panel {
+  margin: 4px 0 2px;
+  padding: 6px 4px 0;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.18);
+}
+.nc-sum {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 14px;
+  margin: 6px 0 4px;
+  font-size: 13px;
+}
+.nc-sum .red {
+  color: #ff8a80;
+}
+.nc-sum .purple {
+  color: #d3b0ff;
+}
+.nc-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 6px 0 4px;
+}
+.nc-tools button {
+  padding: 5px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.nc-tools button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.nc-tools button.purple {
+  border-color: #b57bff;
+  color: #e6d2ff;
+}
+.nc-tools button.purple.on {
+  background: rgba(181, 123, 255, 0.28);
+}
+.nc-hint {
+  margin: 2px 0 6px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--ink-quiet, #a9bcc0);
+}
+
+/* 技能栏：小曲线、一排骑士盔甲、召唤按钮 */
+.nc-skill .nc-svg.mini {
+  margin: 4px 0 2px;
+  max-width: 240px;
+}
+.knight-row {
+  display: flex;
+  gap: 3px;
+  margin: 6px 0 6px;
+}
+.knight {
+  position: relative;
+  flex: none;
+  width: 26px;
+  height: 31px;
+}
+.kn-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.kn-helm {
+  fill: #c9d0dc;
+  stroke: #3d4556;
+  stroke-width: 1.6;
+}
+.kn-shine {
+  fill: rgba(255, 255, 255, 0.55);
+}
+.kn-ridge {
+  fill: none;
+  stroke: #8a93a6;
+  stroke-width: 1.2;
+}
+.kn-visor {
+  fill: #1d2230;
+}
+.kn-holes circle {
+  fill: #2a3040;
+}
+.kn-plume {
+  fill: #d8343c;
+}
+.kn-crack {
+  fill: none;
+  stroke: #1a1d26;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.knight.up .kn-svg {
+  filter: drop-shadow(0 0 4px rgba(230, 236, 255, 0.95));
+  animation: kn-up 1.8s ease-in-out infinite;
+  animation-delay: calc(var(--i) * 90ms);
+}
+@keyframes kn-up {
+  50% {
+    transform: translateY(-2px);
+  }
+}
+.knight.broken {
+  opacity: 0.6;
+}
+.knight.broken .kn-helm {
+  fill: #6d7380;
+}
+.knight.broken .kn-shine {
+  fill: rgba(255, 255, 255, 0.15);
+}
+.knight.broken .kn-plume {
+  fill: #6b3a3d;
+}
+/* 碎掉的照打碎的人带一点颜色：咲的花瓣、淡的星海、稳乃的山火 */
+.knight.by-petal .kn-helm {
+  fill: #b48c98;
+}
+.knight.by-star .kn-helm {
+  fill: #2d3366;
+}
+.knight.by-fire .kn-helm {
+  fill: #5c3b2b;
+}
+.knight.by-petal::after,
+.knight.by-star::after,
+.knight.by-fire::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+}
+.knight.by-petal::after {
+  right: -2px;
+  top: 2px;
+  width: 9px;
+  height: 12px;
+  border-radius: 70% 0 70% 0;
+  background: linear-gradient(135deg, #ffe0ec, #ff8fb8);
+  transform: rotate(18deg);
+}
+.knight.by-star::after {
+  inset: 6px 4px 8px;
+  background:
+    radial-gradient(circle at 25% 30%, #fff 0 1px, transparent 1.6px),
+    radial-gradient(circle at 70% 55%, #fff 0 1px, transparent 1.6px),
+    radial-gradient(circle at 45% 80%, #cfe0ff 0 0.8px, transparent 1.4px);
+}
+.knight.by-fire::after {
+  left: 3px;
+  right: 3px;
+  bottom: 0;
+  height: 9px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 100%, rgba(255, 150, 40, 0.85), rgba(255, 70, 0, 0) 70%);
+}
+.nc-skill .deep-btn.kn-call.active {
+  border-color: rgba(220, 230, 255, 0.8);
+  box-shadow: 0 0 10px rgba(200, 215, 255, 0.5);
+}
+
+/* ---------- 骑士挡下一次和牌、碎掉（只在涅莉自己的画面里放） ---------- */
+.kb {
+  position: absolute;
+  z-index: 59;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.kb-knight {
+  position: absolute;
+  left: -46px;
+  top: -56px;
+  width: 92px;
+  height: 110px;
+  animation: kb-knight-shard 2.2s ease-out both;
+}
+.kb-knight .kn-svg {
+  filter: drop-shadow(0 0 10px rgba(225, 232, 255, 0.95)) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.6));
+}
+/* 举起的盾：一圈光 */
+.kb-shield {
+  position: absolute;
+  inset: -16px;
+  border-radius: 50%;
+  border: 3px solid rgba(220, 230, 255, 0.85);
+  box-shadow:
+    0 0 18px rgba(200, 215, 255, 0.8),
+    inset 0 0 18px rgba(200, 215, 255, 0.5);
+  animation: kb-shield 2.2s ease-out both;
+}
+@keyframes kb-shield {
+  0%,
+  10% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  20% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  36% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  42% {
+    opacity: 1;
+    transform: scale(1.18);
+    border-color: #fff;
+  }
+  52%,
+  100% {
+    opacity: 0;
+    transform: scale(1.4);
+  }
+}
+/* 一般的碎裂：撞上的那一下抖一抖，碎成几片飞开 */
+@keyframes kb-knight-shard {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.6);
+  }
+  14% {
+    opacity: 1;
+    transform: translateY(0) scale(1.06);
+  }
+  22%,
+  36% {
+    transform: scale(1);
+  }
+  39% {
+    transform: rotate(-4deg);
+  }
+  42% {
+    opacity: 1;
+    transform: rotate(3deg);
+  }
+  44%,
+  100% {
+    opacity: 0;
+  }
+}
+.kb-fx {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.kb-fx i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+}
+.kb-fx .kb-shard {
+  width: 22px;
+  height: 26px;
+  margin: -13px 0 0 -11px;
+  background: linear-gradient(160deg, #f4f6fb, #8c95a8);
+  clip-path: polygon(50% 0, 100% 70%, 20% 100%);
+  animation: kb-fly 0.9s calc(0.92s + var(--t)) cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+@keyframes kb-fly {
+  0% {
+    opacity: 1;
+    transform: rotate(var(--a)) translateY(0) rotate(0) scale(var(--k));
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--a)) translateY(calc(var(--d) * -1)) rotate(var(--s)) scale(var(--k));
+  }
+}
+/* 咲：盔甲裂开，花瓣从里面撑破 */
+.kb-petal .kb-knight {
+  animation-name: kb-knight-petal;
+}
+@keyframes kb-knight-petal {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.6);
+  }
+  14% {
+    opacity: 1;
+    transform: translateY(0) scale(1.06);
+  }
+  22%,
+  36% {
+    transform: scale(1);
+    filter: none;
+  }
+  42% {
+    opacity: 1;
+    transform: scale(1.04);
+    filter: brightness(1.4) sepia(0.4) hue-rotate(-40deg);
+  }
+  62%,
+  100% {
+    opacity: 0;
+    transform: scale(1.12);
+  }
+}
+.kb-fx .kb-petal {
+  width: 11px;
+  height: 16px;
+  margin: -8px 0 0 -5px;
+  border-radius: 70% 0 70% 0;
+  background: linear-gradient(135deg, #fff1f6, #ff9cc2 60%, #ff6fa4);
+  box-shadow: 0 0 6px rgba(255, 170, 205, 0.8);
+  animation: kb-fly 1.3s calc(0.86s + var(--t)) cubic-bezier(0.15, 0.7, 0.35, 1) both;
+}
+/* 淡：星海张开，盔甲被吞进去 */
+.kb-star .kb-knight {
+  animation-name: kb-knight-star;
+}
+@keyframes kb-knight-star {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.6);
+  }
+  14% {
+    opacity: 1;
+    transform: translateY(0) scale(1.06);
+  }
+  22%,
+  38% {
+    opacity: 1;
+    transform: scale(1) rotate(0);
+  }
+  76% {
+    opacity: 0.25;
+    transform: scale(0.12) rotate(60deg);
+  }
+  80%,
+  100% {
+    opacity: 0;
+    transform: scale(0.05) rotate(70deg);
+  }
+}
+.kb-fx .kb-sea {
+  width: 220px;
+  height: 220px;
+  margin: -110px 0 0 -110px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 30% 34%, #fff 0 1.2px, transparent 2px),
+    radial-gradient(circle at 64% 26%, #fff 0 1px, transparent 1.8px),
+    radial-gradient(circle at 72% 62%, #dfe8ff 0 1.2px, transparent 2px),
+    radial-gradient(circle at 40% 70%, #fff 0 0.9px, transparent 1.6px),
+    radial-gradient(circle at 52% 48%, #fff 0 1.4px, transparent 2.4px),
+    radial-gradient(circle, #070a24 0 38%, #1b2066 56%, rgba(70, 50, 160, 0.5) 66%, rgba(40, 30, 110, 0) 72%);
+  animation: kb-sea 1.5s 0.78s ease-out both;
+}
+@keyframes kb-sea {
+  0% {
+    opacity: 0;
+    transform: scale(0) rotate(0);
+  }
+  25% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.05) rotate(40deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.3) rotate(60deg);
+  }
+}
+.kb-fx .kb-star {
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 0 6px #fff,
+    0 0 12px #9fb6ff;
+  animation: kb-fly 1.2s calc(1s + var(--t)) ease-out both;
+}
+/* 稳乃：山神之火从脚下烧上来，盔甲烧尽 */
+.kb-fire .kb-knight {
+  animation-name: kb-knight-fire;
+}
+@keyframes kb-knight-fire {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.6);
+  }
+  14% {
+    opacity: 1;
+    transform: translateY(0) scale(1.06);
+  }
+  22% {
+    transform: scale(1);
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+/* 烧的是盔甲本身：滤镜和裁切只放在盔甲图上，不连着盾的光圈一起裁成方块 */
+.kb-fire .kb-knight .kn-svg {
+  animation: kb-burn 2.2s ease-out both;
+}
+@keyframes kb-burn {
+  0%,
+  38% {
+    clip-path: inset(-40% -40% -40% -40%);
+    filter: sepia(0) brightness(1) saturate(1) hue-rotate(0deg) drop-shadow(0 0 10px rgba(225, 232, 255, 0.95)) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.6));
+  }
+  50% {
+    filter: sepia(0.8) brightness(0.8) saturate(2) hue-rotate(-20deg) drop-shadow(0 0 12px rgba(255, 150, 60, 0.95)) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.6));
+  }
+  86%,
+  100% {
+    clip-path: inset(-40% -40% 100% -40%);
+    filter: sepia(1) brightness(0.45) saturate(2) hue-rotate(0deg) drop-shadow(0 0 8px rgba(255, 90, 20, 0.8)) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.6));
+  }
+}
+.kb-fx .kb-flame {
+  width: 26px;
+  height: 40px;
+  margin: 18px 0 0 -13px;
+  border-radius: 50% 50% 42% 42%;
+  background: radial-gradient(circle at 50% 70%, #fff6c0 0, #ffb030 32%, #ff4a10 58%, rgba(255, 40, 0, 0) 72%);
+  filter: blur(1px);
+  mix-blend-mode: screen;
+  animation: kb-flame 1s calc(0.84s + var(--t) * 3) ease-out both;
+}
+@keyframes kb-flame {
+  0% {
+    opacity: 0;
+    transform: translate(calc(sin(var(--a)) * var(--d)), 0) scale(0.4);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(sin(var(--a)) * var(--d) * 1.3), -96px) scale(calc(var(--k) * 1.15));
+  }
+}
+.kb-fx .kb-ember {
+  width: 4px;
+  height: 4px;
+  margin: 10px 0 0 -2px;
+  border-radius: 50%;
+  background: #ffcf6a;
+  box-shadow: 0 0 6px #ff8a20;
+  animation: kb-ember 1.4s calc(1s + var(--t) * 3) ease-out both;
+}
+@keyframes kb-ember {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(sin(var(--a)) * var(--d)), calc(var(--d) * -1.6));
+  }
+}
+.kb-word {
+  position: absolute;
+  left: 0;
+  top: -122px;
+  translate: -50% 0;
+  white-space: nowrap;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #eef2ff;
+  text-shadow:
+    0 0 10px rgba(190, 205, 255, 0.95),
+    0 2px 6px rgba(0, 0, 0, 0.7);
+  text-align: center;
+  animation: kb-word 2.2s ease-out both;
+}
+.kb-word small {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  opacity: 0.85;
+}
+@keyframes kb-word {
+  0%,
+  10% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  22% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  78% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .knight.up .kn-svg,
+  .nc-pt .ring {
+    animation: none;
+  }
+}

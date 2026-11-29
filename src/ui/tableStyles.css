@@ -1,0 +1,1084 @@
+/* ======================================================================
+   牌桌风格（视觉设置里的「牌桌风格」）：桌面和中央仪表盘配成一套，跟界面皮肤分开选。
+   这里是 2D 牌桌的桌布、桌边一圈和中间那块；3D、2.5D 牌桌在 theme.ts（颜色、款式）、table3d.ts（桌面材质、仪表盘的形状）、
+   tableModel.ts（桌框的形状）、consoleLooks.ts（仪表盘上的字）里画。
+   每套除了颜色，形状也不一样（和 3D 里对应）：自动麻将机是圆角方块，原木是钉了铜钉的直角木牌，深夜是大圆角，
+   翻牌屏是切角铝板，沙滩是一汪海水的圆盘，草甸是镶在浅色木边里的一块亚麻布。
+   跟皮肤走时 <html> 上没有 data-table，这里一条都不生效。
+   中间那块的底色、字色每套都写死，不跟皮肤的 --ink、--gold 走（浅色皮肤会把它们改成深色）。
+   字和底色都量过对比度：正文 4.5:1 以上。
+   能力换出来的牌桌照旧，不套牌桌风格：爱丽丝的手绘板（.table.sketch）、原村和的网麻牌桌（.stage.net）
+   仪表盘的形状也可以单独选（视觉设置里「仪表盘形状」，<html> 上挂 data-console），见文件最后一段
+   ====================================================================== */
+
+/* 视觉设置里「仪表盘形状」按钮前的小图形：方盒、矮牌、圆盘、切角、软包 */
+.set-shape i {
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid currentColor;
+  border-radius: 4px;
+  background: none;
+}
+
+.set-shape i.sh-plate {
+  height: 9px;
+  border-radius: 1px;
+}
+
+.set-shape i.sh-disc {
+  border-radius: 50%;
+}
+
+/* 切角：不认 corner-shape 的浏览器上就是个圆角方块 */
+.set-shape i.sh-chamfer {
+  border-radius: 5px;
+  corner-shape: bevel;
+}
+
+.set-shape i.sh-cushion {
+  border-width: 2.5px;
+  border-radius: 6px;
+}
+
+/* ---------- 共用：中间那块的字 ---------- */
+
+/* 从上到下：局数；余牌和立直棒并排一行（和 3D 仪表盘的「本场 | 余」一样）；宝牌指示牌；咲的岭上牌、杠材。
+   余牌、立直棒合成一行省出来的高度，留给咲的那两行：都出来时也碰不到上下两家的点数。
+   四家的点数是绝对定位的，不跟着排，位置和原来一样 */
+:root[data-table][data-theme] .stage:not(.net) .table:not(.sketch) .center {
+  flex-flow: row wrap;
+  align-content: center;
+  gap: 2px 14px;
+}
+
+/* 局数后面断一行（局数自己不撑满，翻牌屏那块深色底才不会拉成一长条） */
+:root[data-table][data-theme] .stage:not(.net) .table:not(.sketch) .center::after {
+  content: '';
+  order: 1;
+  flex-basis: 100%;
+  height: 0;
+}
+
+:root[data-table][data-theme] .stage:not(.net) .table:not(.sketch) .center > :is(.remain, .sticks) {
+  order: 2;
+}
+
+:root[data-table][data-theme] .stage:not(.net) .table:not(.sketch) .center > :is(.dora, .rinshan-peek, .kan-peek) {
+  order: 3;
+  flex-basis: 100%;
+  justify-content: center;
+  text-align: center;
+}
+
+:root[data-table][data-theme] .stage:not(.net) .table:not(.sketch) .center .round {
+  font-size: 19px;
+  font-weight: 900;
+  text-shadow: none;
+}
+
+:root[data-table][data-theme] .stage:not(.net) .table:not(.sketch) .center .remain,
+:root[data-table][data-theme] .stage:not(.net) .table:not(.sketch) .center .sticks {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* 咲的「岭上」「杠材」：原来 11px，大一号 */
+:root[data-table][data-theme] .stage:not(.net) .table:not(.sketch) .center :is(.rinshan-peek, .kan-peek) {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+:root[data-table][data-theme] .stage:not(.net) .table:not(.sketch) .center .kan-peek {
+  max-width: 210px;
+}
+
+/* 杠材有两项时：字回到 11px、行距收紧，各行之间不留空（和 style.css 的 .kan-peek.multi 一样的道理） */
+:root[data-table][data-theme] .stage:not(.net) .table:not(.sketch) .center .kan-peek.multi {
+  max-width: 216px;
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+:root[data-table][data-theme] .stage:not(.net) .table:not(.sketch) .center:has(.kan-peek.multi) {
+  row-gap: 0;
+}
+
+/* 风位：比第一版大一号（13px 换 16px，方块 22 换 26），一眼认得出哪家是东南西北 */
+:root[data-table][data-theme] .stage:not(.net) .table:not(.sketch) .center .score .wind {
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  font-size: 16px;
+  font-weight: 900;
+  line-height: 1;
+  filter: none;
+}
+
+:root[data-table][data-theme] .stage:not(.net) .table:not(.sketch) .center .score .pts {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* 风位方块大了一号，左右两家那一行长了 4px：整行往上挪 3px，下面给咲的杠材（两项时折两行）留出空 */
+:root[data-table][data-theme] .stage:not(.net) .table:not(.sketch) .center :is(.score.left, .score.right) {
+  translate: 0 -3px;
+}
+
+/* 2D 手牌上面那行提示（点击一张牌打出）直接写在桌布上：皮肤的浅灰字是照皮肤自己的桌布挑的，换了桌布（比如绿呢）就不够亮，
+   统一用近白色，五种桌布上都在 5:1 以上。白瓷、漫画的提示自带白底胶囊，不动 */
+:root[data-table]:not([data-theme='porcelain'], [data-theme='manga']) .stage:not(.net) .table:not(.sketch) .hint {
+  color: #e8edf3;
+}
+
+/* 牌背：照这套牌桌的牌背色从浅到深（原来的写死了一个浅蓝起头，换成黄、橙、青绿的牌背就成了两种颜色） */
+:root[data-table][data-theme] .stage:not(.net) .table:not(.sketch) .tile.back:not(.tint, .t-top, .sketch) {
+  background: linear-gradient(160deg, color-mix(in srgb, var(--tile-back) 62%, #fff), var(--tile-back));
+  box-shadow:
+    0 2px 0 color-mix(in srgb, var(--tile-back) 55%, #000),
+    0 2px 3px rgba(0, 0, 0, 0.3);
+}
+
+/* 理和鸣切四个开关关着的时候：原来是 35% 的白字，压在新桌面上看不清，调成和新皮肤一样（2D、2.5D、3D 都管） */
+:root[data-table] .assist-bar button:not(.on) {
+  background: rgba(14, 20, 28, 0.92);
+  color: rgba(255, 255, 255, 0.74);
+}
+
+/* ---------- 自动麻将机：绿呢、黑色机身、琥珀色数码管 ---------- */
+
+:root[data-table='auto'][data-theme] .stage:not(.net) .table:not(.sketch) {
+  --felt: #215b44;
+  --felt-dark: #163f30;
+  --tile-back: #2f6fb0;
+  background: radial-gradient(ellipse at 50% 47%, #2a6d4f 0%, #215b44 45%, #163f30 100%);
+  /* 桌边：黑色机身一圈，里面一道银线 */
+  box-shadow:
+    inset 0 0 0 8px #151617,
+    inset 0 0 0 10px #9aa0a6;
+}
+
+:root[data-table='auto'][data-theme] .stage:not(.net) .table:not(.sketch)[data-set='1'] {
+  /* 机器里两副牌轮流用：第二副是黄牌背（3D 里也一样，一局换一副） */
+  --tile-back: #d99a1e;
+}
+
+:root[data-table='auto'][data-theme] .stage:not(.net) .table:not(.sketch) .center {
+  --stitch: #8a9096;
+  --diff-plus: #4fb3ff;
+  --diff-minus: #ff4636;
+  --ink: #ffb02e;
+  --ink-quiet: #d6cabc;
+  --gold: #ffb02e;
+  color: #d6cabc;
+  border: 2px solid #2c2d30;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #1a1b1d, #070708);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+}
+
+:root[data-table='auto'][data-theme] .stage:not(.net) .table:not(.sketch) .center .round {
+  color: #ffb02e;
+  text-shadow: 0 0 6px rgba(255, 176, 46, 0.55);
+}
+
+:root[data-table='auto'][data-theme] .stage:not(.net) .table:not(.sketch) .center .remain,
+:root[data-table='auto'][data-theme] .stage:not(.net) .table:not(.sketch) .center .sticks {
+  color: #d6cabc;
+}
+
+:root[data-table='auto'][data-theme] .stage:not(.net) .table:not(.sketch) .center .score .wind {
+  border: 2px solid var(--c);
+  border-radius: 4px;
+  background: #1d1e21;
+  color: #d6cabc;
+}
+
+:root[data-table='auto'][data-theme] .stage:not(.net) .table:not(.sketch) .center .score .pts {
+  padding: 0 6px;
+  border: 1px solid #3a2a20;
+  border-radius: 4px;
+  background: #0a0605;
+  color: #ffb02e;
+  font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  letter-spacing: 1px;
+}
+
+:root[data-table='auto'][data-theme] .stage:not(.net) .table:not(.sketch) .center .score.active .wind {
+  background: #ffb02e;
+  color: #1a1006;
+}
+
+:root[data-table='auto'][data-theme] .stage:not(.net) .table:not(.sketch) .center .score.active .pts {
+  border-color: #ffb02e;
+}
+
+:root[data-table='auto'][data-theme] .stage:not(.net) .table:not(.sketch) .center .score.active::after {
+  border-color: #ffb02e;
+}
+
+:root[data-table='auto'][data-theme] .stage:not(.net) .table:not(.sketch) .center .kan-peek {
+  color: #ffb02e;
+}
+
+/* ---------- 原木：胡桃木桌面、浅色木牌、墨色字、朱红印；牌是老式竹背牌（骨白牌面接竹子牌背） ---------- */
+
+:root[data-table='wood'][data-theme] .stage:not(.net) .table:not(.sketch) {
+  --felt: #4e3522;
+  --felt-dark: #3a2718;
+  /* 竹背牌：牌面骨白，牌的厚度那一截看得到竹子的牌背 */
+  --tile-face: #f3ebd9;
+  --tile-edge: #b98a45;
+  --tile-back: #c99b52;
+  background:
+    repeating-linear-gradient(177deg, rgba(20, 10, 4, 0.12) 0 2px, transparent 2px 9px, rgba(255, 214, 160, 0.035) 9px 12px, transparent 12px 23px),
+    radial-gradient(ellipse at 50% 47%, #5f412a 0%, #4e3522 50%, #3a2718 100%);
+  /* 桌边：深色木框，里面一道铜线 */
+  box-shadow:
+    inset 0 0 0 10px #2c1d12,
+    inset 0 0 0 12px #b58e4f,
+    inset 0 0 0 13px #2c1d12;
+}
+
+/* 牌背：一层竹子，顺着牌长一丝丝竹纤维（几种间距叠起来，不成规整的条纹）；扣着的牌厚度那一截是骨白的牌面 */
+:root[data-table='wood'][data-theme] .stage:not(.net) .table:not(.sketch) .tile.back:not(.tint, .t-top, .sketch),
+.stage .table > .shuf-old .shuf-back {
+  background:
+    repeating-linear-gradient(90deg, rgba(118, 80, 36, 0.2) 0 1px, transparent 1px 5px),
+    repeating-linear-gradient(90deg, transparent 0 2px, rgba(255, 248, 228, 0.18) 2px 3px, transparent 3px 7px),
+    repeating-linear-gradient(90deg, transparent 0 9px, rgba(110, 74, 34, 0.14) 9px 10px, transparent 10px 13px),
+    linear-gradient(160deg, #d8ae69, #c39349);
+  box-shadow:
+    0 2px 0 #e4d8bd,
+    0 2px 3px rgba(0, 0, 0, 0.35);
+}
+
+/* 木牌：直角，四个角各钉一颗铜钉 */
+:root[data-table='wood'][data-theme] .stage:not(.net) .table:not(.sketch) .center {
+  --stitch: #7d5d3a;
+  --diff-plus: #1a4a94;
+  --diff-minus: #9b2c17;
+  --ink: #2b1b0e;
+  --ink-quiet: #5a4029;
+  --gold: #9b2c17;
+  --nail: #e2c48a 0 2.5px, #6d4c2b 2.5px 3.5px, transparent 4px;
+  color: #2b1b0e;
+  border: 2.5px solid #7d5d3a;
+  border-radius: 3px;
+  background:
+    radial-gradient(circle at 9px 9px, var(--nail)),
+    radial-gradient(circle at calc(100% - 9px) 9px, var(--nail)),
+    radial-gradient(circle at 9px calc(100% - 9px), var(--nail)),
+    radial-gradient(circle at calc(100% - 9px) calc(100% - 9px), var(--nail)),
+    repeating-linear-gradient(178deg, rgba(150, 108, 58, 0.12) 0 1px, transparent 1px 7px),
+    radial-gradient(#efdfbd, #e4cc9f);
+  box-shadow:
+    inset 0 0 0 3px rgba(255, 255, 255, 0.35),
+    0 8px 22px rgba(0, 0, 0, 0.45);
+}
+
+:root[data-table='wood'][data-theme] .stage:not(.net) .table:not(.sketch) .center .round {
+  color: #2b1b0e;
+  font-family: 'Noto Serif SC', 'STSong', serif;
+}
+
+:root[data-table='wood'][data-theme] .stage:not(.net) .table:not(.sketch) .center .remain,
+:root[data-table='wood'][data-theme] .stage:not(.net) .table:not(.sketch) .center .sticks {
+  color: #5a4029;
+}
+
+/* 圆圈比方块大一点：字和圈之间留出空 */
+:root[data-table='wood'][data-theme] .stage:not(.net) .table:not(.sketch) .center .score .wind {
+  min-width: 28px;
+  height: 28px;
+  border: 2px solid #2b1b0e;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--c);
+  color: #2b1b0e;
+  font-family: 'Noto Serif SC', 'STSong', serif;
+}
+
+:root[data-table='wood'][data-theme] .stage:not(.net) .table:not(.sketch) .center .score .pts {
+  color: #2b1b0e;
+  font-family: 'Noto Serif SC', 'STSong', serif;
+  font-weight: 900;
+}
+
+:root[data-table='wood'][data-theme] .stage:not(.net) .table:not(.sketch) .center .score.active .wind {
+  border-color: #9b2c17;
+  background: #9b2c17;
+  color: #fff4e6;
+}
+
+:root[data-table='wood'][data-theme] .stage:not(.net) .table:not(.sketch) .center .score.active .pts {
+  color: #2b1b0e;
+}
+
+:root[data-table='wood'][data-theme] .stage:not(.net) .table:not(.sketch) .center .score.active::after {
+  border-color: #9b2c17;
+}
+
+:root[data-table='wood'][data-theme] .stage:not(.net) .table:not(.sketch) .center .kan-peek {
+  color: #9b2c17;
+}
+
+/* 浅色木牌上白色立直棒描一圈木框的深棕边 */
+:root[data-table='wood'][data-theme] .stage:not(.net) .table:not(.sketch) .center .stick {
+  box-shadow: 0 0 0 1px #7d5d3a;
+}
+
+/* 和了几局：点数后面一排小朱印（排在这一行外面，不把这一行撑长：左右两家那一行是转过来的，撑长了会挪位置） */
+.center .score .seals {
+  position: absolute;
+  left: calc(100% + 5px);
+  top: 50%;
+  display: flex;
+  gap: 2px;
+  translate: 0 -50%;
+}
+
+.center .score .seals i {
+  width: 10px;
+  height: 10px;
+  border-radius: 1.5px;
+  background: #9b2c17;
+  box-shadow: inset 0 0 0 1px rgba(255, 244, 230, 0.6);
+}
+
+.center .score .seals i:nth-child(2n) {
+  rotate: -7deg;
+}
+
+.center .score .seals i:nth-child(3n) {
+  rotate: 5deg;
+}
+
+/* 咲的杠材那行字写在中间那块的下半截：左边这家的小朱印改排到这一行前头（往上），不压到字 */
+.center:has(.kan-peek) .score.left .seals {
+  left: auto;
+  right: calc(100% + 5px);
+}
+
+/* 原木换局（2D，app.ts 的 shuffle2d）：上一局的样子（.shuf-old）盖在新的一局上面，底下垫一层一模一样的木桌面（.shuf-cover）
+   把新的一局遮住；上一局的牌扣过来（.shuf-back 是翻过来的竹子牌背）推到中间那块四周摊开、被手一把一把推着洗，再往四边码出去，垫着的桌面跟着淡掉 */
+.stage .table > .shuf-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 39;
+  pointer-events: none;
+  border-radius: inherit;
+  background: inherit;
+  box-shadow: inherit;
+}
+
+.stage .table > .shuf-old {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+}
+
+.stage .table > .shuf-old .shuf-back {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  opacity: 0;
+}
+
+/* 翻牌屏换局（2D，app.ts 的 flip2d）：上一局的样子（.flip-old）盖在新的一局上面，底下垫一层一模一样的桌面（.flip-cover）
+   把新的一局遮住；上一局的牌一排排翻成橙色的翻牌牌背（.flip-back），中间那块的翻牌一页页翻（.flip-page：上半页、下半页各一层，
+   翻下来的那一页以中缝为轴压扁），都翻完一起淡掉 */
+.stage .table > .flip-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 39;
+  pointer-events: none;
+  border-radius: inherit;
+  background: inherit;
+  box-shadow: inherit;
+}
+
+.stage .table > .flip-old {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+}
+
+.stage .table > .flip-old .flip-back {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  opacity: 0;
+}
+
+.stage .table > .flip-old .flip-block {
+  position: relative;
+}
+
+.stage .table > .flip-old .flip-page {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  padding: inherit;
+  border-radius: inherit;
+  background: inherit;
+  white-space: pre;
+  overflow: hidden;
+  transform-origin: 50% 50%;
+}
+
+.stage .table > .flip-old .flip-page.top {
+  clip-path: inset(0 0 50% 0);
+}
+
+.stage .table > .flip-old .flip-page.bottom {
+  clip-path: inset(50% 0 0 0);
+}
+
+/* ---------- 深夜：炭灰哑光、灰白字加一点青 ---------- */
+
+/* 牌背正中一弯夜光月牙（和 3D 的 tileLooks.ts 同一个形状：外圆挖掉往右上偏的一个大一点的圆） */
+:root[data-table='night'][data-theme] .stage:not(.net) .table:not(.sketch) .tile.back:not(.tint, .t-top, .sketch) {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cmask id='m'%3E%3Crect width='100' height='100' fill='%23fff'/%3E%3Ccircle cx='64.4' cy='42' r='36'/%3E%3C/mask%3E%3Ccircle cx='50' cy='50' r='40' fill='rgb(206,246,240)' fill-opacity='.62' mask='url(%23m)'/%3E%3C/svg%3E") center / 66% no-repeat,
+    linear-gradient(160deg, color-mix(in srgb, var(--tile-back) 62%, #fff), var(--tile-back));
+}
+
+/* 局数前面一只小表：一圈整点刻度，青色时针、白色分针（app.ts 的 clockHtml 写 --h、--m）。
+   跟局数排在同一行（不是钉在角上），四家的点数、立直棒怎么摆都碰不到 */
+:root[data-table='night'][data-theme] .stage:not(.net) .table:not(.sketch) .center .night-clock {
+  order: -1;
+  flex: none;
+  position: relative;
+  width: 22px;
+  height: 22px;
+  margin-right: -6px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #23272d 0 7.5px, transparent 8px),
+    repeating-conic-gradient(from -3deg, #8a939e 0 6deg, transparent 6deg 30deg),
+    #23272d;
+  box-shadow: 0 0 0 1px #4a525c;
+}
+
+:root[data-table='night'][data-theme] .stage:not(.net) .table:not(.sketch) .center .night-clock::before,
+:root[data-table='night'][data-theme] .stage:not(.net) .table:not(.sketch) .center .night-clock::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 50%;
+  border-radius: 2px;
+  transform-origin: 50% 100%;
+}
+
+:root[data-table='night'][data-theme] .stage:not(.net) .table:not(.sketch) .center .night-clock::before {
+  width: 2.5px;
+  height: 5.5px;
+  margin-left: -1.25px;
+  background: #5fd3c6;
+  transform: rotate(var(--h));
+}
+
+:root[data-table='night'][data-theme] .stage:not(.net) .table:not(.sketch) .center .night-clock::after {
+  width: 1.5px;
+  height: 8.5px;
+  margin-left: -0.75px;
+  background: #eef1f5;
+  transform: rotate(var(--m));
+}
+
+/* 深夜换局（2D，app.ts 的 lamp2d）：上一局的样子连桌面一起（.lamp-old）盖在新的一局上面，熄灯以后照 --lamp-sweep 从 12 点起
+   顺时针一扇一扇挖掉，露出新的一局；上面一层黑（.lamp-dark），再上面一层只在黑里看得见的光（.lamp-glow：扣着的牌一弯月牙，
+   别家立着的手牌靠中间那半边一道光） */
+@property --lamp-sweep {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.stage .table > .lamp-old {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  border-radius: inherit;
+  background: inherit;
+  box-shadow: inherit;
+  -webkit-mask-image: conic-gradient(from 0deg at var(--lamp-x, 50%) var(--lamp-y, 50%), transparent 0 var(--lamp-sweep), #000 0);
+  mask-image: conic-gradient(from 0deg at var(--lamp-x, 50%) var(--lamp-y, 50%), transparent 0 var(--lamp-sweep), #000 0);
+}
+
+.stage .table > .lamp-dark {
+  position: absolute;
+  inset: 0;
+  z-index: 41;
+  pointer-events: none;
+  border-radius: inherit;
+  background: #020407;
+  opacity: 0;
+}
+
+.stage .table > .lamp-glow {
+  position: absolute;
+  inset: 0;
+  z-index: 42;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.stage .table > .lamp-glow > i {
+  position: absolute;
+}
+
+/* 月牙：圆里挖掉往右上偏的一个小一点的圆（内阴影：往右上偏 0.18、0.1 个直径，往里缩 0.05 个直径），外面一圈淡淡的光 */
+.stage .table > .lamp-glow > .moon {
+  border-radius: 50%;
+  box-shadow: inset calc(var(--d) * 0.18) calc(var(--d) * -0.1) 0 calc(var(--d) * 0.05) #a6f7ea;
+  filter: drop-shadow(0 0 3px rgba(143, 245, 228, 0.75));
+}
+
+.stage .table > .lamp-glow > .edge {
+  border-radius: 2px;
+  background: rgba(143, 245, 228, 0.6);
+  box-shadow: 0 0 5px rgba(143, 245, 228, 0.6);
+}
+
+:root[data-table='night'][data-theme] .stage:not(.net) .table:not(.sketch) {
+  --felt: #252a30;
+  --felt-dark: #1b1f24;
+  --tile-back: #3d7f86;
+  background: radial-gradient(ellipse at 50% 47%, #2d3239 0%, #252a30 45%, #1b1f24 100%);
+  /* 桌边：薄薄一圈，不加包边 */
+  box-shadow: inset 0 0 0 5px #15181b;
+}
+
+/* 圆润的一块：圆角很大（3D 里是圆盘）。四边的点数、中间的字都在圆角里面 */
+:root[data-table='night'][data-theme] .stage:not(.net) .table:not(.sketch) .center {
+  --stitch: #59616c;
+  --diff-plus: #6cb6ff;
+  --diff-minus: #ff8a7a;
+  --ink: #eef1f5;
+  --ink-quiet: #a9b1bc;
+  --gold: #5fd3c6;
+  color: #eef1f5;
+  border: 1px solid #353b44;
+  border-radius: 64px;
+  background: #1d2126;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
+}
+
+:root[data-table='night'][data-theme] .stage:not(.net) .table:not(.sketch) .center .round {
+  color: #eef1f5;
+}
+
+:root[data-table='night'][data-theme] .stage:not(.net) .table:not(.sketch) .center .remain,
+:root[data-table='night'][data-theme] .stage:not(.net) .table:not(.sketch) .center .sticks {
+  color: #a9b1bc;
+}
+
+:root[data-table='night'][data-theme] .stage:not(.net) .table:not(.sketch) .center .score .wind {
+  border-radius: 5px;
+  background: #2a2f37;
+  box-shadow: inset 0 -3px 0 var(--c);
+  color: #eef1f5;
+}
+
+:root[data-table='night'][data-theme] .stage:not(.net) .table:not(.sketch) .center .score .pts {
+  color: #eef1f5;
+  font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  font-size: 17px;
+}
+
+:root[data-table='night'][data-theme] .stage:not(.net) .table:not(.sketch) .center .score.active .wind {
+  background: #5fd3c6;
+  color: #10201e;
+}
+
+:root[data-table='night'][data-theme] .stage:not(.net) .table:not(.sketch) .center .score.active .pts {
+  color: #5fd3c6;
+}
+
+:root[data-table='night'][data-theme] .stage:not(.net) .table:not(.sketch) .center .score.active::after {
+  border-color: #5fd3c6;
+}
+
+:root[data-table='night'][data-theme] .stage:not(.net) .table:not(.sketch) .center .kan-peek {
+  color: #5fd3c6;
+}
+
+/* ---------- 翻牌屏：藏青亚麻、铝面板、一块块翻牌 ---------- */
+
+:root[data-table='flap'][data-theme] .stage:not(.net) .table:not(.sketch) {
+  --felt: #22394f;
+  --felt-dark: #182a3b;
+  --tile-back: #d0612a;
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.07) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at 50% 47%, #2b4763 0%, #22394f 45%, #182a3b 100%);
+  /* 桌边：铝框，里面低一级的亮铝台阶 */
+  box-shadow:
+    inset 0 0 0 9px #9aa3ab,
+    inset 0 0 0 10px #6c747c,
+    inset 0 0 0 14px #dfe3e7;
+}
+
+:root[data-table='flap'][data-theme] .stage:not(.net) .table:not(.sketch) .center {
+  --stitch: #6c747c;
+  --diff-plus: #6cbcff;
+  --diff-minus: #ff8a7a;
+  --ink: #1f262d;
+  --ink-quiet: #1f262d;
+  --gold: #ff8a1f;
+  color: #1f262d;
+  /* 切角的铝板（四个角切掉，切口里各一颗螺丝）：画在底图里，不用 clip-path，免得把伸出去的左右两家点数切掉 */
+  border: none;
+  border-radius: 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 220 220' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23d3d8dd'/%3E%3Cstop offset='1' stop-color='%23b9c0c7'/%3E%3C/linearGradient%3E%3Cpattern id='b' width='8' height='2' patternUnits='userSpaceOnUse'%3E%3Crect width='8' height='1' fill='%23fff' fill-opacity='.1'/%3E%3C/pattern%3E%3CradialGradient id='s' cx='.35' cy='.35' r='.7'%3E%3Cstop offset='0' stop-color='%23f2f4f6'/%3E%3Cstop offset='1' stop-color='%238a929a'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cpath d='M24 1H196L219 24V196L196 219H24L1 196V24Z' fill='url(%23g)' stroke='%236c747c' stroke-width='2'/%3E%3Cpath d='M24 1H196L219 24V196L196 219H24L1 196V24Z' fill='url(%23b)'/%3E%3Cpath d='M25.2 4H194.8L216 25.2V194.8L194.8 216H25.2L4 194.8V25.2Z' fill='none' stroke='%23fff' stroke-opacity='.55' stroke-width='1.5'/%3E%3Cg fill='url(%23s)' stroke='%235d646b' stroke-width='.8'%3E%3Ccircle cx='18.5' cy='18.5' r='3.2'/%3E%3Ccircle cx='201.5' cy='18.5' r='3.2'/%3E%3Ccircle cx='18.5' cy='201.5' r='3.2'/%3E%3Ccircle cx='201.5' cy='201.5' r='3.2'/%3E%3C/g%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  box-shadow: none;
+  filter: drop-shadow(0 8px 11px rgba(0, 0, 0, 0.45));
+}
+
+/* 牌背是一块橙色翻牌：上半块亮一点、下半块暗一点，中间一道深缝，缝下面紧贴一道亮线；缝两头各一颗小轴 */
+:root[data-table='flap'][data-theme] .stage:not(.net) .table:not(.sketch) .tile.back:not(.tint, .t-top, .sketch),
+.stage .table > .flip-old .flip-back {
+  background:
+    radial-gradient(circle at 8% 50%, #3a1606 0 1.6px, transparent 2.2px),
+    radial-gradient(circle at 92% 50%, #3a1606 0 1.6px, transparent 2.2px),
+    linear-gradient(
+      180deg,
+      #e1793f 0,
+      #d86a31 calc(50% - 1px),
+      #3a1606 calc(50% - 1px) calc(50% + 1px),
+      #e58a55 calc(50% + 1px) calc(50% + 2px),
+      #c3561f calc(50% + 2px),
+      #b44d1a 100%
+    );
+  box-shadow:
+    0 2px 0 #7a3412,
+    0 2px 3px rgba(0, 0, 0, 0.35);
+}
+
+/* 翻牌：上半块亮一点，中间一道缝 */
+:root[data-table='flap'][data-theme] .stage:not(.net) .table:not(.sketch) .center :is(.round, .score .wind, .score .pts) {
+  border-radius: 3px;
+  /* 中间那道缝是实心的深色：半透明的话后面的浅色铝板会透出来，变成一道浅线横穿过字 */
+  background: linear-gradient(#272a2f 0 calc(50% - 1px), #0b0c0e calc(50% - 1px) calc(50% + 1px), #1f2226 calc(50% + 1px));
+  color: #f5f5f2;
+}
+
+/* 浅色铝板上白色立直棒描一圈深灰边，不然看不出来 */
+:root[data-table='flap'][data-theme] .stage:not(.net) .table:not(.sketch) .center .stick {
+  box-shadow: 0 0 0 1px #5d646b;
+}
+
+/* 局数那块翻牌窄一点（字距 3 换 1）：风位方块大了以后，左右两家那一行离它太近 */
+:root[data-table='flap'][data-theme] .stage:not(.net) .table:not(.sketch) .center .round {
+  padding: 2px 8px;
+  letter-spacing: 1px;
+}
+
+:root[data-table='flap'][data-theme] .stage:not(.net) .table:not(.sketch) .center .remain,
+:root[data-table='flap'][data-theme] .stage:not(.net) .table:not(.sketch) .center .sticks {
+  color: #1f262d;
+}
+
+:root[data-table='flap'][data-theme] .stage:not(.net) .table:not(.sketch) .center .score .wind {
+  box-shadow: inset 0 -3px 0 var(--c);
+}
+
+:root[data-table='flap'][data-theme] .stage:not(.net) .table:not(.sketch) .center .score .pts {
+  padding: 0 5px;
+  font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  letter-spacing: 2px;
+}
+
+:root[data-table='flap'][data-theme] .stage:not(.net) .table:not(.sketch) .center .score.active .wind {
+  background: #ff8a1f;
+  color: #1a1006;
+}
+
+:root[data-table='flap'][data-theme] .stage:not(.net) .table:not(.sketch) .center .score.active::after {
+  border-color: #ff8a1f;
+}
+
+/* 铝面板是浅色的：杠材用深橙，不用原来的粉色 */
+:root[data-table='flap'][data-theme] .stage:not(.net) .table:not(.sketch) .center .kan-peek {
+  color: #7a3200;
+}
+
+/* ---------- 沙滩：浅色细沙、海水色的桌边绕一圈白色船绳，牌是沙子捏的，中间一汪深海水 ---------- */
+
+:root[data-table='beach'][data-theme] .stage:not(.net) .table:not(.sketch) {
+  --felt: #e4c9a0;
+  --felt-dark: #d2b387;
+  /* 沙子捏的牌：牌面是晒干的浅沙，牌的厚度那一截和牌背是湿一点的深沙 */
+  --tile-face: #f5e8cd;
+  --tile-edge: #c4a77c;
+  --tile-back: #bc9d72;
+  background:
+    /* 细沙粒（分形噪声里挑出来的一粒粒深的、浅的），不画沙纹 */
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E %3Cfilter id='d'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='3' stitchTiles='stitch'/%3E %3CfeColorMatrix values='0 0 0 0 .36 0 0 0 0 .26 0 0 0 0 .13 2.4 0 0 0 -1.25'/%3E%3C/filter%3E %3Cfilter id='l'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' seed='9' stitchTiles='stitch'/%3E %3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .98 0 0 0 0 .92 2.2 0 0 0 -1.2'/%3E%3C/filter%3E %3Crect width='180' height='180' filter='url(%23d)' opacity='.5'/%3E%3Crect width='180' height='180' filter='url(%23l)' opacity='.45'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse at 50% 47%, #efd9b2 0%, #e4c9a0 45%, #d2b387 100%);
+  /* 桌边：一圈海水，里面一道白色船绳 */
+  box-shadow:
+    inset 0 0 0 10px #1f8f94,
+    inset 0 0 0 11px #157a80,
+    inset 0 0 0 15px #efe9dc,
+    inset 0 0 0 16px #b9a98a;
+}
+
+/* 赤牌：浅沙里带一点红 */
+:root[data-table='beach'][data-theme] .stage:not(.net) .table:not(.sketch) .tile.red:not(.back) {
+  background: #f9e2d2;
+}
+
+/* 牌背：湿沙，一粒粒的，正中压一个贝壳印 */
+:root[data-table='beach'][data-theme] .stage:not(.net) .table:not(.sketch) .tile.back:not(.tint, .t-top, .sketch) {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 80 L8.0 61.3 Q3.9 51.9 14.1 51.3 Q12.5 41.2 22.5 43.1 Q23.5 32.9 32.8 37.3 Q36.3 27.8 44.1 34.4 Q50.0 26.0 55.9 34.4 Q63.7 27.8 67.2 37.3 Q76.5 32.9 77.5 43.1 Q87.5 41.2 85.9 51.3 Q96.1 51.9 92.0 61.3 Z' fill='rgb(255,250,236)' fill-opacity='.3' stroke='rgb(70,48,22)' stroke-opacity='.42' stroke-width='3' stroke-linejoin='round'/%3E%3Cpath d='M35 78 L65 78 L60 90 L40 90 Z' fill='rgb(255,250,236)' fill-opacity='.3' stroke='rgb(70,48,22)' stroke-opacity='.42' stroke-width='3' stroke-linejoin='round'/%3E%3Cpath d='M43.0 74.4 L14.9 51.9 M44.6 72.8 L23.1 43.9 M46.6 71.7 L33.1 38.3 M48.9 71.1 L44.3 35.4 M51.1 71.1 L55.7 35.4 M53.4 71.7 L66.9 38.3 M55.4 72.8 L76.9 43.9 M57.0 74.4 L85.1 51.9' stroke='rgb(70,48,22)' stroke-opacity='.42' stroke-width='3' stroke-linecap='round' fill='none'/%3E%3C/svg%3E") center / 64% no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E %3Cfilter id='d'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='3' stitchTiles='stitch'/%3E %3CfeColorMatrix values='0 0 0 0 .36 0 0 0 0 .26 0 0 0 0 .13 2.4 0 0 0 -1.25'/%3E%3C/filter%3E %3Cfilter id='l'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' seed='9' stitchTiles='stitch'/%3E %3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .98 0 0 0 0 .92 2.2 0 0 0 -1.2'/%3E%3C/filter%3E %3Crect width='180' height='180' filter='url(%23d)' opacity='.5'/%3E%3Crect width='180' height='180' filter='url(%23l)' opacity='.45'/%3E%3C/svg%3E") 0 0 / 90px 90px,
+    linear-gradient(160deg, #cdb187, #b39468);
+  box-shadow:
+    0 2px 0 #8f7350,
+    0 2px 3px rgba(0, 0, 0, 0.3);
+}
+
+/* 浅色沙面上提示写深棕色（近白的字看不清） */
+:root[data-table='beach'][data-theme] .stage:not(.net) .table:not(.sketch) .hint {
+  color: #33260f;
+}
+
+/* 浅色桌面（沙滩、草甸）：左上角能力说明那块深色底是半透明的，透出来的桌面太亮，字就淡了；把透出来的那点桌面压暗（各皮肤的底色不变） */
+:root:is([data-table='beach'], [data-table='meadow'])[data-theme] .stage:not(.net) .table:not(.sketch) .ability-panel {
+  -webkit-backdrop-filter: brightness(0.35);
+  backdrop-filter: brightness(0.35);
+}
+
+/* 2.5D、3D：手牌那行提示压在沙面、草地上，浅色字看不清，垫一块深色胶囊（白瓷、漫画自带白底胶囊，不动） */
+:root:is([data-table='beach'], [data-table='meadow']):not([data-theme='porcelain'], [data-theme='manga']) .hud .hint {
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: rgba(17, 24, 33, 0.78);
+  color: #e9edf2;
+}
+
+/* 一汪深海水：圆润的一块（3D 里是圆盘），里面一道白线（浪花），别的什么都不画 */
+:root[data-table='beach'][data-theme] .stage:not(.net) .table:not(.sketch) .center {
+  --stitch: #9fd8d2;
+  --diff-plus: #b5e3ff;
+  --diff-minus: #ffc2b4;
+  --ink: #f7fcfb;
+  --ink-quiet: #cfe8e4;
+  --gold: #ffd166;
+  color: #cfe8e4;
+  border: 2px solid #0a4a52;
+  border-radius: 64px;
+  background: radial-gradient(#0f6670, #0a4a52);
+  outline: 2px solid rgba(240, 252, 250, 0.5);
+  outline-offset: -7px;
+  box-shadow: 0 8px 22px rgba(40, 30, 10, 0.35);
+}
+
+:root[data-table='beach'][data-theme] .stage:not(.net) .table:not(.sketch) .center .round {
+  color: #f7fcfb;
+}
+
+:root[data-table='beach'][data-theme] .stage:not(.net) .table:not(.sketch) .center .remain,
+:root[data-table='beach'][data-theme] .stage:not(.net) .table:not(.sketch) .center .sticks {
+  color: #cfe8e4;
+}
+
+/* 风位：一块浅一点的水、白字，外面一圈角色色 */
+:root[data-table='beach'][data-theme] .stage:not(.net) .table:not(.sketch) .center .score .wind {
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 0 0 2px var(--c);
+  color: #f7fcfb;
+}
+
+:root[data-table='beach'][data-theme] .stage:not(.net) .table:not(.sketch) .center .score .pts {
+  color: #f7fcfb;
+  font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  font-size: 17px;
+}
+
+:root[data-table='beach'][data-theme] .stage:not(.net) .table:not(.sketch) .center .score.active .wind {
+  background: #ffd166;
+  color: #1d2a2c;
+}
+
+:root[data-table='beach'][data-theme] .stage:not(.net) .table:not(.sketch) .center .score.active .pts {
+  color: #ffd166;
+}
+
+:root[data-table='beach'][data-theme] .stage:not(.net) .table:not(.sketch) .center .score.active::after {
+  border-color: #ffd166;
+}
+
+:root[data-table='beach'][data-theme] .stage:not(.net) .table:not(.sketch) .center .kan-peek {
+  color: #ffd166;
+}
+
+/* 沙滩换局（2D，app.ts 的 wash2d）：上一局的样子（.wash-old）盖在新的一局上面，一层海水（.wash-water，下沿一道白浪花）
+   从上面涌下来，涌到哪、上一局的样子就切到哪；停一下再退回去，露出新的一局。退过的沙子湿一会儿（.wash-wet）才干 */
+.stage .table > .wash-old {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+}
+
+.stage .table > .wash-water {
+  position: absolute;
+  inset: 16px 16px 16px;
+  z-index: 41;
+  pointer-events: none;
+  transform: translateY(-104%);
+  background:
+    repeating-linear-gradient(176deg, transparent 0 38px, rgba(243, 251, 250, 0.1) 38px 41px, transparent 41px 90px),
+    linear-gradient(180deg, rgba(23, 128, 136, 0.98), rgba(64, 176, 176, 0.97) 70%, rgba(116, 210, 200, 0.96));
+}
+
+.stage .table > .wash-water::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -16px;
+  height: 30px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='30'%3E%3Cpath d='M0 0 H120 V13 Q105 25 90 15 Q75 5 60 15 Q45 25 30 15 Q15 5 0 13 Z' fill='rgb(243,251,250)' fill-opacity='.92'/%3E%3Ccircle cx='22' cy='22' r='2' fill='rgb(243,251,250)' fill-opacity='.6'/%3E%3Ccircle cx='71' cy='24' r='1.6' fill='rgb(243,251,250)' fill-opacity='.55'/%3E%3Ccircle cx='101' cy='21' r='1.3' fill='rgb(243,251,250)' fill-opacity='.5'/%3E%3C/svg%3E") repeat-x 0 0 / 120px 30px;
+}
+
+.stage .table > .wash-wet {
+  position: absolute;
+  inset: 16px;
+  z-index: 39;
+  pointer-events: none;
+  opacity: 0;
+  background: rgba(96, 66, 34, 0.16);
+}
+
+/* ---------- 草甸：灰绿的草地、浅橡木桌边，牌是花瓣捏的（叶绿牌背压一片叶子），中间一块米白亚麻布 ---------- */
+
+:root[data-table='meadow'][data-theme] .stage:not(.net) .table:not(.sketch) {
+  --felt: #9ab077;
+  --felt-dark: #859c63;
+  /* 花瓣捏的牌：牌面花瓣白，牌的厚度那一截是牌背的叶绿 */
+  --tile-face: #fbfaf3;
+  --tile-edge: #6b9459;
+  --tile-back: #4f7f45;
+  background:
+    /* 细草：一根根竖着的细纹，亮的、暗的都很淡 */
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E %3Cfilter id='d'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85 .09' numOctaves='2' seed='4' stitchTiles='stitch'/%3E %3CfeColorMatrix values='0 0 0 0 .11 0 0 0 0 .2 0 0 0 0 .08 2.6 0 0 0 -1.35'/%3E%3C/filter%3E %3Cfilter id='l'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8 .1' numOctaves='2' seed='11' stitchTiles='stitch'/%3E %3CfeColorMatrix values='0 0 0 0 .93 0 0 0 0 .96 0 0 0 0 .77 2.4 0 0 0 -1.3'/%3E%3C/filter%3E %3Crect width='160' height='160' filter='url(%23d)' opacity='.42'/%3E%3Crect width='160' height='160' filter='url(%23l)' opacity='.38'/%3E%3C/svg%3E"),
+    /* 一片有太阳照着、一片有云影 */
+    radial-gradient(ellipse at 28% 24%, rgba(240, 246, 186, 0.16), transparent 40%),
+    radial-gradient(ellipse at 74% 78%, rgba(30, 58, 28, 0.12), transparent 42%),
+    radial-gradient(ellipse at 50% 47%, #a8bc84 0%, #9ab077 45%, #859c63 100%);
+  /* 桌边：浅橡木一圈，里面一道深色缝 */
+  box-shadow:
+    inset 0 0 0 10px #a97c4f,
+    inset 0 0 0 11px #7d5a36;
+}
+
+/* 赤牌：花瓣白里带一点粉 */
+:root[data-table='meadow'][data-theme] .stage:not(.net) .table:not(.sketch) .tile.red:not(.back) {
+  background: #fdeee8;
+}
+
+/* 牌背：一片叶子的绿，正中斜躺着一片叶子（叶脉浅色） */
+:root[data-table='meadow'][data-theme] .stage:not(.net) .table:not(.sketch) .tile.back:not(.tint, .t-top, .sketch) {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 136' preserveAspectRatio='none'%3E %3Cdefs%3E%3Cmask id='m'%3E%3Crect width='100' height='136' fill='white'/%3E%3Cg transform='translate(50 68) rotate(-15) scale(1.25) translate(-50 -50)'%3E%3Cpath d='M50 92 C30 74 22 46 50 8 C78 46 70 74 50 92 Z' fill='black'/%3E%3C/g%3E%3C/mask%3E%3C/defs%3E %3Crect width='100' height='136' fill='rgb(10,30,8)' fill-opacity='.22' mask='url(%23m)'/%3E %3Cg transform='translate(50 68) rotate(-15) scale(1.25) translate(-50 -50)' fill='none' stroke-linecap='round'%3E %3Cpath d='M50 92 C30 74 22 46 50 8 C78 46 70 74 50 92 Z' fill='rgb(250,255,235)' fill-opacity='.1' stroke='rgb(16,44,12)' stroke-opacity='.5' stroke-width='1.8'/%3E %3Cpath d='M50 39 Q45.05 34 39 30 M50 39 Q54.95 34 61 30 M50 52 Q42.80 47 34 43 M50 52 Q57.20 47 66 43 M50 65 Q42.35 60 33 56 M50 65 Q57.65 60 67 56 M50 78 Q43.25 73 35 69 M50 78 Q56.75 73 65 69 M50 89 Q45.50 84 40 80 M50 89 Q54.50 84 60 80' stroke='rgb(232,246,206)' stroke-opacity='.75' stroke-width='2.2'/%3E %3Cpath d='M50 97 L50 14' stroke='rgb(232,246,206)' stroke-opacity='.8' stroke-width='3'/%3E %3C/g%3E%3C/svg%3E") center / 100% 100% no-repeat,
+    linear-gradient(160deg, #5f9152, #4a7a40);
+  box-shadow:
+    0 2px 0 #34582d,
+    0 2px 3px rgba(0, 0, 0, 0.3);
+}
+
+/* 草地上提示写深绿色（近白的字看不清） */
+:root[data-table='meadow'][data-theme] .stage:not(.net) .table:not(.sketch) .hint {
+  color: #1d3318;
+}
+
+/* 一块米白亚麻布：大圆角，镶一圈浅橡木边，里面一圈缝线；四个斜角各压一小枝叶子（压不到字） */
+:root[data-table='meadow'][data-theme] .stage:not(.net) .table:not(.sketch) .center {
+  --stitch: #93a57d;
+  --diff-plus: #1a56b0;
+  --diff-minus: #a81e27;
+  --ink: #1f3424;
+  --ink-quiet: #45573f;
+  --gold: #2f6a2c;
+  color: #45573f;
+  border: 3px solid #b48b5c;
+  border-radius: 28px;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='-22 -22 44 44'%3E%3Cg transform='rotate(-149) translate(-17 0)'%3E%3Cpath d='M0 0 Q14 -3 30 0' fill='none' stroke='rgb(84,122,66)' stroke-opacity='.72' stroke-width='1.6' stroke-linecap='round'/%3E%3Cpath transform='translate(7 -0.5) rotate(43.0)' d='M0 0 Q4.5 -3.42 9 0 Q4.5 3.42 0 0 Z' fill='rgb(84,122,66)' fill-opacity='.72'/%3E%3Cpath transform='translate(13 -0.5) rotate(-43.0)' d='M0 0 Q5.0 -3.80 10 0 Q5.0 3.80 0 0 Z' fill='rgb(84,122,66)' fill-opacity='.72'/%3E%3Cpath transform='translate(19 -0.5) rotate(43.0)' d='M0 0 Q4.5 -3.42 9 0 Q4.5 3.42 0 0 Z' fill='rgb(84,122,66)' fill-opacity='.72'/%3E%3Cpath transform='translate(25 -0.5) rotate(-43.0)' d='M0 0 Q4.0 -3.04 8 0 Q4.0 3.04 0 0 Z' fill='rgb(84,122,66)' fill-opacity='.72'/%3E%3Cpath transform='translate(31 0) rotate(0.0)' d='M0 0 Q4.0 -3.04 8 0 Q4.0 3.04 0 0 Z' fill='rgb(84,122,66)' fill-opacity='.72'/%3E%3C/g%3E%3C/svg%3E") left 2px top 2px / 34px 34px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='-22 -22 44 44'%3E%3Cg transform='rotate(-31) translate(-17 0)'%3E%3Cpath d='M0 0 Q14 -3 30 0' fill='none' stroke='rgb(84,122,66)' stroke-opacity='.72' stroke-width='1.6' stroke-linecap='round'/%3E%3Cpath transform='translate(7 -0.5) rotate(43.0)' d='M0 0 Q4.5 -3.42 9 0 Q4.5 3.42 0 0 Z' fill='rgb(84,122,66)' fill-opacity='.72'/%3E%3Cpath transform='translate(13 -0.5) rotate(-43.0)' d='M0 0 Q5.0 -3.80 10 0 Q5.0 3.80 0 0 Z' fill='rgb(84,122,66)' fill-opacity='.72'/%3E%3Cpath transform='translate(19 -0.5) rotate(43.0)' d='M0 0 Q4.5 -3.42 9 0 Q4.5 3.42 0 0 Z' fill='rgb(84,122,66)' fill-opacity='.72'/%3E%3Cpath transform='translate(25 -0.5) rotate(-43.0)' d='M0 0 Q4.0 -3.04 8 0 Q4.0 3.04 0 0 Z' fill='rgb(84,122,66)' fill-opacity='.72'/%3E%3Cpath transform='translate(31 0) rotate(0.0)' d='M0 0 Q4.0 -3.04 8 0 Q4.0 3.04 0 0 Z' fill='rgb(84,122,66)' fill-opacity='.72'/%3E%3C/g%3E%3C/svg%3E") right 2px top 2px / 34px 34px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='-22 -22 44 44'%3E%3Cg transform='rotate(31) translate(-17 0)'%3E%3Cpath d='M0 0 Q14 -3 30 0' fill='none' stroke='rgb(84,122,66)' stroke-opacity='.72' stroke-width='1.6' stroke-linecap='round'/%3E%3Cpath transform='translate(7 -0.5) rotate(43.0)' d='M0 0 Q4.5 -3.42 9 0 Q4.5 3.42 0 0 Z' fill='rgb(84,122,66)' fill-opacity='.72'/%3E%3Cpath transform='translate(13 -0.5) rotate(-43.0)' d='M0 0 Q5.0 -3.80 10 0 Q5.0 3.80 0 0 Z' fill='rgb(84,122,66)' fill-opacity='.72'/%3E%3Cpath transform='translate(19 -0.5) rotate(43.0)' d='M0 0 Q4.5 -3.42 9 0 Q4.5 3.42 0 0 Z' fill='rgb(84,122,66)' fill-opacity='.72'/%3E%3Cpath transform='translate(25 -0.5) rotate(-43.0)' d='M0 0 Q4.0 -3.04 8 0 Q4.0 3.04 0 0 Z' fill='rgb(84,122,66)' fill-opacity='.72'/%3E%3Cpath transform='translate(31 0) rotate(0.0)' d='M0 0 Q4.0 -3.04 8 0 Q4.0 3.04 0 0 Z' fill='rgb(84,122,66)' fill-opacity='.72'/%3E%3C/g%3E%3C/svg%3E") right 2px bottom 2px / 34px 34px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='-22 -22 44 44'%3E%3Cg transform='rotate(149) translate(-17 0)'%3E%3Cpath d='M0 0 Q14 -3 30 0' fill='none' stroke='rgb(84,122,66)' stroke-opacity='.72' stroke-width='1.6' stroke-linecap='round'/%3E%3Cpath transform='translate(7 -0.5) rotate(43.0)' d='M0 0 Q4.5 -3.42 9 0 Q4.5 3.42 0 0 Z' fill='rgb(84,122,66)' fill-opacity='.72'/%3E%3Cpath transform='translate(13 -0.5) rotate(-43.0)' d='M0 0 Q5.0 -3.80 10 0 Q5.0 3.80 0 0 Z' fill='rgb(84,122,66)' fill-opacity='.72'/%3E%3Cpath transform='translate(19 -0.5) rotate(43.0)' d='M0 0 Q4.5 -3.42 9 0 Q4.5 3.42 0 0 Z' fill='rgb(84,122,66)' fill-opacity='.72'/%3E%3Cpath transform='translate(25 -0.5) rotate(-43.0)' d='M0 0 Q4.0 -3.04 8 0 Q4.0 3.04 0 0 Z' fill='rgb(84,122,66)' fill-opacity='.72'/%3E%3Cpath transform='translate(31 0) rotate(0.0)' d='M0 0 Q4.0 -3.04 8 0 Q4.0 3.04 0 0 Z' fill='rgb(84,122,66)' fill-opacity='.72'/%3E%3C/g%3E%3C/svg%3E") left 2px bottom 2px / 34px 34px no-repeat,
+    repeating-linear-gradient(0deg, rgba(110, 96, 60, 0.05) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgba(110, 96, 60, 0.04) 0 1px, transparent 1px 3px),
+    radial-gradient(#f7f2e4, #ebe2ca);
+  outline: 1.5px dashed #93a57d;
+  outline-offset: -8px;
+  box-shadow:
+    0 0 0 1px #7d5a36,
+    0 8px 22px rgba(30, 40, 20, 0.3);
+}
+
+:root[data-table='meadow'][data-theme] .stage:not(.net) .table:not(.sketch) .center .round {
+  color: #1f3424;
+}
+
+:root[data-table='meadow'][data-theme] .stage:not(.net) .table:not(.sketch) .center .remain,
+:root[data-table='meadow'][data-theme] .stage:not(.net) .table:not(.sketch) .center .sticks {
+  color: #45573f;
+}
+
+/* 风位：白色小方块、深绿字，底下一道角色色 */
+:root[data-table='meadow'][data-theme] .stage:not(.net) .table:not(.sketch) .center .score .wind {
+  border: 1.5px solid #93a57d;
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: inset 0 -3px 0 var(--c);
+  color: #1f3424;
+}
+
+:root[data-table='meadow'][data-theme] .stage:not(.net) .table:not(.sketch) .center .score .pts {
+  color: #1f3424;
+  font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  font-size: 17px;
+}
+
+/* 轮到谁：风位换成深一点的叶绿、白字（底下那道角色色压着字的下沿也要 4.5:1） */
+:root[data-table='meadow'][data-theme] .stage:not(.net) .table:not(.sketch) .center .score.active .wind {
+  border-color: #2f6a2c;
+  background: #2f6a2c;
+  color: #fff;
+}
+
+:root[data-table='meadow'][data-theme] .stage:not(.net) .table:not(.sketch) .center .score.active .pts {
+  color: #1f3424;
+}
+
+:root[data-table='meadow'][data-theme] .stage:not(.net) .table:not(.sketch) .center .score.active::after {
+  border-color: #2f6a2c;
+}
+
+/* 杠材那行字：亚麻布最深的边上也要 4.5:1，比轮到谁那块的叶绿再深一点 */
+:root[data-table='meadow'][data-theme] .stage:not(.net) .table:not(.sketch) .center .kan-peek {
+  color: #2f6a2c;
+}
+
+/* 浅色布面上白色立直棒描一圈深绿边 */
+:root[data-table='meadow'][data-theme] .stage:not(.net) .table:not(.sketch) .center .stick {
+  box-shadow: 0 0 0 1px #45573f;
+}
+
+/* 草甸换局（2D，app.ts 的 gust2d）：上一局的样子（.gust-old）盖在新的一局上面，底下先垫一层一模一样的草地（.gust-cover）
+   把新的一局遮住；风从一边刮过来，上一局的牌一张张飞走、散成花瓣（.gust-air 里的小圆片），风头一道亮光、几道风痕；
+   风过去以后垫着的草地淡掉，露出新的一局 */
+.stage .table > .gust-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 39;
+  pointer-events: none;
+  border-radius: inherit;
+  background: inherit;
+  box-shadow: inherit;
+}
+
+.stage .table > .gust-old {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+}
+
+.stage .table > .gust-air {
+  position: absolute;
+  inset: 0;
+  z-index: 41;
+  overflow: hidden;
+  pointer-events: none;
+  border-radius: inherit;
+}
+
+.stage .table > .gust-air > i {
+  position: absolute;
+  width: 6px;
+  height: 10px;
+  margin: -5px 0 0 -3px;
+  border-radius: 50%;
+  box-shadow: 0 1px 1px rgba(30, 40, 20, 0.25);
+}
+
+.stage .table > .gust-air > .gust-sheen {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 34%;
+  background: linear-gradient(90deg, transparent, rgba(246, 250, 220, 0.2) 45%, rgba(246, 250, 220, 0.26) 55%, transparent);
+}
+
+.stage .table > .gust-air > .gust-streak {
+  position: absolute;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.75));
+}
+
+/* ---------- 仪表盘形状（视觉设置里单独选的；2D 是中间那块的形状） ----------
+   选「跟牌桌走」时 <html> 上没有 data-console，这一段不生效，牌桌风格、皮肤各用自己的形状。
+   单独选了形状：只换中间那块的轮廓（圆角大小、切角、软包的缝线），底色、字色还是牌桌风格（或皮肤）的。
+   本来就是这个形状的那套牌桌不动：自动麻将机的方盒、原木的矮牌、深夜和沙滩的圆盘、翻牌屏的切角、草甸的软包。
+   切角用 corner-shape（不认的浏览器上是圆角）；不用 clip-path，免得把伸出去的左右两家点数切掉 */
+
+:root[data-console='box']:not([data-table='auto'])[data-theme] .stage:not(.net) .table:not(.sketch) .center {
+  border-radius: 14px;
+}
+
+:root[data-console='plate']:not([data-table='wood'])[data-theme] .stage:not(.net) .table:not(.sketch) .center {
+  border-radius: 3px;
+}
+
+:root[data-console='disc']:not([data-table='night'], [data-table='beach'])[data-theme] .stage:not(.net) .table:not(.sketch) .center {
+  border-radius: 64px;
+}
+
+:root[data-console='chamfer']:not([data-table='flap'])[data-theme] .stage:not(.net) .table:not(.sketch) .center {
+  border-radius: 22px;
+  corner-shape: bevel;
+}
+
+/* 软包：大圆角，里面一圈缝线（缝线的颜色每套牌桌配一个，皮肤用字色淡一点） */
+:root[data-console='cushion']:not([data-table='meadow'])[data-theme] .stage:not(.net) .table:not(.sketch) .center {
+  border-radius: 28px;
+  outline: 1.5px dashed var(--stitch, color-mix(in srgb, currentColor 45%, transparent));
+  outline-offset: -7px;
+}
+
+/* 换了形状，各套自己那个形状上的小件不要了：原木四角的铜钉只配矮牌，翻牌屏的切角铝板底图只配切角，沙滩的浪花线只配圆盘 */
+:root[data-table='wood'][data-console]:not([data-console='plate'])[data-theme] .stage:not(.net) .table:not(.sketch) .center {
+  background:
+    repeating-linear-gradient(178deg, rgba(150, 108, 58, 0.12) 0 1px, transparent 1px 7px),
+    radial-gradient(#efdfbd, #e4cc9f);
+}
+
+:root[data-table='flap'][data-console]:not([data-console='chamfer'])[data-theme] .stage:not(.net) .table:not(.sketch) .center {
+  border: 2px solid #6c747c;
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.1) 0 1px, transparent 1px 2px),
+    linear-gradient(#d3d8dd, #b9c0c7);
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 255, 255, 0.5),
+    0 8px 22px rgba(0, 0, 0, 0.45);
+  filter: none;
+}
+
+:root[data-table='beach'][data-console]:not([data-console='disc'])[data-theme] .stage:not(.net) .table:not(.sketch) .center {
+  outline: none;
+}
