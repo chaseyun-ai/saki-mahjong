@@ -24,7 +24,7 @@ import { MYEONGHWA, myeonghwaCut, myeonghwaSecondSong, myeonghwaSinging, myeongh
 import { cutTagHtml, fuujinBreeze, fuujinCut, fuujinGust, songHtml } from './fuujin';
 import { hushAll } from './audioBus';
 import { DarkRoom, type DarkMark, type DarkRect } from './darkRoom';
-import { MEGAN, MEGAN_BULLET, MEGAN_DARK, MEGAN_DARK_END, MEGAN_STAND, duelledBy, meganDark, meganDuel, meganDuelEnd, meganDuelTarget, meganSenses } from '../abilities/megan';
+import { MEGAN, MEGAN_BULLET, MEGAN_DARK, MEGAN_DARK_END, MEGAN_STAND, duelledBy, meganCanDark, meganDark, meganDarksLeft, meganDuel, meganDuelEnd, meganDuelOffer, meganDuelTarget, meganSenses } from '../abilities/megan';
 import { duelEscape, duelMarkHtml, duelShot, duelStart, hatHtml } from './duel';
 import { yukikoLeft } from '../abilities/yukiko';
 import { HE_SVG, leftHandSign, leftHandWin } from './leftHand';
@@ -243,6 +243,8 @@ export class App {
   private chars: Character[] = [];
   private readonly me = 0;
   private riichiMode = false;
+  // 梅根：按了手牌上方的「决斗」，下一张打出去就拔枪（和立直二选一）
+  private duelMode = false;
   // 白水哩：按了“番缚”，手牌扣下去、正在选缚几番
   private riiPicking = false;
   // 手牌扣下去 / 翻回来是什么时候（2D 的翻牌动画按这个时间接着放，重画不会从头再翻）
@@ -1221,7 +1223,8 @@ export class App {
       // 立直后没有别的选择时自动摸切。3D、2.5D 牌桌上这张牌不进手牌，飞到手牌上方停一下（AIR_PAUSE），直接打进牌河：
       // 等它从牌山出发（busyMs）、飞完，再停一下。摸牌路径关掉时和“切”一样：牌淡入手里，停一下（FADE_PAUSE）再打
       const legal = g.legalActions(this.me);
-      if (g.players[this.me].riichi && legal.length === 1) {
+      // 梅根立直以后正好一家听牌：先不摸切，等玩家按不按「决斗」
+      if (g.players[this.me].riichi && legal.length === 1 && !this.duelOffer()) {
         const wait = !this.table3d ? 600 : this.settings.drawPath === 'off' ? this.busyMs() + FADE_DRAW + FADE_PAUSE : this.busyMs() + AIR_FLIGHT + AIR_PAUSE;
         this.timer = window.setTimeout(() => this.playerAct(legal[0]), wait);
       }
@@ -1266,9 +1269,10 @@ export class App {
       }
       return false;
     }
-    // 自动摸切：能自摸的时候还是等玩家（开着“和”的话上面已经和了）；立直后的摸切照原来的
+    // 自动摸切：能自摸的时候还是等玩家（开着“和”的话上面已经和了）；立直后的摸切照原来的。
+    // 梅根能决斗、能进暗阁，白水哩能番缚的时候也等玩家
     const p = g.players[this.me];
-    if (!this.assist.cut || win || p.riichi || p.drawn === null) return false;
+    if (!this.assist.cut || win || p.riichi || p.drawn === null || this.skillActs().length) return false;
     const cut = legal.find((a) => a.type === 'discard' && a.tile === p.drawn && !a.riichi);
     return cut ? act(cut) : false;
   }
@@ -1404,6 +1408,7 @@ export class App {
     this.assist[k] = !this.assist[k];
     if (k === 'sort') this.handOrder = null;
     this.riichiMode = false;
+    this.duelMode = false;
     this.step();
   }
 
@@ -1436,6 +1441,7 @@ export class App {
     this.auto = !this.auto;
     g.manual[this.me] = !this.auto;
     this.riichiMode = false;
+    this.duelMode = false;
     if (this.auto && (g.phase === 'predeal' || g.phase === 'postdeal')) g.deal();
     // 正在问要不要到此结束时托管：交给电脑决定
     if (this.auto && this.stopAsk) {
@@ -1502,6 +1508,7 @@ export class App {
   private playerAct(a: Action): void {
     const g = this.game!;
     this.riichiMode = false;
+    this.duelMode = false;
     g.act(this.me, a);
     this.step();
   }
@@ -2927,7 +2934,7 @@ export class App {
     const g = this.game!;
     if (this.chars[this.me]?.id !== 'megan' || this.vision) return '立直';
     const t = meganDuelTarget(g, this.me);
-    return t === null ? '立直' : `决斗立直<small> → ${this.chars[t].name}</small>`;
+    return t === null ? '立直' : `决斗立直<small class="to"> → ${this.chars[t].name}</small>`;
   }
 
   // 梅根决斗的对手头像上：准星和转轮（谁都看得见：被决斗的人要知道这几巡别打生张）
@@ -3435,6 +3442,14 @@ export class App {
     }
     if (el.dataset.ui === 'riichi') {
       this.riichiMode = !this.riichiMode;
+      // 立直和「决斗」二选一（正好一家听牌时立直本来就是决斗）
+      if (this.riichiMode) this.duelMode = false;
+      this.render();
+      return;
+    }
+    if (el.dataset.ui === 'duel') {
+      this.duelMode = !this.duelOn();
+      if (this.duelMode) this.riichiMode = false;
       this.render();
       return;
     }
@@ -3605,15 +3620,58 @@ export class App {
     const a = g
       .legalActions(this.me)
       .find((x) => x.type === 'discard' && x.tile === tile && !!x.riichi === this.riichiMode);
-    if (a) this.playerAct(a);
+    if (!a) return;
+    // 梅根按了「决斗」：只打得出还听着牌的那几张；先拔枪的准备（打完这一张才算），再打出去
+    if (this.duelOn()) {
+      if (!this.duelOffer()!.tiles.includes(tile)) return;
+      this.chars[this.me].ability?.pressSkill?.(g, this.me, 'duel');
+    }
+    this.playerAct(a);
   }
 
   private discardable(): Set<TileId> {
     if (this.handsOff() || this.riiPicking) return new Set();
     const legal = this.game!.legalActions(this.me);
+    // 按了「决斗」：只有打了还听着牌的那几张能打
+    const duel = this.duelOn() ? this.duelOffer() : null;
     return new Set(
-      legal.filter((a) => a.type === 'discard' && !!a.riichi === this.riichiMode).map((a) => (a as { tile: TileId }).tile),
+      legal
+        .filter((a) => a.type === 'discard' && !!a.riichi === this.riichiMode)
+        .map((a) => (a as { tile: TileId }).tile)
+        .filter((t) => !duel || duel.tiles.includes(t)),
     );
+  }
+
+  // 梅根：现在能按「决斗」就是向谁、打哪几张还听着（meganDuelOffer）；挂机、演算的时候没有
+  private duelOffer(): { target: number; tiles: TileId[] } | null {
+    const g = this.game;
+    if (!g || this.vision || this.handsOff() || this.chars[this.me]?.id !== 'megan') return null;
+    return meganDuelOffer(g, this.me);
+  }
+
+  // 「决斗」按下去了（还能决斗才算：局面变了就当没按）
+  private duelOn(): boolean {
+    return this.duelMode && !this.riichiMode && this.duelOffer() !== null;
+  }
+
+  // 手牌上方的技能按钮（梅根的暗阁、决斗，白水哩的番缚）：轮到自己出牌、现在按得了的才有
+  private skillActs(): string[] {
+    const g = this.game;
+    if (!g || this.vision || this.handsOff() || g.phase !== 'turn' || g.turn !== this.me || this.showResult) return [];
+    const id = this.chars[this.me]?.id;
+    const out: string[] = [];
+    if (id === 'megan') {
+      if (meganCanDark(g, this.me)) out.push(`<button class="act skill-act dark" data-ui="skill" data-choice="dark" title="盖住手牌进暗阁：看不见、听不见，进张更顺，听牌就走出来">暗阁<small>还剩 ${meganDarksLeft(g, this.me)} 次</small></button>`);
+      const duel = this.duelOffer();
+      if (duel) {
+        const on = this.duelOn();
+        out.push(`<button class="act skill-act duel${on ? ' on' : ''}" data-ui="duel" title="打一张还听着的牌，向${this.chars[duel.target].name}决斗">${on ? '取消决斗' : `决斗<small class="to"> → ${this.chars[duel.target].name}</small>`}</button>`);
+      }
+    }
+    if (id === 'rii' && riiCanBind(g, this.me) && !this.riiPicking) {
+      out.push(`<button class="act skill-act bind" data-ui="rii-bind" title="手牌扣下去，缚上几番">番缚</button>`);
+    }
+    return out;
   }
 
   // ---------- 画面 ----------
@@ -3884,7 +3942,8 @@ export class App {
     const p = g.players[this.me];
     if (this.settings.drawPath === 'off') return null;
     if (g.phase !== 'turn' || g.turn !== this.me || !p.riichi || this.showResult) return null;
-    return g.legalActions(this.me).length === 1 ? p.drawn : null;
+    // 梅根等着按「决斗」的时候这张照常进手牌（要点它打出去）
+    return g.legalActions(this.me).length === 1 && !this.duelOffer() ? p.drawn : null;
   }
 
   // 2.5D 的头像框：只放头像和名字（风位、点数、立直看中间的仪表盘，技能看左上角的能力说明）；轮到谁谁亮
@@ -4228,6 +4287,7 @@ export class App {
     this.faces = v.faces;
     this.vision = null;
     this.riichiMode = false;
+    this.duelMode = false;
     this.cutins?.clear();
     this.eyeShots?.clear();
     this.render();
@@ -4941,11 +5001,13 @@ export class App {
         `<button class="act riichi ${this.riichiMode ? 'on' : ''}" data-ui="riichi">${this.riichiMode ? '取消立直' : this.duelRiichiLabel()}</button>`,
       );
     }
+    // 技能按钮排在最前面（梅根的暗阁、决斗，白水哩的番缚）
+    if (!landing) buttons.unshift(...this.skillActs());
 
     const waitHtml = `<div data-r="waits">${this.waitsSlotHtml()}</div>`;
     const hint =
       g.phase === 'turn' && g.turn === this.me && discardable.size > 0 && !dark
-        ? `<div class="hint">${this.riichiMode ? '选择立直宣言牌' : '点击一张牌打出'}${this.sistersBlocked(this.me) ? '（被七姐妹软封印：这一局摸不到和了牌，别人打出来的照样能荣和）' : ''}${this.sniper(this.me) !== null ? '（被镜片盯上，这一局摸不到和了牌）' : ''}${this.bustBlocked() ? '（灰掉的牌放铳会被击飞，打不出去）' : ''}</div>`
+        ? `<div class="hint">${this.riichiMode ? '选择立直宣言牌' : this.duelOn() ? '选择决斗宣言牌' : '点击一张牌打出'}${this.sistersBlocked(this.me) ? '（被七姐妹软封印：这一局摸不到和了牌，别人打出来的照样能荣和）' : ''}${this.sniper(this.me) !== null ? '（被镜片盯上，这一局摸不到和了牌）' : ''}${this.bustBlocked() ? '（灰掉的牌放铳会被击飞，打不出去）' : ''}</div>`
         : '';
     const c = this.chars[this.me];
     return `
@@ -5034,16 +5096,12 @@ export class App {
     const g = this.game!;
     const ab = this.chars[this.me].ability;
     if (ab && g.isSealed(this.me)) return `<div class="foresight skill"><div class="fs-title">${ab.name}<span class="skill-on sealed">被封印</span></div><div class="fs-note skill-state">${this.sealText()}</div></div>`;
+    // 白水哩没有技能栏（「番缚」是手牌上方的按钮）；测试对局里缚上以后放一块：换个样子、试结算
+    if (ab?.id === 'rii') return this.riiTest && !this.vision && riiBind(g, this.me) !== null && g.phase === 'turn' ? `<div class="foresight skill"><div class="fs-title">${ab.name}<span class="skill-on">缚 ${riiBind(g, this.me)} 番</span></div>${this.riiLookHtml(false)}</div>` : '';
     const b = !this.vision && ab?.skill?.(g, this.me);
     if (!b) return '';
     // 涅莉（运势曲线版）：自己一整块，不要标题那一行
     if (b.knights) return this.knightsBoxHtml({ ...b, knights: b.knights });
-    // 白水哩没缚的时候：能缚就一个“番缚”按钮（点了在手牌上方挑几番），不能缚只写一句状态，不放 1～7 番那一排
-    if (ab?.id === 'rii' && !b.active) {
-      if (!b.enabled) return `<div class="foresight skill"><div class="fs-title">${ab.name}</div><div class="fs-note skill-state">${b.note}</div></div>`;
-      if (!this.riiPicking) return `<div class="foresight skill"><div class="fs-title">${ab.name}</div><button class="deep-btn rii-go" data-ui="rii-bind">番缚<small>手牌扣下去，缚上几番</small></button></div>`;
-      return `<div class="foresight skill"><div class="fs-title">${ab.name}</div><div class="fs-note skill-state">缚几番？缚上了这一局要和出这么多番才拿得到钥匙。</div><button class="deep-btn" data-ui="rii-cancel">不缚</button></div>`;
-    }
     // 大星淡：技能栏是一片夜空，一排小星是能量、一排星徽是七个技能（见 awaiSky.ts）
     if (b.sky) return awaiSkyHtml(b.sky);
     // 姊带丰音：技能栏是一排六枚木札，一枚是六曜里的一种（见 toyoneFuda.ts）
@@ -5071,9 +5129,7 @@ export class App {
       : ab!.pressSkill
         ? `<button class="deep-btn${b.active ? ' active' : ''}" data-ui="skill" ${b.enabled ? '' : 'disabled'}>${b.label}<small>${b.note}</small></button>`
         : `<div class="fs-note skill-state">${b.note}</div>`;
-    // 测试对局里白水哩缚上以后：换个样子、试结算
-    const looks = ab?.id === 'rii' && riiBind(g, this.me) !== null && g.phase === 'turn' ? this.riiLookHtml(false) : this.pillowStripHtml();
-    return `<div class="foresight skill"><div class="fs-title">${ab!.name}${b.active ? '<span class="skill-on">发动中</span>' : ''}${meter}</div>${body}${looks}</div>`;
+    return `<div class="foresight skill"><div class="fs-title">${ab!.name}${b.active ? '<span class="skill-on">发动中</span>' : ''}${meter}</div>${body}${this.pillowStripHtml()}</div>`;
   }
 
   // ---------- 发牌前选技能（淡、霞） ----------
