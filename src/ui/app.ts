@@ -31,6 +31,7 @@ import { HE_SVG, leftHandSign, leftHandWin } from './leftHand';
 import { Gale2D } from './gale2d';
 import { Stars2D } from './stars2d';
 import { awaiSkyHtml } from './awaiSky';
+import { toyoneFudaHtml } from './toyoneFuda';
 import { Lily2D } from './lily2d';
 import { AISLINN_DROP, aislinnDrawsLeft, aislinnPlan, aislinnSketch } from '../abilities/aislinn';
 import { satohaBlade, satohaCut, satohaDistance, satohaRenchanDealer, satohaScouts, satohaSheathed } from '../abilities/satoha';
@@ -5035,6 +5036,8 @@ export class App {
     }
     // 大星淡：技能栏是一片夜空，一排小星是能量、一排星徽是七个技能（见 awaiSky.ts）
     if (b.sky) return awaiSkyHtml(b.sky);
+    // 姊带丰音：技能栏是一排六枚木札，一枚是六曜里的一种（见 toyoneFuda.ts）
+    if (b.rokuyou) return toyoneFudaHtml(b.rokuyou);
     const meter = b.meter
       ? `<span class="stamina energy" title="${b.meter.label ?? '能量'}"><i style="width:${(b.meter.value / b.meter.max) * 100}%"></i></span><span class="st-num">${b.meter.value}</span>`
       : '';
