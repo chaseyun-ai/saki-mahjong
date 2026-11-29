@@ -15,10 +15,9 @@ function newGame(seed = 3) {
   deal(g);
   return g;
 }
-function deal(g: Game, pick: string[] = []) {
+function deal(g: Game) {
   if (g.phase === 'roundEnd') g.nextRound();
-  if (g.phase === 'predeal') g.abilities[0]!.setPreDeal!(g, 0, pick);
-  g.deal();
+  // 丰音发牌前不用选，不停在发牌前；爽在场时配牌后还要再按一次
   if ((g.phase as string) === 'postdeal') g.deal();
 }
 const ab = (g: Game) => g.abilities[0]!;
