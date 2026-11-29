@@ -30,6 +30,7 @@ import { yukikoLeft } from '../abilities/yukiko';
 import { HE_SVG, leftHandSign, leftHandWin } from './leftHand';
 import { Gale2D } from './gale2d';
 import { Stars2D } from './stars2d';
+import { awaiSkyHtml } from './awaiSky';
 import { Lily2D } from './lily2d';
 import { AISLINN_DROP, aislinnDrawsLeft, aislinnPlan, aislinnSketch } from '../abilities/aislinn';
 import { satohaBlade, satohaCut, satohaDistance, satohaRenchanDealer, satohaScouts, satohaSheathed } from '../abilities/satoha';
@@ -5032,6 +5033,8 @@ export class App {
       if (!this.riiPicking) return `<div class="foresight skill"><div class="fs-title">${ab.name}</div><button class="deep-btn rii-go" data-ui="rii-bind">番缚<small>手牌扣下去，缚上几番</small></button></div>`;
       return `<div class="foresight skill"><div class="fs-title">${ab.name}</div><div class="fs-note skill-state">缚几番？缚上了这一局要和出这么多番才拿得到钥匙。</div><button class="deep-btn" data-ui="rii-cancel">不缚</button></div>`;
     }
+    // 大星淡：技能栏是一片夜空，一排小星是能量、一排星徽是七个技能（见 awaiSky.ts）
+    if (b.sky) return awaiSkyHtml(b.sky);
     const meter = b.meter
       ? `<span class="stamina energy" title="${b.meter.label ?? '能量'}"><i style="width:${(b.meter.value / b.meter.max) * 100}%"></i></span><span class="st-num">${b.meter.value}</span>`
       : '';

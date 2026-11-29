@@ -10,8 +10,8 @@ import { suzuBurst } from './suzu';
 import { teruLadder } from './teru';
 import { PRIORITY, type Ability } from './types';
 
-// 大星淡（白糸台）：星空能量，开局在 AWAI.energyStart 之间随机一个整十（上限 AWAI.energyMax），用掉不回复（AWAI.regen 是每过一局回复几点，现在是 0）。
-// 两个被动一直起作用，七个主动技能在牌局里随时按（各扣能量，每样一局一次）。
+// 大星淡（白糸台）：星空能量，开局在 AWAI.energyStart 之间随机一个整数（上限 AWAI.energyMax，技能栏里一点画成一颗星），用掉不回复（AWAI.regen 是每过一局回复几点，现在是 0）。
+// 两个被动一直起作用，七个主动技能在牌局里随时按（各扣能量，每样一局一次；下面按费用从低到高排，技能栏里也是这个顺序）。
 //
 // 被动
 // - 时间迟滞：另外三家的配牌 5–6 向听。挡得住别人影响（天使和、哩）或者自己会支配牌山（定配牌规矩、调整牌山、给别人的摸牌定规矩）
@@ -23,7 +23,13 @@ import { PRIORITY, type Ability } from './types';
 //   破法：鸣牌错开以后那几张里轮不到她（或者已经摸过去了、挪过去离海底太近），第四张就落到别人手里；被别人的能力挡住和了牌，也和不了
 //
 // 主动（能量）
-// - 星符汇聚（30）：原作里她是看完配牌才发动的，所以配牌里字牌有多有少。能量够按一次时，约二十分之一的局（AWAI.starsDeal）
+// - 退相干（1）：下一次摸牌必定是进张；听牌（或立直）时必定自摸
+// - 引力波（1）：听牌后才能按。这一局牌山里她的和了牌都亮出来（只有她看得到），挑立直的时机
+// - 加速驱动（1）：听牌后才能按。这一局另外三家摸的都是她的和了牌（铳牌）；她能摸到的最后一张先留一张和了牌，别人都守住了就海底前自摸
+// - 巨引力源（1）：黑色的引力圆和四边牌山的外沿相切，罩住每边中间的几墩（墩的中心在圆里：离正中 AWAI.sourceSpan 墩以内，每边 7 墩）。
+//   这一局摸到圆里的牌时：别人控牌山的能力失效，她没听牌时必定摸进有效牌。圆外的牌照常
+// - 高维领域（2）：这一局黑暗笼罩牌桌：别人控牌山的能力失效（Ability.quells），别人摸牌有 AWAI.domainSlow 的概率摸不到进张
+// - 星符汇聚（3）：原作里她是看完配牌才发动的，所以配牌里字牌有多有少。能量够按一次时，约二十分之一的局（AWAI.starsDeal）
 //   她的配牌不是天听，而是偏字牌的「字牌手」：四到七种字牌（哪几种随机），每种三成是一对（字牌最多 9 张），其余是数牌；
 //   这一局没有天听、双立直、转角暗杠。
 //   大七星还缺的字牌配牌时就在牌山最后面各留一张锁住，时间迟滞塞给别人的字牌拿不走它们。
@@ -31,14 +37,8 @@ import { PRIORITY, type Ability } from './types';
 //   凑成大七星（东南西北白发中各两张）自摸。起手字牌越多越快：七种到齐要摸 7 张，四种要摸 10 张上下；
 //   天听的局也能按，但要从头摸 12–14 张，还缺的字牌只能从牌山里现找，多半来不及。没按就打出第一张的话，留着的字牌解锁。
 //   破法：有人抢在她前面和
-// - 高维领域（20）：这一局黑暗笼罩牌桌：别人控牌山的能力失效（Ability.quells），别人摸牌有 AWAI.domainSlow 的概率摸不到进张
-// - 退相干（10）：下一次摸牌必定是进张；听牌（或立直）时必定自摸
-// - 引力波（10）：听牌后才能按。这一局牌山里她的和了牌都亮出来（只有她看得到），挑立直的时机
-// - 平行宇宙（50）：把牌桌换成平行世界的：牌山里没锁住的牌重新洗过，别人锁的牌解开；
+// - 平行宇宙（5）：把牌桌换成平行世界的：牌山里没锁住的牌重新洗过，别人锁的牌解开；
 //   别人累计的标记全部清空（照的连续和了、漫的计数器、和的计数、小莳的神乐、尧深种下的牌……见 Ability.resetMarks），这一局也不算数
-// - 加速驱动（10）：听牌后才能按。这一局另外三家摸的都是她的和了牌（铳牌）；她能摸到的最后一张先留一张和了牌，别人都守住了就海底前自摸
-// - 巨引力源（10）：黑色的引力圆和四边牌山的外沿相切，罩住每边中间的几墩（墩的中心在圆里：离正中 AWAI.sourceSpan 墩以内，每边 7 墩）。
-//   这一局摸到圆里的牌时：别人控牌山的能力失效，她没听牌时必定摸进有效牌。圆外的牌照常
 //
 // 重做版和初版：选人页淡的头像旁边切换（只管玩家自己用的淡，PlayerConfig.startForm 是 true 就是初版；电脑的淡都是重做版）。
 // 重做版比初版多两条：
@@ -53,9 +53,10 @@ import { PRIORITY, type Ability } from './types';
 // 落后很多的最后两局才拿字牌手（拿到就开星符汇聚），别的局都是天听
 // 强度参数（测试和平衡脚本会临时改它们）
 export const AWAI = {
-  energyMax: 100,
-  // 开局能量：这两个数之间（含两头）随机一个 10 的倍数，每场掷一次
-  energyStart: [50, 100] as [number, number],
+  // 能量上限。技能栏里一点画成一颗星
+  energyMax: 10,
+  // 开局能量：这两个数之间（含两头）随机一个整数，每场掷一次
+  energyStart: [5, 10] as [number, number],
   regen: 0,
   // 星符汇聚：玩家的淡每一局有多大概率拿到字牌手（能量不够按一次时不发）。0 是从来不发，1 是每局都发
   starsDeal: 0.05,
@@ -96,14 +97,16 @@ export const AWAI = {
 
 export type AwaiSkillId = 'stars' | 'domain' | 'decohere' | 'wave' | 'parallel' | 'accel' | 'source';
 
-export const AWAI_SKILLS: { id: AwaiSkillId; name: string; cost: number; desc: string }[] = [
-  { id: 'stars', name: '星符汇聚', cost: 30, desc: '打出第一张牌前：之后每次摸牌都是大七星（东南西北白发中各两张）还缺的字牌，约一半的时候摸到中途星符消散（初版不会）。少数局配牌偏字牌，起手字牌越多成得越快' },
-  { id: 'domain', name: '高维领域', cost: 20, desc: '这一局黑暗笼罩牌桌：别人控牌山的能力失效，摸牌也变慢' },
-  { id: 'decohere', name: '退相干', cost: 10, desc: '下一次摸牌必定是进张；听牌、立直时必定自摸' },
-  { id: 'wave', name: '引力波', cost: 10, desc: '听牌后：牌山里所有和了牌亮出来，挑立直的时机' },
-  { id: 'parallel', name: '平行宇宙', cost: 50, desc: '换成平行世界的牌桌：牌山重洗，别人累计的标记全部清空（照的连续和了也是），这一局也不算数' },
-  { id: 'accel', name: '加速驱动', cost: 10, desc: '听牌后：另外三家不断摸进你的铳牌；都守住了，最后一张留给你自摸' },
-  { id: 'source', name: '巨引力源', cost: 10, desc: '黑色引力圆罩住每边牌山中间的几墩：摸到圆里的牌时别人控制不了，你没听牌时必定摸进有效牌' },
+// 七个主动技能，按费用从低到高排（技能栏里也照这个顺序；费用一样的照这里写的先后）。
+// short 是技能栏里鼠标移上去时底下那一行的短说明
+export const AWAI_SKILLS: { id: AwaiSkillId; name: string; cost: number; short: string; desc: string }[] = [
+  { id: 'decohere', name: '退相干', cost: 1, short: '下一次摸牌必定是进张，听牌时必定自摸', desc: '下一次摸牌必定是进张；听牌、立直时必定自摸' },
+  { id: 'wave', name: '引力波', cost: 1, short: '听牌后：亮出牌山里所有的和了牌', desc: '听牌后：牌山里所有和了牌亮出来，挑立直的时机' },
+  { id: 'accel', name: '加速驱动', cost: 1, short: '听牌后：另外三家不断摸进你的铳牌', desc: '听牌后：另外三家不断摸进你的铳牌；都守住了，最后一张留给你自摸' },
+  { id: 'source', name: '巨引力源', cost: 1, short: '引力圆罩住牌山中段，圆里的牌别人控不了', desc: '黑色引力圆罩住每边牌山中间的几墩：摸到圆里的牌时别人控制不了，你没听牌时必定摸进有效牌' },
+  { id: 'domain', name: '高维领域', cost: 2, short: '这一局别人控不了牌山，摸牌也变慢', desc: '这一局黑暗笼罩牌桌：别人控牌山的能力失效，摸牌也变慢' },
+  { id: 'stars', name: '星符汇聚', cost: 3, short: '打出第一张牌前：之后摸牌凑大七星', desc: '打出第一张牌前：之后每次摸牌都是大七星（东南西北白发中各两张）还缺的字牌，约一半的时候摸到中途星符消散（初版不会）。少数局配牌偏字牌，起手字牌越多成得越快' },
+  { id: 'parallel', name: '平行宇宙', cost: 5, short: '牌山重洗，别人累计的标记全部清空', desc: '换成平行世界的牌桌：牌山重洗，别人累计的标记全部清空（照的连续和了也是），这一局也不算数' },
 ];
 
 const skillOf = (id: string) => AWAI_SKILLS.find((k) => k.id === id);
@@ -153,8 +156,8 @@ export function awaiKanUraHit(g: Game, seat: number): boolean {
 // 开局能量：用开局种子另起一个随机数掷（不动 g.rng，牌山不跟着变）
 function startEnergy(g: Game, seat: number): number {
   const [lo, hi] = AWAI.energyStart;
-  const steps = Math.floor((hi - lo) / 10) + 1;
-  return Math.min(AWAI.energyMax, lo + 10 * new Rng((g.seed * 7919 + seat * 131 + 17) >>> 0).int(steps));
+  const steps = Math.max(1, Math.floor(hi - lo) + 1);
+  return Math.min(AWAI.energyMax, lo + new Rng((g.seed * 7919 + seat * 131 + 17) >>> 0).int(steps));
 }
 
 const gameStateOf = (g: Game, seat: number) => {
@@ -840,6 +843,19 @@ export function awaiCanUse(g: Game, seat: number, id: AwaiSkillId): boolean {
   return true;
 }
 
+// 技能栏里这一颗星现在什么样（和 awaiCanUse 对得上：ready 就是能按）。
+// on：这一局已经发动；ready：现在能按；poor：星空能量不够；wait：现在按不了。why 是几个字的原因（画成一个小标签；能按、不在牌局里时是空的）
+function starState(g: Game, seat: number, id: AwaiSkillId): { state: 'on' | 'ready' | 'poor' | 'wait'; why: string } {
+  if (on(g, seat, id)) return { state: 'on', why: '已发动' };
+  if (awaiEnergy(g, seat) < skillOf(id)!.cost) return { state: 'poor', why: '能量不够' };
+  if (awaiCanUse(g, seat, id)) return { state: 'ready', why: '' };
+  if (g.phase !== 'turn' && g.phase !== 'calls') return { state: 'wait', why: '' };
+  const p = g.players[seat];
+  if (id === 'stars') return { state: 'wait', why: p.discards.length > 0 || p.melds.length > 0 ? '过了时机' : '等你摸牌' };
+  if (id === 'wave' || id === 'accel') return { state: 'wait', why: '还没听牌' };
+  return { state: 'wait', why: '' };
+}
+
 // 平行宇宙：没锁住的牌山重新洗过，别人锁的牌解开；别人累计的标记清空
 function parallel(g: Game, seat: number): void {
   const w = g.wall;
@@ -899,7 +915,7 @@ function aiPress(g: Game, seat: number): void {
   if (marksDanger(g, seat)) try_('parallel');
   if (stateOf(g, seat).starDeal && p.discards.length === 0) try_('stars');
   if (behind(g, seat) > 0 && strongControl(g, seat) && !on(g, seat, 'source')) try_('domain');
-  if (!tenpaiNow(g, seat) && !on(g, seat, 'domain') && strongControl(g, seat) && awaiEnergy(g, seat) >= 40) try_('source');
+  if (!tenpaiNow(g, seat) && !on(g, seat, 'domain') && strongControl(g, seat) && awaiEnergy(g, seat) >= 4) try_('source');
   const threat = g.players.some((q) => q.seat !== seat && q.riichi && g.seesRiichi(q.seat, seat));
   // 连招只算跳满时：刚开转角暗杠（岭上不开花）、杠完等下一张自摸（本来就是和了牌）都不用退相干
   const st = stateOf(g, seat);
@@ -912,7 +928,7 @@ function aiPress(g: Game, seat: number): void {
 export const awaiAbility: Ability = {
   id: 'awai',
   name: '星空',
-  description: `星空能量开局 ${AWAI.energyStart[0]}–${AWAI.energyStart[1]} 点（随机整十），${AWAI.regen ? `每局回复 ${AWAI.regen} 点` : '用掉不回复'}。被动：时间迟滞（别人配牌 5–6 向听，挡得住或会支配牌山的人减弱）、命运支配（天听但永远不天和；双立直的话在第 2 个转角前暗杠，杠里四张都是里宝牌，下一张自摸；有人鸣牌错开了，只要转角前最后 ${AWAI.cornerWindow} 张里还轮得到她摸，第四张就跟过去）。这一套连招只算跳满（闲家 12000、庄家 18000），初版不限。主动：星符汇聚 30（打出第一张牌前按，之后摸牌凑大七星，约一半的时候摸到中途星符消散；少数局配牌偏字牌，字牌越多越快）、高维领域 20、退相干 10、引力波 10、平行宇宙 50、加速驱动 10、巨引力源 10（罩住每边牌山中间 7 墩）。`,
+  description: `星空能量开局 ${AWAI.energyStart[0]}–${AWAI.energyStart[1]} 点（随机一个整数，技能栏里一点是一颗星），${AWAI.regen ? `每局回复 ${AWAI.regen} 点` : '用掉不回复'}。被动：时间迟滞（别人配牌 5–6 向听，挡得住或会支配牌山的人减弱）、命运支配（天听但永远不天和；双立直的话在第 2 个转角前暗杠，杠里四张都是里宝牌，下一张自摸；有人鸣牌错开了，只要转角前最后 ${AWAI.cornerWindow} 张里还轮得到她摸，第四张就跟过去）。这一套连招只算跳满（闲家 12000、庄家 18000），初版不限。主动（每样一局一次）：退相干 1、引力波 1、加速驱动 1、巨引力源 1（罩住每边牌山中间 7 墩）、高维领域 2、星符汇聚 3（打出第一张牌前按，之后摸牌凑大七星，约一半的时候摸到中途星符消散；少数局配牌偏字牌，字牌越多越快）、平行宇宙 5。`,
   priority: PRIORITY.awai,
 
   // 时间迟滞定规矩：另外三家的配牌至少 5–6 向听（减弱的人 3 向听）
@@ -941,19 +957,34 @@ export const awaiAbility: Ability = {
       const need = [...starNeed(g, seat)];
       lines.push(need.length ? `大七星还差：${need.map(kindLabel).join(' ')}` : '大七星凑齐了');
     } else if (s.starOff) lines.push('星符消散了：这一局凑不成大七星');
-    if (on(g, seat, 'domain')) lines.push('高维领域展开中');
-    if (on(g, seat, 'source')) lines.push('巨引力源罩住了每边牌山中间的几墩');
+    // 只是说“这个技能开着”的几句：星空的技能栏里那颗星已经亮着，不用再写一遍（sky.notes 里不放）
+    const lit: string[] = [];
+    if (on(g, seat, 'domain')) lit.push('高维领域展开中');
+    if (on(g, seat, 'source')) lit.push('巨引力源罩住了每边牌山中间的几墩');
+    if (on(g, seat, 'accel')) lit.push('加速驱动中');
     if (s.decohere) lines.push('退相干：下一次摸牌');
-    if (on(g, seat, 'accel')) lines.push('加速驱动中');
     if (on(g, seat, 'wave')) {
       const n = awaiWaveTiles(g, seat).size;
       const draws = waveDraws(g, seat);
       lines.push(`引力波：牌山里还有 ${n} 张和了牌${draws.length ? `，你接下来第 ${draws.slice(0, 4).join('、')} 次摸牌会摸到` : '，轮到你摸的位置一张都没有'}`);
     }
     const playing = g.phase === 'turn' || g.phase === 'calls';
-    const choices = AWAI_SKILLS.map((k) => ({ id: k.id, label: `${k.name} ${k.cost}`, enabled: awaiCanUse(g, seat, k.id) }));
-    const note = lines.length ? lines.join('；') : p.riichi ? '立直中' : '技能每样一局一次';
-    return { label: '星空', note, enabled: playing, meter: { value: awaiEnergy(g, seat), max: AWAI.energyMax }, active: (s.used?.length ?? 0) > 0, choices };
+    // 按费用从低到高排（费用一样的照 AWAI_SKILLS 里的先后）；按钮上不写费用
+    const stars = [...AWAI_SKILLS].sort((a, b) => a.cost - b.cost).map((k) => ({ id: k.id, name: k.name, cost: k.cost, tip: k.short, ...starState(g, seat, k.id) }));
+    const choices = stars.map((k) => ({ id: k.id, label: k.name, enabled: k.state === 'ready' }));
+    const idle = p.riichi ? '立直中' : '技能每样一局一次';
+    const all = [...lines, ...lit];
+    const note = all.length ? all.join('；') : idle;
+    const energy = awaiEnergy(g, seat);
+    return {
+      label: '星空',
+      note,
+      enabled: playing,
+      meter: { value: energy, max: AWAI.energyMax },
+      active: (s.used?.length ?? 0) > 0,
+      choices,
+      sky: { energy, max: AWAI.energyMax, stars, notes: lines.length ? lines : [idle] },
+    };
   },
 
   pressSkill(g, seat, choice) {

@@ -210,6 +210,11 @@ export interface SkillButton {
   active?: boolean;
   // 要选对象的技能（爽的瘟神威给哪一家）：一个对象一个按钮，按下去调 pressSkill(g, seat, id)
   choices?: { id: string; label: string; enabled: boolean }[];
+  // 淡的星空：技能栏画成一片夜空，能量是 max 颗星里亮着 energy 颗，stars 里一个技能一颗能点的星（已经按费用从低到高排好）。
+  // cost：要花几颗星（栏里不写数字，鼠标移上去时要花掉的那几颗先变灰）；tip：移上去时底下那一行的短说明；
+  // state：on 这一局已经发动、ready 现在能按（按下去调 pressSkill(g, seat, id)）、poor 能量不够、wait 现在按不了；why：几个字的原因（已发动、能量不够、还没听牌……能按时是空的）；
+  // notes：平时底下那一行写的状态（一句一条）
+  sky?: { energy: number; max: number; stars: { id: string; name: string; cost: number; tip: string; state: 'on' | 'ready' | 'poor' | 'wait'; why: string }[]; notes: string[] };
   // 一场比赛里几支画笔（爱丽丝）：技能栏画成一支支可以点的画笔，按下去调 pressSkill。ready 是现在能不能用
   brushes?: { left: number; max: number; ready: boolean };
   // 拖到头像上用的镜片（臼泽塞）：max 枚里还剩 left 枚，这一局盯上了 target，现在能拖到 targets 这几家头像上（拖上去调 pressSkill(g, seat, String(座位))）
