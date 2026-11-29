@@ -1,0 +1,355 @@
+/* 亦野诚子：一根竹竿垂下几根钓线，钓到的鱼挂在钩上。没有底板、没有字。HTML 见 seikoFish.ts */
+
+.sf-rig {
+  /* 一根线占多宽；鱼多宽（高是 2.25 倍）；空钩多宽 */
+  --slot: 50px;
+  --fw: 34px;
+  --hw: 19px;
+  position: relative;
+  box-sizing: content-box;
+  width: calc(var(--slots) * var(--slot));
+  padding: 0 12px 6px;
+  /* 没有底板：靠一圈影子从牌桌上分出来 */
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.6)) drop-shadow(0 0 5px rgba(0, 0, 0, 0.35));
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.sf-rig *,
+.sf-rig *::before,
+.sf-rig *::after {
+  box-sizing: border-box;
+}
+
+/* 竹竿横在最上面，盖住线头（线往下扯的时候不露缝） */
+.sf-pole {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 22px;
+  pointer-events: none;
+}
+
+.sf-lines {
+  display: flex;
+  align-items: flex-start;
+  padding-top: 9px;
+}
+
+/* 一根线连着钩（或者鱼）：整根绕着竹竿轻轻晃 */
+.sf-line {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: var(--slot);
+  transform-origin: 50% 0;
+  animation: sf-sway 3.6s ease-in-out infinite;
+  animation-delay: calc(var(--t, 0ms) - var(--i) * 0.85s);
+}
+
+.sf-str {
+  flex: none;
+  width: 1px;
+  /* 上面八个像素藏在竹竿后面 */
+  height: calc(var(--len) + 8px);
+  background: linear-gradient(180deg, #cfd8e0, #f4f7fa);
+}
+
+.sf-fish {
+  flex: none;
+  display: block;
+  width: var(--fw);
+  height: calc(var(--fw) * 2.25);
+  /* 嘴在鱼身偏左一点：往右挪一点，让钩正对着线 */
+  margin: -1px 0 0 calc(var(--fw) * 0.05);
+  overflow: visible;
+}
+
+.sf-hook {
+  flex: none;
+  display: block;
+  width: var(--hw);
+  height: calc(var(--hw) * 1.375);
+  /* 线头的小环在钩的右半边：往左挪一点，让它正对着线 */
+  margin: -1px 0 0 calc(var(--hw) * -0.25);
+  stroke: #e8eef4;
+  overflow: visible;
+}
+
+/* 尾巴隔一会儿甩两下 */
+.sf-tail {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation: sf-flick 3.6s ease-in-out infinite;
+  animation-delay: calc(var(--t, 0ms) - var(--i) * 1.3s);
+}
+
+/* 尾巴尖上一滴水，落下去就没了 */
+.sf-drip {
+  flex: none;
+  width: 3px;
+  height: 4px;
+  margin-top: -3px;
+  border-radius: 50% 50% 50% 50% / 35% 35% 65% 65%;
+  background: #c9e6f7;
+  opacity: 0;
+  animation: sf-drip 1.8s ease-in infinite;
+  animation-delay: calc(var(--t, 0ms) - var(--i) * 0.55s);
+}
+
+/* 刚钓上来：从底下拎起来，带着劲儿晃两下（translate、rotate 各管各的，不和上面的晃打架） */
+.sf-line.just {
+  animation:
+    sf-sway 3.6s ease-in-out infinite,
+    sf-catch 0.9s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+  animation-delay:
+    calc(var(--t, 0ms) - var(--i) * 0.85s),
+    var(--ago, 0ms);
+}
+
+.sf-line.just .sf-drip {
+  width: 4px;
+  height: 5px;
+  animation-duration: 0.6s;
+}
+
+/* 金钩：钓满三条以后才有，等第四条鱼 */
+.sf-line.gold .sf-hook {
+  width: calc(var(--hw) * 1.15);
+  height: calc(var(--hw) * 1.58);
+  stroke: #f6cf5a;
+  filter: drop-shadow(0 0 3px #ffd766);
+}
+
+.sf-line.gold .sf-str {
+  background: linear-gradient(180deg, #e6c869, #fff1b8);
+}
+
+/* 金钩上一点星光 */
+.sf-line.gold:not(.landed)::after {
+  content: '';
+  position: absolute;
+  left: calc(50% - 10px);
+  bottom: 5px;
+  width: 7px;
+  height: 7px;
+  background: #fffbe6;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  animation: sf-glint 1.8s ease-in-out infinite;
+  animation-delay: var(--t, 0ms);
+}
+
+/* 听牌了：金钩一下一下往下扯 */
+.sf-line.gold.biting {
+  animation:
+    sf-sway 3.6s ease-in-out infinite,
+    sf-tug 1.2s ease-in-out infinite;
+  animation-delay:
+    calc(var(--t, 0ms) - var(--i) * 0.85s),
+    var(--t, 0ms);
+}
+
+.sf-line.gold.biting .sf-hook {
+  filter: drop-shadow(0 0 5px #ffe58a) drop-shadow(0 0 2px #fff);
+}
+
+/* 第四条鱼：比别的大一圈，一身金光 */
+.sf-line.gold.landed .sf-fish {
+  width: calc(var(--fw) * 1.22);
+  height: calc(var(--fw) * 2.745);
+  filter: drop-shadow(0 0 5px #ffd766);
+}
+
+@keyframes sf-sway {
+  0%,
+  100% {
+    rotate: -2.4deg;
+  }
+
+  50% {
+    rotate: 2.4deg;
+  }
+}
+
+@keyframes sf-flick {
+  0%,
+  68%,
+  96%,
+  100% {
+    transform: rotate(0deg);
+  }
+
+  74% {
+    transform: rotate(11deg);
+  }
+
+  80% {
+    transform: rotate(-9deg);
+  }
+
+  86% {
+    transform: rotate(6deg);
+  }
+
+  91% {
+    transform: rotate(-3deg);
+  }
+}
+
+@keyframes sf-drip {
+  0%,
+  55% {
+    opacity: 0;
+    transform: translateY(0) scaleY(0.6);
+  }
+
+  62% {
+    opacity: 0.95;
+    transform: translateY(0) scaleY(1);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateY(13px) scaleY(1.2);
+  }
+}
+
+@keyframes sf-catch {
+  0% {
+    translate: 0 44px;
+    opacity: 0;
+  }
+
+  30% {
+    translate: 0 -7px;
+    opacity: 1;
+  }
+
+  52% {
+    translate: 3px 3px;
+  }
+
+  74% {
+    translate: -2px -1px;
+  }
+
+  100% {
+    translate: 0 0;
+  }
+}
+
+@keyframes sf-tug {
+  0%,
+  50%,
+  100% {
+    translate: 0 0;
+  }
+
+  58% {
+    translate: 0 6px;
+  }
+
+  66% {
+    translate: 0 1px;
+  }
+
+  76% {
+    translate: 0 5px;
+  }
+
+  88% {
+    translate: 0 0;
+  }
+}
+
+@keyframes sf-glint {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.3) rotate(0deg);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1) rotate(45deg);
+  }
+}
+
+/* ---------- 放在哪里 ---------- */
+
+/* 2.5D、俯视：技能框本身不画底板和边框，整块就是这一幅画 */
+.hud .ability-panel.foresight-only:has(.sf-rig),
+:root:not([data-theme='classic']) .hud .ability-panel.foresight-only:has(.sf-rig) {
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  overflow: visible;
+}
+
+/* 2D、3D：挂在能力说明下面，居中 */
+.ability-panel:not(.foresight-only) .sf-rig {
+  --slot: 34px;
+  --fw: 22px;
+  margin: 8px auto 0;
+}
+
+.stage .ability-panel:has(.sf-rig) {
+  max-height: none;
+  overflow: visible;
+}
+
+/* 横过来的手机：小一号 */
+@media (max-height: 500px) {
+  .hud .ability-panel.foresight-only .sf-rig {
+    --slot: 32px;
+    --fw: 20px;
+    --hw: 13px;
+  }
+}
+
+/* 竖着的手机：头像底下、牌桌上面那一条，靠左；鱼小一号 */
+@media (orientation: portrait) and (max-width: 600px) {
+  .stage3d.flat .hud .ability-panel.foresight-only:has(.sf-rig),
+  :root:not([data-theme='classic']) .stage3d.flat .hud .ability-panel.foresight-only:has(.sf-rig) {
+    left: 8px;
+    top: calc(6px + var(--pw) * 1.2 + 32px);
+  }
+
+  .stage3d.flat.v2 .hud .ability-panel.foresight-only:has(.sf-rig),
+  :root:not([data-theme='classic']) .stage3d.flat.v2 .hud .ability-panel.foresight-only:has(.sf-rig) {
+    top: calc(24px + var(--pw) * 1.2 + 32px);
+  }
+
+  .hud .ability-panel.foresight-only .sf-rig {
+    --slot: 32px;
+    --fw: 20px;
+    --hw: 13px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sf-line,
+  .sf-line.just,
+  .sf-line.gold.biting,
+  .sf-tail,
+  .sf-drip,
+  .sf-line.gold::after {
+    animation: none;
+  }
+
+  .sf-line.gold:not(.landed)::after {
+    opacity: 0.9;
+  }
+}
