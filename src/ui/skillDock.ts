@@ -43,6 +43,8 @@ export const DOCK_MAX = 1.8;
 const DRAG_PX = 5;
 // 鼠标离开以后多久收起来
 const HIDE_MS = 1200;
+// 收起来时小标签冒出来的动画多长（和 skillDock.css 的 sk-tab-in 一样）
+const TAB_IN_MS = 200;
 const KEY = 'saki-skill-dock';
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -110,6 +112,8 @@ let spots: Record<string, Spot> = {};
 let cur: { host: HTMLElement; opts: DockOpts } | null = null;
 // 开着自动隐藏时现在收着没有；鼠标在技能栏上（手指刚点过技能栏）
 let shut = true;
+// 什么时候收起来的（小标签的动画只在刚收起来时放；牌桌每次重画都把小标签换掉，不记的话每出一张牌就重放一遍、闪一下）
+let shutAt = -Infinity;
 let hot = false;
 let timer = 0;
 // 刚拖完、刚点了小标签：吃掉跟着来的那一下 click
@@ -226,6 +230,10 @@ function place(panel: HTMLElement, opts: DockOpts): void {
   tab.querySelector('b')!.textContent = opts.name;
   tab.setAttribute('aria-label', `展开技能栏：${opts.name}`);
   tab.tabIndex = closed ? 0 : -1;
+  // 刚收起来的那 0.2 秒里重画：动画接着放（负的 animation-delay），不从头来；过了就不放
+  const age = closed ? performance.now() - shutAt : Infinity;
+  dock.classList.toggle('fresh', age < TAB_IN_MS);
+  tab.style.animationDelay = age < TAB_IN_MS ? `${-age}ms` : '';
   // 小标签挂在技能栏贴着的那个角上；那个角被牌桌上的按钮压着（技能栏挪到按钮底下了）就换一个角，不然收起来就点不开了
   const ax = spot?.ax === 1;
   const ay = spot?.ay === 1;
@@ -261,10 +269,15 @@ function refresh(): void {
   if (p && cur) place(p, cur.opts);
 }
 
+function close(): void {
+  if (!shut) shutAt = performance.now();
+  shut = true;
+}
+
 function collapse(): void {
   timer = 0;
   if (!cur?.opts.hide || hot || moving) return;
-  shut = true;
+  close();
   refresh();
 }
 
@@ -347,7 +360,7 @@ if (typeof document !== 'undefined') {
       }
       if (!hot) return;
       hot = false;
-      if (cur?.opts.hide) shut = true;
+      if (cur?.opts.hide) close();
       refresh();
     },
     true,
