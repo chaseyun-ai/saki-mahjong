@@ -2,7 +2,7 @@ import type { Game } from '../engine/game';
 import { shanten } from '../engine/shanten';
 import { Kind, RED_FIVES, TileId, isRed, kindOf, toCounts } from '../engine/tiles';
 import { seatCost } from './costs';
-import { PRIORITY, type Ability, type PreDealOption } from './types';
+import { PRIORITY, type Ability, type PreDealOption, type SkillButton } from './types';
 
 // 姊带丰音（宫守）：六曜。六种技能，每一局只有一种起作用，不叠加（先起作用的那种占住这一局）。
 // - 先负（被动）：平时默听。场上有人立直、她还没立直时发动：手牌进展加快；她追立以后，比她先立直的人摸到的都是她的铳牌
@@ -32,13 +32,21 @@ export const TOYONE = {
 
 export type RokuyouId = 'senbu' | 'sensho' | 'shakku' | 'tomobiki' | 'taian' | 'butsumetsu';
 
-export const ROKUYOU: { id: RokuyouId; name: string; active: boolean; once: boolean; desc: string }[] = [
-  { id: 'senbu', name: '先负', active: false, once: false, desc: '保持默听；有人立直后手牌进展加快，追立以后先立直的人摸到她的铳牌' },
-  { id: 'sensho', name: '先胜', active: true, once: false, desc: `前 ${TOYONE.senshoTurns} 巡进张更快；第 ${TOYONE.senshoTurns + 1} 巡起进张变慢，容易摸到别人的铳牌` },
-  { id: 'shakku', name: '赤口', active: true, once: false, desc: `看得见赤宝牌在哪；手里有赤宝牌进张 +${TOYONE.shakku * 100}%，别人手里有赤宝牌那家进张 -${TOYONE.shakku * 100}%` },
-  { id: 'tomobiki', name: '友引', active: false, once: false, desc: '鸣了牌进张加快；听牌后副露越多越容易自摸，四副露听单骑下一次摸牌必定自摸' },
-  { id: 'taian', name: '大安', active: true, once: true, desc: '这一局别人的能力影响不到她的摸牌（一场一次）' },
-  { id: 'butsumetsu', name: '佛灭', active: true, once: true, desc: '这一局所有控场的能力无效（一场一次）' },
+// tip：技能栏里鼠标移上去写的一句；wait：被动的两种在木札底下写的“等什么”
+export const ROKUYOU: { id: RokuyouId; name: string; active: boolean; once: boolean; desc: string; tip: string; wait?: string }[] = [
+  { id: 'senbu', name: '先负', active: false, once: false, desc: '保持默听；有人立直后手牌进展加快，追立以后先立直的人摸到她的铳牌', tip: '有人立直就自己发动：手牌加速，追立后先立直的人摸到你的铳牌', wait: '等立直' },
+  { id: 'sensho', name: '先胜', active: true, once: false, desc: `前 ${TOYONE.senshoTurns} 巡进张更快；第 ${TOYONE.senshoTurns + 1} 巡起进张变慢，容易摸到别人的铳牌`, tip: `前 ${TOYONE.senshoTurns} 巡进张更快；之后变慢，容易摸到别人的铳牌` },
+  { id: 'shakku', name: '赤口', active: true, once: false, desc: `看得见赤宝牌在哪；手里有赤宝牌进张 +${TOYONE.shakku * 100}%，别人手里有赤宝牌那家进张 -${TOYONE.shakku * 100}%`, tip: '看得见赤宝牌在哪；手里有的进张加快，别人有的变慢' },
+  { id: 'tomobiki', name: '友引', active: false, once: false, desc: '鸣了牌进张加快；听牌后副露越多越容易自摸，四副露听单骑下一次摸牌必定自摸', tip: '鸣了牌就自己发动：进张加快，副露越多越容易自摸', wait: '等鸣牌' },
+  { id: 'taian', name: '大安', active: true, once: true, desc: '这一局别人的能力影响不到她的摸牌（一场一次）', tip: '这一局别人的能力影响不到你的摸牌' },
+  { id: 'butsumetsu', name: '佛灭', active: true, once: true, desc: '这一局所有控场的能力无效（一场一次）', tip: '这一局所有控场的能力无效' },
+];
+
+// 技能栏上六枚木札的先后：能按的、自己会发动的、一场一次的，各两枚
+export const ROKUYOU_BAR: { label: string; ids: RokuyouId[] }[] = [
+  { label: '随时可开', ids: ['sensho', 'shakku'] },
+  { label: '自己发动', ids: ['senbu', 'tomobiki'] },
+  { label: '一场一次', ids: ['taian', 'butsumetsu'] },
 ];
 
 const nameOf = (id: RokuyouId) => ROKUYOU.find((r) => r.id === id)!.name;
@@ -86,19 +94,20 @@ function start(g: Game, seat: number, id: RokuyouId, announce = true): void {
   if (announce) g.emit({ type: 'ability', seat, ability: 'toyone', text: nameOf(id) });
 }
 
-// 赤口：三张赤宝牌各在哪
-export function toyoneRedSpots(g: Game, seat: number): { tile: TileId; where: string }[] {
+// 赤口：赤宝牌各在哪（三张或者四张，看这一桌的规则）。where 是一整句；who、spot 是拆成两截的短写法（技能栏里一张牌旁边写两行）
+export function toyoneRedSpots(g: Game, seat: number): { tile: TileId; where: string; who: string; spot: string }[] {
   return RED_FIVES.map((tile) => {
     for (const p of g.players) {
-      if (p.hand.includes(tile)) return { tile, where: p.seat === seat ? '自己手里' : `${p.name}手里` };
-      if (p.melds.some((m) => m.tiles.includes(tile))) return { tile, where: `${p.name}的副露` };
-      if (p.discards.some((d) => d.tile === tile)) return { tile, where: `${p.name}的牌河` };
+      const who = p.seat === seat ? '自己' : p.name;
+      if (p.hand.includes(tile)) return { tile, where: p.seat === seat ? '自己手里' : `${p.name}手里`, who, spot: '手里' };
+      if (p.melds.some((m) => m.tiles.includes(tile))) return { tile, where: `${p.name}的副露`, who, spot: '副露' };
+      if (p.discards.some((d) => d.tile === tile)) return { tile, where: `${p.name}的牌河`, who, spot: '牌河' };
     }
     const w = g.wall;
     const live = w.live.indexOf(tile);
-    if (live >= 0) return { tile, where: `牌山（还有 ${live} 张摸到）` };
-    if (w.doraIndicators.slice(0, w.visibleDoraIndicators().length).includes(tile)) return { tile, where: '宝牌指示牌' };
-    return { tile, where: '王牌里' };
+    if (live >= 0) return { tile, where: `牌山（还有 ${live} 张摸到）`, who: '牌山', spot: live ? `${live} 张后` : '下一张' };
+    if (w.doraIndicators.slice(0, w.visibleDoraIndicators().length).includes(tile)) return { tile, where: '宝牌指示牌', who: '宝牌', spot: '指示牌' };
+    return { tile, where: '王牌里', who: '王牌里', spot: '' };
   });
 }
 
@@ -191,6 +200,75 @@ function tomobikiTsumo(g: Game, seat: number, rinshan: boolean): boolean {
   const ok = rinshan ? wins(w.rinshan[0]) || w.bringToRinshan(wins, g.rng) : wins(w.live[0]) || w.bringToLive(0, wins, g.rng);
   if (ok) g.emit({ type: 'ability', seat, ability: 'toyone', text: '友引' });
   return ok;
+}
+
+type RokuyouBar = NonNullable<SkillButton['rokuyou']>;
+type FudaState = RokuyouBar['groups'][number]['tags'][number]['state'];
+
+// 一枚木札现在是什么样子。tag 写在木札底下（等什么、用过了、这一局），why 是鼠标移上去时写在说明前面的小标签
+function fudaState(g: Game, seat: number, id: RokuyouId): { state: FudaState; tag: string; why: string } {
+  const r = ROKUYOU.find((x) => x.id === id)!;
+  const mode = stateOf(g, seat).mode;
+  if (mode === id) return { state: 'on', tag: '这一局', why: '这一局' };
+  if (r.once && (gameStateOf(g, seat).used ?? []).includes(id)) return { state: 'used', tag: '用过了', why: '用过了' };
+  if (mode) return { state: 'off', tag: '', why: `这一局是${nameOf(mode)}` };
+  if (!r.active) {
+    // 自己先立直了：追立不了，也鸣不了牌
+    if (g.players[seat].riichi) return { state: 'off', tag: '', why: '自己先立直了' };
+    return { state: 'auto', tag: r.wait ?? '', why: '自己发动' };
+  }
+  return g.phase === 'turn' || g.phase === 'calls' ? { state: 'ready', tag: '', why: r.once ? '一场一次' : '' } : { state: 'hold', tag: '', why: '现在按不了' };
+}
+
+// 技能栏：六枚木札各是什么状态，底下那两行写这一局起作用的那一种现在在做什么
+function rokuyouBar(g: Game, seat: number): RokuyouBar {
+  const st = stateOf(g, seat);
+  const p = g.players[seat];
+  const mode = st.mode ?? null;
+  const groups = ROKUYOU_BAR.map(({ label, ids }) => ({
+    label,
+    tags: ids.map((id) => {
+      const r = ROKUYOU.find((x) => x.id === id)!;
+      return { id, name: r.name, once: r.once, tip: r.tip, ...fudaState(g, seat, id) };
+    }),
+  }));
+  const bar: RokuyouBar = { groups, mode: mode ? nameOf(mode) : null, note: '' };
+  switch (mode) {
+    case null:
+      bar.note = p.riichi ? '这一局没有六曜起作用：自己先立直了，先负、友引都发动不了。' : '这一局还没定。有人立直会自己发动先负，鸣了牌会自己发动友引。';
+      break;
+    case 'senbu':
+      bar.chip = { text: st.chase ? '追立了' : '加速中' };
+      bar.note = st.chase ? '先立直的人会摸到你的铳牌' : '听牌后立直追上去';
+      break;
+    case 'sensho': {
+      // 现在是她的第几巡（和 beforeDraw 里算的一样）
+      const now = p.discards.length + 1;
+      const fast = now <= TOYONE.senshoTurns;
+      bar.turns = { now, max: TOYONE.senshoTurns };
+      bar.chip = fast ? { text: '加速中' } : { text: '变慢了', warn: true };
+      bar.note = fast ? `${TOYONE.senshoTurns} 巡过完会变慢，容易摸到别人的铳牌` : '进张变慢，容易摸到别人的铳牌';
+      break;
+    }
+    case 'shakku':
+      bar.reds = toyoneRedSpots(g, seat).map(({ tile, who, spot }) => ({ tile, who, spot }));
+      if (!bar.reds.length) bar.note = '这一桌没有赤宝牌';
+      break;
+    case 'tomobiki': {
+      const sure = tomobikiReady(g, seat);
+      bar.melds = Math.min(4, p.melds.filter((m) => m.type !== 'ankan').length);
+      bar.chip = { text: sure ? '必定自摸' : '进张加快' };
+      bar.note = sure ? '四副露单骑，下一张就是和了牌' : '听牌后副露越多越容易自摸';
+      break;
+    }
+    case 'taian':
+      bar.note = '这一局别人的能力影响不到你的摸牌';
+      break;
+    case 'butsumetsu':
+      bar.note = '这一局所有控场的能力无效';
+      break;
+  }
+  return bar;
 }
 
 export const toyoneAbility: Ability = {
@@ -304,19 +382,21 @@ export const toyoneAbility: Ability = {
     gameStateOf(g, seat).want = (picked[0] as RokuyouId | undefined) ?? null;
   },
 
+  // 技能栏是一排六枚木札（rokuyou，见 src/ui/toyoneFuda.ts）；label、note、choices 还照原来的给
   skill(g, seat) {
     const mode = stateOf(g, seat).mode;
     const used = gameStateOf(g, seat).used ?? [];
     const left = (['taian', 'butsumetsu'] as RokuyouId[]).filter((id) => !used.includes(id)).map(nameOf);
     const tail = left.length ? `（${left.join('、')}还能用）` : '（大安、佛灭用过了）';
+    const rokuyou = rokuyouBar(g, seat);
     if (mode) {
       const spots = mode === 'shakku' ? '。赤宝牌：' + toyoneRedSpots(g, seat).map((s) => s.where).join('、') : '';
       const chase = mode === 'senbu' ? (stateOf(g, seat).chase ? '：追立了，先立直的人会摸到你的铳牌' : '：手牌加速中，听牌后立直追上去') : '';
-      return { label: '', note: `这一局：${nameOf(mode)}${chase}${spots}${tail}`, enabled: false, active: true };
+      return { label: '', note: `这一局：${nameOf(mode)}${chase}${spots}${tail}`, enabled: false, active: true, rokuyou };
     }
     const playing = g.phase === 'turn' || g.phase === 'calls';
     const choices = ROKUYOU.filter((r) => r.active).map((r) => ({ id: r.id, label: r.name, enabled: playing && toyoneCanUse(g, seat, r.id) }));
-    return { label: '六曜', note: `这一局还没有技能起作用：有人立直会发动先负，鸣了牌会发动友引${tail}`, enabled: playing, choices };
+    return { label: '六曜', note: `这一局还没有技能起作用：有人立直会发动先负，鸣了牌会发动友引${tail}`, enabled: playing, choices, rokuyou };
   },
 
   pressSkill(g, seat, choice) {

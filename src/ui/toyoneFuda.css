@@ -1,0 +1,754 @@
+/* 姊带丰音的技能栏（六曜）：墨色底板上一排六枚竖着写的木札。HTML 见 toyoneFuda.ts */
+
+.ty-bar {
+  --ty-paper: #efe6d2;
+  --ty-shu: #dc4732;
+  --ty-gold: #c9a45c;
+  --ty-dim: #a39aab;
+  --ty-ink: #1c1720;
+  /* 木札的宽、高，名字的字号 */
+  --w: 40px;
+  --h: 58px;
+  --fs: 21px;
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  display: grid;
+  /* 三组各两枚，组和组之间空一条 */
+  grid-template-columns: var(--w) var(--w) minmax(0, 1fr) var(--w) var(--w) minmax(0, 1fr) var(--w) var(--w);
+  column-gap: 4px;
+  row-gap: 4px;
+  width: 306px;
+  max-width: 100%;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(201, 164, 92, 0.55);
+  background:
+    radial-gradient(120% 100% at 100% 0%, rgba(220, 71, 50, 0.18), transparent 55%),
+    radial-gradient(90% 90% at 0% 100%, rgba(74, 74, 106, 0.38), transparent 60%),
+    linear-gradient(180deg, rgba(27, 23, 34, 0.96), rgba(15, 13, 19, 0.96));
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.45),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.035);
+  color: var(--ty-paper);
+  font-size: 10.5px;
+  line-height: 14px;
+  font-weight: 400;
+  text-align: left;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.ty-bar *,
+.ty-bar *::before,
+.ty-bar *::after {
+  box-sizing: border-box;
+}
+
+/* ---------- 上面一行：三组的名字 ---------- */
+
+/* --g：这一组从第几列起（写在每个名字上） */
+.ty-gl {
+  grid-row: 1;
+  grid-column: var(--g) / span 2;
+  z-index: 1;
+  font-size: 9px;
+  line-height: 11px;
+  letter-spacing: 0.14em;
+  text-indent: 0.14em;
+  text-align: center;
+  white-space: nowrap;
+  color: var(--ty-dim);
+}
+
+/* ---------- 中间一排：六枚木札 ---------- */
+
+/* 穿着木札的一根绳 */
+.ty-bar::after {
+  content: '';
+  grid-row: 2;
+  grid-column: 1 / -1;
+  z-index: 0;
+  align-self: start;
+  height: 1px;
+  margin: 5px -11px 0;
+  background: linear-gradient(90deg, transparent, rgba(201, 164, 92, 0.55) 8%, rgba(201, 164, 92, 0.55) 92%, transparent);
+  pointer-events: none;
+}
+
+/* --c：这一枚在第几列（写在每枚木札上）。底下留一条给“等立直”这样的小字 */
+.ty-tile {
+  grid-row: 2;
+  grid-column: var(--c);
+  z-index: 1;
+  min-width: 0;
+  padding-bottom: 11px;
+  transition: opacity 0.14s;
+}
+
+.ty-fuda {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: var(--h);
+  margin: 0;
+  padding: 0;
+  border-radius: 3px 3px 5px 5px;
+  border: 1px solid #9c8455;
+  background: linear-gradient(180deg, #f4ecd9, #dfd1ad);
+  color: var(--ty-ink);
+  font-family: 'Ma Shan Zheng', 'STKaiti', 'KaiTi', serif;
+  font-size: var(--fs);
+  line-height: 0.96;
+  font-weight: 400;
+  box-shadow:
+    0 2px 0 #7d6842,
+    0 5px 9px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+  transition:
+    transform 0.12s,
+    box-shadow 0.12s;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.ty-fuda:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+/* 穿绳的孔 */
+.ty-hole {
+  position: absolute;
+  top: 3px;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  border-radius: 50%;
+  background: #15121a;
+}
+
+/* 名字两个字竖着写 */
+.ty-nm {
+  display: block;
+  width: 1em;
+  margin-top: 5px;
+  word-break: break-all;
+}
+
+/* 木札底下的小字：等立直、等鸣牌、用过了、这一局（挂在木札的下沿上） */
+.ty-tag {
+  position: absolute;
+  left: 50%;
+  bottom: -11px;
+  z-index: 2;
+  transform: translateX(-50%);
+  font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  padding: 0 4px;
+  border-radius: 6px;
+  border: 1px solid rgba(239, 230, 210, 0.45);
+  background: #1b1722;
+  font-size: 8.5px;
+  line-height: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: #d9d0c0;
+  pointer-events: none;
+}
+
+/* 一场一次的红印 */
+.ty-seal {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  background: var(--ty-shu);
+  color: #fff;
+  font-family: 'Noto Serif SC', 'Songti SC', serif;
+  font-size: 8.5px;
+  line-height: 14px;
+  font-weight: 900;
+  font-style: normal;
+  text-align: center;
+  box-shadow:
+    0 0 0 1.5px #15121a,
+    0 0 6px rgba(220, 71, 50, 0.75);
+  transform: rotate(8deg);
+  transition:
+    background 0.14s,
+    box-shadow 0.14s;
+}
+
+/* 能开，但现在按不了（没轮到出牌的时候）：样子不变，只是点不了 */
+.ty-tile.hold .ty-fuda {
+  cursor: default;
+}
+
+/* 被动的两种，等着自己发动：虚线框，没有底色 */
+.ty-tile.auto .ty-fuda {
+  border: 1px dashed rgba(239, 230, 210, 0.5);
+  background: rgba(239, 230, 210, 0.04);
+  color: rgba(239, 230, 210, 0.88);
+  box-shadow: none;
+  cursor: default;
+}
+
+.ty-tile.auto .ty-hole {
+  background: rgba(239, 230, 210, 0.45);
+}
+
+/* 这一局起作用的那一枚：翻成红的，往下垂一点 */
+.ty-tile.on .ty-fuda {
+  border-color: #ffbcaa;
+  background: linear-gradient(180deg, #ea553d, #a92b1e);
+  color: #fff6ea;
+  box-shadow:
+    0 2px 0 #6f1a11,
+    0 0 16px rgba(234, 85, 61, 0.9);
+  transform: translateY(3px);
+  cursor: default;
+}
+
+.ty-tile.on .ty-tag {
+  border-color: #fff;
+  background: #fff1e0;
+  color: #a92b1e;
+}
+
+/* 刚翻红的那一下：从侧面翻过来，闪一下白 */
+.ty-tile.just .ty-fuda {
+  animation: ty-flip 0.6s ease-out both;
+  animation-delay: var(--ago, 0ms);
+}
+
+@keyframes ty-flip {
+  0% {
+    transform: translateY(3px) rotateY(88deg);
+    filter: brightness(2.2);
+  }
+  55% {
+    transform: translateY(3px) rotateY(0deg);
+    filter: brightness(1.6);
+  }
+  100% {
+    transform: translateY(3px) rotateY(0deg);
+    filter: none;
+  }
+}
+
+/* 这一局开不了了（别的占着，或者自己先立直了）：暗下去 */
+.ty-tile.off .ty-fuda {
+  opacity: 0.32;
+  filter: saturate(0.5);
+  cursor: default;
+}
+
+/* 一场一次的用过了：翻成背面 */
+.ty-tile.used .ty-fuda {
+  border-color: #4a4353;
+  background: repeating-linear-gradient(135deg, #2b2632 0 4px, #24202b 4px 8px);
+  color: rgba(239, 230, 210, 0.26);
+  box-shadow: none;
+  cursor: default;
+}
+
+.ty-tile.used .ty-tag {
+  border-color: #4a4353;
+  color: #9d94a6;
+}
+
+/* ---------- 鼠标移上去（手指选中、键盘走到） ---------- */
+
+/* 能按的：提起来一点，描一圈亮边 */
+.ty-tile.pv:is(:hover, .armed) .ty-fuda,
+.ty-tile.pv .ty-fuda:focus-visible {
+  transform: translateY(-3px);
+  box-shadow:
+    0 2px 0 #7d6842,
+    0 0 0 2px #fff3d0,
+    0 8px 14px rgba(0, 0, 0, 0.6);
+}
+
+.ty-tile.pv .ty-fuda:active {
+  transform: translateY(0);
+}
+
+/* 先给你看后果：别的五枚暗下去（开了这一局就不能换） */
+.ty-bar:has(.ty-tile.pv:is(:hover, .armed, :has(:focus-visible))) .ty-tile:not(:hover, .armed, :has(:focus-visible)) {
+  opacity: 0.36;
+}
+
+/* 一场一次的：红印先变灰（这一场就用掉了） */
+.ty-tile.pv:is(:hover, .armed, :has(:focus-visible)) .ty-seal {
+  background: #6b6470;
+  box-shadow: 0 0 0 1.5px #15121a;
+}
+
+/* 按不了的：亮一点边，表示看到你了 */
+.ty-tile:not(.pv):is(:hover, .armed) .ty-fuda {
+  border-color: rgba(255, 243, 208, 0.9);
+}
+
+/* ---------- 底下两行：平时写这一局的读数，移到木札上换成它的说明 ---------- */
+
+.ty-note {
+  grid-row: 3;
+  grid-column: 1 / -1;
+  z-index: 1;
+  min-height: 28px;
+  color: #cfc6d6;
+}
+
+/* 这一局起作用的那一种的名字 */
+.ty-note em,
+.ty-cap em {
+  margin-right: 6px;
+  font-family: 'Ma Shan Zheng', 'STKaiti', 'KaiTi', serif;
+  font-size: 16px;
+  line-height: 14px;
+  font-style: normal;
+  font-weight: 400;
+  vertical-align: -1.5px;
+  color: #ffb7a4;
+}
+
+/* 小标签 */
+.ty-note b,
+.ty-cap b {
+  display: inline-block;
+  margin-right: 5px;
+  padding: 0 4px;
+  border-radius: 7px;
+  border: 1px solid rgba(201, 164, 92, 0.8);
+  font-size: 9px;
+  line-height: 12px;
+  font-weight: 700;
+  vertical-align: 1px;
+  white-space: nowrap;
+  color: #ecd29a;
+}
+
+.ty-note b.warn,
+.ty-tile.once.pv .ty-cap b {
+  border-color: rgba(220, 71, 50, 0.75);
+  color: #ff9f8b;
+}
+
+.ty-tile:is(.off, .used, .hold) .ty-cap b {
+  border-color: rgba(163, 154, 171, 0.6);
+  color: #c9c1d0;
+}
+
+/* 有格子的读数（先胜、友引）：第一行名字、格子和小标签，第二行一句话 */
+.ty-l1 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 15px;
+}
+
+.ty-l1 em,
+.ty-l1 b {
+  margin-right: 0;
+  vertical-align: 0;
+}
+
+.ty-l1 em {
+  font-size: 15px;
+  line-height: 15px;
+}
+
+.ty-l2 {
+  display: block;
+  line-height: 13px;
+}
+
+.ty-marks {
+  display: flex;
+  align-items: center;
+  gap: 5.5px;
+}
+
+.ty-marks i {
+  width: 8px;
+  height: 8px;
+  background: var(--ty-shu);
+  box-shadow: 0 0 4px rgba(220, 71, 50, 0.85);
+  transform: rotate(45deg);
+}
+
+.ty-marks i.x {
+  border: 1px solid rgba(163, 154, 171, 0.5);
+  background: none;
+  box-shadow: none;
+}
+
+.ty-marks i.now {
+  background: #ffe0d6;
+  box-shadow: 0 0 7px #ff8a70;
+}
+
+/* 赤口：赤宝牌一张张画出来，每张旁边两行写它在哪 */
+.ty-note.reds {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.ty-note.reds em {
+  flex: none;
+  margin-right: 0;
+}
+
+/* 四张的时候挤：前面不写“赤口”，字小一点 */
+.ty-note.reds.many em {
+  display: none;
+}
+
+.ty-note.reds.many .ty-red {
+  gap: 4px;
+  font-size: 9px;
+}
+
+.ty-reds {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 7px;
+}
+
+.ty-red {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 9.5px;
+  line-height: 12px;
+  white-space: nowrap;
+  color: #e9e0ee;
+}
+
+.ty-red > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ty-red i {
+  font-style: normal;
+}
+
+.ty-bar .ty-red .tile {
+  width: 16px;
+  height: 22px;
+  border-radius: 2.5px;
+  box-shadow:
+    0 1.5px 0 var(--tile-edge, #c59a3e),
+    0 0 6px rgba(255, 90, 60, 0.8);
+}
+
+/* 每枚木札自己的说明：叠在那两行上面，平时藏着 */
+.ty-cap {
+  position: absolute;
+  left: 11px;
+  right: 11px;
+  bottom: 9px;
+  z-index: 3;
+  display: none;
+  height: 28px;
+  overflow: hidden;
+  color: #e6dfea;
+  pointer-events: none;
+}
+
+.ty-go,
+.ty-tap {
+  font-style: normal;
+  color: #ecd29a;
+}
+
+.ty-tap,
+.ty-tile.armed .ty-go {
+  display: none;
+}
+
+.ty-tile.armed .ty-tap {
+  display: inline;
+  font-weight: 700;
+}
+
+.ty-tile:is(:hover, .armed, :has(:focus-visible)) .ty-cap {
+  display: block;
+}
+
+.ty-tile:is(:hover, .armed, :has(:focus-visible)) ~ .ty-note {
+  visibility: hidden;
+}
+
+/* ---------- 放在哪里 ---------- */
+
+/* 2.5D、俯视：技能框本身不画底板和边框，整块就是这一排木札 */
+.hud .ability-panel.foresight-only:has(.ty-bar),
+:root:not([data-theme='classic']) .hud .ability-panel.foresight-only:has(.ty-bar) {
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  overflow: visible;
+}
+
+/* 2D、3D：木札嵌在能力说明下面，窄一些：木札底下不写小字（样子已经分得出来），红印只留一个小方块。说明文字自己滚，技能栏一直露着 */
+.ability-panel:not(.foresight-only) .ty-bar {
+  --h: 42px;
+  --fs: 14.5px;
+  width: auto;
+  margin-top: 8px;
+  padding: 7px 6px 6px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 3px minmax(0, 1fr) minmax(0, 1fr) 3px minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: 3px;
+  row-gap: 3px;
+  font-size: 9.5px;
+  line-height: 13px;
+}
+
+.ability-panel:not(.foresight-only) .ty-bar::after {
+  margin: 4px -6px 0;
+}
+
+.ability-panel:not(.foresight-only) .ty-gl {
+  font-size: 8.5px;
+  letter-spacing: 0;
+  text-indent: 0;
+}
+
+.ability-panel:not(.foresight-only) .ty-tile {
+  padding-bottom: 5px;
+}
+
+.ability-panel:not(.foresight-only) .ty-hole {
+  top: 2px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+}
+
+.ability-panel:not(.foresight-only) .ty-nm {
+  margin-top: 4px;
+}
+
+.ability-panel:not(.foresight-only) .ty-tag,
+.ability-panel:not(.foresight-only) .ty-go {
+  display: none;
+}
+
+.ability-panel:not(.foresight-only) .ty-seal {
+  right: -3px;
+  bottom: -3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  font-size: 0;
+}
+
+.ability-panel:not(.foresight-only) .ty-note {
+  min-height: 39px;
+}
+
+.ability-panel:not(.foresight-only) .ty-cap {
+  left: 6px;
+  right: 6px;
+  bottom: 6px;
+  height: 39px;
+}
+
+.ability-panel:not(.foresight-only) .ty-note em,
+.ability-panel:not(.foresight-only) .ty-cap em {
+  font-size: 14.5px;
+  line-height: 13px;
+}
+
+/* 赤宝牌两张一行，在哪写成一行 */
+.ability-panel:not(.foresight-only) .ty-note.reds em {
+  display: none;
+}
+
+.ability-panel:not(.foresight-only) .ty-reds {
+  flex-wrap: wrap;
+  gap: 3px 5px;
+}
+
+.ability-panel:not(.foresight-only) .ty-red {
+  flex: 1 1 40%;
+  gap: 4px;
+  font-size: 9px;
+}
+
+.ability-panel:not(.foresight-only) .ty-red br {
+  display: none;
+}
+
+.ability-panel:not(.foresight-only) .ty-red i {
+  margin-left: 3px;
+}
+
+.ability-panel:not(.foresight-only) .ty-bar .ty-red .tile {
+  width: 13px;
+  height: 18px;
+  border-radius: 2px;
+}
+
+.ability-panel:not(.foresight-only) .ty-marks {
+  gap: 3.5px;
+}
+
+.ability-panel:not(.foresight-only) .ty-marks i {
+  width: 6.5px;
+  height: 6.5px;
+}
+
+.ability-panel:has(.ty-bar) .ab-desc {
+  max-height: 66px;
+  overflow-y: auto;
+}
+
+.stage .ability-panel:has(.ty-bar) {
+  max-height: none;
+  overflow: visible;
+}
+
+/* 横过来的手机：牌山离左上角近，收窄一点 */
+@media (max-height: 500px) {
+  .hud .ability-panel.foresight-only .ty-bar {
+    --w: 34px;
+    --h: 48px;
+    --fs: 17px;
+    width: 262px;
+    padding: 6px 8px;
+    row-gap: 3px;
+  }
+
+  .hud .ability-panel.foresight-only .ty-bar::after {
+    margin: 5px -8px 0;
+  }
+
+  .hud .ability-panel.foresight-only .ty-tile {
+    padding-bottom: 10px;
+  }
+
+  .hud .ability-panel.foresight-only .ty-nm {
+    margin-top: 4px;
+  }
+
+  .hud .ability-panel.foresight-only .ty-tag {
+    bottom: -10px;
+    font-size: 8px;
+    line-height: 11px;
+  }
+
+  .hud .ability-panel.foresight-only .ty-cap {
+    left: 8px;
+    right: 8px;
+    bottom: 6px;
+  }
+
+  .hud .ability-panel.foresight-only .ty-red {
+    gap: 3px;
+    font-size: 8.5px;
+  }
+}
+
+/* 竖着的手机：头像底下、牌桌上面空着一条，技能栏横在那里。木札躺成一排矮的，名字横着写，三组的名字不写 */
+@media (orientation: portrait) and (max-width: 600px) {
+  .stage3d.flat .hud .ability-panel.foresight-only:has(.ty-bar),
+  :root:not([data-theme='classic']) .stage3d.flat .hud .ability-panel.foresight-only:has(.ty-bar) {
+    left: 8px;
+    right: 8px;
+    top: calc(6px + var(--pw) * 1.2 + 32px);
+  }
+
+  .stage3d.flat.v2 .hud .ability-panel.foresight-only:has(.ty-bar),
+  :root:not([data-theme='classic']) .stage3d.flat.v2 .hud .ability-panel.foresight-only:has(.ty-bar) {
+    top: calc(24px + var(--pw) * 1.2 + 32px);
+  }
+
+  .hud .ability-panel.foresight-only .ty-bar {
+    --h: 30px;
+    --fs: 19px;
+    width: auto;
+    padding: 7px 9px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 2px minmax(0, 1fr) minmax(0, 1fr) 2px minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 3px;
+    row-gap: 0;
+  }
+
+  .hud .ability-panel.foresight-only .ty-gl,
+  .hud .ability-panel.foresight-only .ty-hole,
+  .hud .ability-panel.foresight-only .ty-bar::after,
+  .hud .ability-panel.foresight-only .ty-tile.on .ty-tag {
+    display: none;
+  }
+
+  .hud .ability-panel.foresight-only .ty-tile {
+    grid-row: 1;
+    padding-bottom: 9px;
+  }
+
+  .hud .ability-panel.foresight-only .ty-fuda {
+    border-radius: 4px;
+  }
+
+  .hud .ability-panel.foresight-only .ty-nm {
+    width: auto;
+    margin: 0;
+    white-space: nowrap;
+  }
+
+  .hud .ability-panel.foresight-only .ty-tag {
+    bottom: -8px;
+    font-size: 8px;
+    line-height: 11px;
+  }
+
+  .hud .ability-panel.foresight-only .ty-seal {
+    right: -2px;
+    bottom: -6px;
+    width: 13px;
+    height: 13px;
+    font-size: 8px;
+    line-height: 13px;
+  }
+
+  .hud .ability-panel.foresight-only .ty-note {
+    grid-row: 2;
+  }
+
+  .hud .ability-panel.foresight-only .ty-cap {
+    left: 9px;
+    right: 9px;
+    bottom: 7px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ty-tile.just .ty-fuda {
+    animation: none;
+  }
+
+  .ty-tile,
+  .ty-fuda,
+  .ty-seal {
+    transition: none;
+  }
+}

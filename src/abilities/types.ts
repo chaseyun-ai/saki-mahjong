@@ -215,6 +215,20 @@ export interface SkillButton {
   // state：on 这一局已经发动、ready 现在能按（按下去调 pressSkill(g, seat, id)）、poor 能量不够、wait 现在按不了；why：几个字的原因（已发动、能量不够、还没听牌……能按时是空的）；
   // notes：平时底下那一行写的状态（一句一条）
   sky?: { energy: number; max: number; stars: { id: string; name: string; cost: number; tip: string; state: 'on' | 'ready' | 'poor' | 'wait'; why: string }[]; notes: string[] };
+  // 姊带丰音的六曜：技能栏画成一排六枚木札（src/ui/toyoneFuda.ts）。groups：三组各两枚（随时可开、自己发动、一场一次），照这个先后排；
+  // state：on 这一局起作用、ready 现在能按（按下去调 pressSkill(g, seat, id)）、hold 能开但现在按不了、auto 被动的在等着自己发动、used 一场一次的用过了、off 这一局开不了了；
+  // tag：写在木札底下的几个字（等立直、用过了、这一局，没有是空的）；tip：鼠标移上去时底下写的短说明；why：说明前面的小标签（没有是空的）；
+  // mode：这一局起作用的那一种的名字；底下两行写它的读数：chip 小标签、note 一句话，
+  // reds 赤宝牌各在哪（赤口；三张或者四张，who、spot 各一行）、turns 现在第几巡和加速到第几巡（先胜）、melds 副露了几次（友引）
+  rokuyou?: {
+    groups: { label: string; tags: { id: string; name: string; once: boolean; tip: string; state: 'on' | 'ready' | 'hold' | 'auto' | 'used' | 'off'; tag: string; why: string }[] }[];
+    mode: string | null;
+    note: string;
+    chip?: { text: string; warn?: boolean };
+    reds?: { tile: TileId; who: string; spot: string }[];
+    turns?: { now: number; max: number };
+    melds?: number;
+  };
   // 一场比赛里几支画笔（爱丽丝）：技能栏画成一支支可以点的画笔，按下去调 pressSkill。ready 是现在能不能用
   brushes?: { left: number; max: number; ready: boolean };
   // 拖到头像上用的镜片（臼泽塞）：max 枚里还剩 left 枚，这一局盯上了 target，现在能拖到 targets 这几家头像上（拖上去调 pressSkill(g, seat, String(座位))）
