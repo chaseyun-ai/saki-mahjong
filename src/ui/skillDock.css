@@ -180,6 +180,10 @@
 
 .sk-dock.shut .sk-tab {
   display: inline-flex;
+}
+
+/* 冒出来的动画只在刚收起来时放（skillDock.ts 的 fresh） */
+.sk-dock.shut.fresh .sk-tab {
   animation: sk-tab-in 0.2s ease-out;
 }
 
@@ -202,7 +206,7 @@
     transition: none;
   }
 
-  .sk-dock.shut .sk-tab {
+  .sk-dock.shut.fresh .sk-tab {
     animation: none;
   }
 }
