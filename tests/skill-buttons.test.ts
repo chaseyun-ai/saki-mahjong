@@ -18,14 +18,15 @@ function newGame(ids: string[], manual: number | null, seed = 7) {
 const restart = (g: Game) => (g as unknown as { startRound(): void }).startRound();
 
 describe('大星淡：技能栏', () => {
-  it('玩家操作时不停在发牌前；技能栏是能量条加七个主动技能', () => {
-    AWAI.energyStart = [100, 100];
+  it('玩家操作时不停在发牌前；技能栏是能量加七个主动技能（按费用从低到高排，按钮上不写费用）', () => {
+    AWAI.energyStart = [10, 10];
     const g = newGame(['awai', 'saki', 'nodoka', 'kuro'], 0);
     expect(g.phase).not.toBe('predeal');
-    expect(awaiEnergy(g, 0)).toBe(100);
+    expect(awaiEnergy(g, 0)).toBe(10);
     const b = g.abilities[0]!.skill!(g, 0)!;
-    expect(b.meter).toEqual({ value: 100, max: AWAI.energyMax });
-    expect(b.choices!.map((c) => c.id)).toEqual(['stars', 'domain', 'decohere', 'wave', 'parallel', 'accel', 'source']);
+    expect(b.meter).toEqual({ value: 10, max: AWAI.energyMax });
+    expect(b.choices!.map((c) => c.id)).toEqual(['decohere', 'wave', 'accel', 'source', 'domain', 'stars', 'parallel']);
+    expect(b.choices!.map((c) => c.label)).toEqual(['退相干', '引力波', '加速驱动', '巨引力源', '高维领域', '星符汇聚', '平行宇宙']);
     // 天听配牌（庄家第一张已经摸了，不算它）
     const p = g.players[0];
     expect(shanten(toCounts(p.hand.filter((t) => t !== p.drawn)))).toBe(0);

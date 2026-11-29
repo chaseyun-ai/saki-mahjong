@@ -1,7 +1,7 @@
 import { kuroSeat } from '../src/abilities/doraControl';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { stackAt } from '../src/engine/wall';
-import { AWAI, awaiCanUse, awaiClassic, awaiDomainOn, awaiEnergy, awaiKanUraHit, awaiStarPlan, awaiWaitingForCorner, awaiWaveTiles } from '../src/abilities/awai';
+import { AWAI, AWAI_SKILLS, awaiCanUse, awaiClassic, awaiDomainOn, awaiEnergy, awaiKanUraHit, awaiStarPlan, awaiWaitingForCorner, awaiWaveTiles } from '../src/abilities/awai';
 import { CHARACTERS } from '../src/abilities/characters';
 import { SAKI } from '../src/abilities/saki';
 import { suzuCounter } from '../src/abilities/suzu';
@@ -17,11 +17,11 @@ const saved = { ...AWAI };
 const HONOR_KINDS = [27, 28, 29, 30, 31, 32, 33];
 afterEach(() => Object.assign(AWAI, saved));
 // 字牌手默认不发（各条测试查的是天听的局）；查星符汇聚的测试自己打开
-// 开局能量默认固定 100（算扣能量的测试要整数）；查随机开局能量的测试自己改回来
+// 开局能量默认固定 10（满的；算扣能量的测试要定数）；查随机开局能量的测试自己改回来
 // 星符汇聚默认每次都凑得成（重做版掷不中会中途消散：有专门的测试）
 beforeEach(() => {
   AWAI.starsDeal = 0;
-  AWAI.energyStart = [100, 100];
+  AWAI.energyStart = [10, 10];
   AWAI.starsFate = 1;
 });
 
@@ -418,39 +418,53 @@ describe('大星淡：重做版和初版', () => {
 });
 
 describe('大星淡：星空能量', () => {
-  it('开局 100 点，用掉不回复；按技能扣能量，每样一局一次', () => {
+  it('开局 10 点，用掉不回复；按技能扣能量，每样一局一次', () => {
     const { g, chars } = manualGame(['saki', 'nodoka', 'mako']);
-    expect(awaiEnergy(g, 0)).toBe(100);
+    expect(awaiEnergy(g, 0)).toBe(10);
     runUntil(g, chars, () => g.phase === 'turn' && g.turn === 0);
     g.abilities[0]!.pressSkill!(g, 0, 'domain');
-    expect(awaiEnergy(g, 0)).toBe(80);
+    expect(awaiEnergy(g, 0)).toBe(8);
     expect(awaiCanUse(g, 0, 'domain')).toBe(false);
     g.abilities[0]!.pressSkill!(g, 0, 'domain');
-    expect(awaiEnergy(g, 0)).toBe(80);
+    expect(awaiEnergy(g, 0)).toBe(8);
     restart(g);
-    expect(awaiEnergy(g, 0)).toBe(80);
+    expect(awaiEnergy(g, 0)).toBe(8);
     expect(awaiCanUse(g, 0, 'domain')).toBe(true);
     restart(g);
     restart(g);
-    expect(awaiEnergy(g, 0)).toBe(80);
-    // 平行宇宙要 50
-    (g.abilityGameState[0] as { energy: number }).energy = 45;
+    expect(awaiEnergy(g, 0)).toBe(8);
+    // 平行宇宙要 5
+    (g.abilityGameState[0] as { energy: number }).energy = 4;
     expect(awaiCanUse(g, 0, 'parallel')).toBe(false);
     expect(awaiCanUse(g, 0, 'decohere')).toBe(true);
   });
 
-  it('开局能量在 50–100 之间随机一个整十，每场掷一次，同一个种子总是一样', () => {
-    AWAI.energyStart = [50, 100];
+  it('上限 10，七个技能的费用是 1 / 1 / 1 / 1 / 2 / 3 / 5（原来的十分之一），从低到高排', () => {
+    expect(AWAI.energyMax).toBe(10);
+    expect(saved.energyStart).toEqual([5, 10]);
+    expect(AWAI_SKILLS.map((k) => [k.id, k.cost])).toEqual([
+      ['decohere', 1],
+      ['wave', 1],
+      ['accel', 1],
+      ['source', 1],
+      ['domain', 2],
+      ['stars', 3],
+      ['parallel', 5],
+    ]);
+  });
+
+  it('开局能量在 5–10 之间随机一个整数，每场掷一次，同一个种子总是一样', () => {
+    AWAI.energyStart = [5, 10];
     const seen = new Set<number>();
     for (let seed = 1; seed <= 60; seed++) {
       const e = awaiEnergy(manualGame(['saki', 'nodoka', 'mako'], seed).g, 0);
-      expect(e % 10).toBe(0);
-      expect(e).toBeGreaterThanOrEqual(50);
-      expect(e).toBeLessThanOrEqual(100);
+      expect(Number.isInteger(e)).toBe(true);
+      expect(e).toBeGreaterThanOrEqual(5);
+      expect(e).toBeLessThanOrEqual(10);
       expect(awaiEnergy(manualGame(['saki', 'nodoka', 'mako'], seed).g, 0)).toBe(e);
       seen.add(e);
     }
-    expect([...seen].sort((a, b) => a - b)).toEqual([50, 60, 70, 80, 90, 100]);
+    expect([...seen].sort((a, b) => a - b)).toEqual([5, 6, 7, 8, 9, 10]);
     // 一局一局打下去不重掷
     const { g } = manualGame(['saki', 'nodoka', 'mako'], 3);
     const e = awaiEnergy(g, 0);
@@ -460,15 +474,15 @@ describe('大星淡：星空能量', () => {
   });
 
   it('AWAI.regen 调回去的话每过一局回复，不超过上限', () => {
-    AWAI.regen = 5;
+    AWAI.regen = 1;
     const { g, chars } = manualGame(['saki', 'nodoka', 'mako']);
     runUntil(g, chars, () => g.phase === 'turn' && g.turn === 0);
     g.abilities[0]!.pressSkill!(g, 0, 'domain');
-    expect(awaiEnergy(g, 0)).toBe(80);
+    expect(awaiEnergy(g, 0)).toBe(8);
     restart(g);
-    expect(awaiEnergy(g, 0)).toBe(85);
+    expect(awaiEnergy(g, 0)).toBe(9);
     for (let i = 0; i < 4; i++) restart(g);
-    expect(awaiEnergy(g, 0)).toBe(100);
+    expect(awaiEnergy(g, 0)).toBe(10);
   });
 });
 
@@ -555,9 +569,9 @@ describe('大星淡：主动技能', () => {
     expect(stars).toBeLessThan(36);
     // 能量不够；电脑的淡（不到最后两局落后很多）：都是天听
     AWAI.starsDeal = 1;
-    AWAI.energyMax = 20;
+    AWAI.energyMax = 2;
     for (let seed = 1; seed <= 4; seed++) expect(honors(manualGame(['izumi', 'izumi', 'izumi'], seed).g)).toBeLessThan(4);
-    AWAI.energyMax = 100;
+    AWAI.energyMax = 10;
     for (let seed = 1; seed <= 4; seed++) {
       const chars = ['awai', 'izumi', 'izumi', 'izumi'].map(byId);
       const g = new Game({ seed, players: chars.map((c) => ({ name: c.id, ability: c.ability })) });
@@ -585,7 +599,7 @@ describe('大星淡：主动技能', () => {
       expect(awaiCanUse(g, 0, 'stars')).toBe(true);
       g.abilities[0]!.pressSkill!(g, 0, 'stars');
       expect(awaiStarPlan(g, 0)).toBe(true);
-      expect(awaiEnergy(g, 0)).toBe(70);
+      expect(awaiEnergy(g, 0)).toBe(7);
       expect(hands()).toEqual(before);
       let ended: { yakuman: number; turn: number } | null = null;
       g.onEvent((e) => {
@@ -711,7 +725,7 @@ describe('大星淡：主动技能', () => {
     g.abilities[0]!.pressSkill!(g, 0, 'parallel');
     expect(teruLadder(g, 1).level).toBe(0);
     expect(suzuCounter(g, 2)).toBe(0);
-    expect(awaiEnergy(g, 0)).toBe(50);
+    expect(awaiEnergy(g, 0)).toBe(5);
     expect([...g.wall.live].sort((a, b) => a - b)).toEqual([...before].sort((a, b) => a - b));
     expect(g.wall.live).not.toEqual(before);
   });

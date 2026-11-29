@@ -1,0 +1,624 @@
+/* 大星淡的技能栏（星空）：一小片夜空，一排小星是能量，一排星徽是七个主动技能。HTML 见 awaiSky.ts */
+
+.aw-sky {
+  --aw-gold: #ffd36b;
+  --aw-ink: #f4f6fb;
+  --aw-dim: #9fb0d0;
+  /* 星徽的直径 */
+  --d: 30px;
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: repeat(var(--n, 7), minmax(0, 1fr));
+  row-gap: 6px;
+  width: 306px;
+  max-width: 100%;
+  padding: 9px 9px 8px;
+  border-radius: 12px;
+  border: 1px solid rgba(227, 178, 60, 0.6);
+  background:
+    radial-gradient(110% 90% at 92% -10%, rgba(120, 92, 210, 0.38), transparent 58%),
+    radial-gradient(90% 90% at -5% 110%, rgba(46, 96, 190, 0.32), transparent 60%),
+    linear-gradient(180deg, rgba(9, 14, 34, 0.95), rgba(16, 24, 62, 0.95));
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.42),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.04),
+    inset 0 0 24px rgba(120, 140, 255, 0.08);
+  color: var(--aw-ink);
+  text-align: left;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.aw-sky *,
+.aw-sky *::before,
+.aw-sky *::after {
+  box-sizing: border-box;
+}
+
+/* 星尘 */
+.aw-dust {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* 5 秒闪一轮。--t 是画的那一刻在一分钟里的第几毫秒（写在 .aw-sky 上）：技能栏重画以后接着闪，不从头来 */
+.aw-dust .tw {
+  animation: aw-twinkle 5s ease-in-out infinite;
+  animation-delay: calc(var(--t, 0ms) - var(--k, 0) * 1s);
+}
+
+@keyframes aw-twinkle {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* ---------- 上面一行：名字和能量（一点一颗小星） ---------- */
+
+.aw-head {
+  grid-row: 1;
+  grid-column: 1 / -1;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 16px;
+  padding: 0 3px;
+}
+
+.aw-ttl {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--aw-gold);
+  text-shadow: 0 0 8px rgba(255, 211, 107, 0.5);
+}
+
+.aw-pips {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.aw-pip {
+  display: block;
+  width: 11px;
+  height: 11px;
+  overflow: visible;
+  transition:
+    transform 0.16s,
+    opacity 0.16s,
+    filter 0.16s;
+}
+
+.aw-pip path {
+  fill: rgba(159, 176, 208, 0.16);
+  stroke: rgba(159, 176, 208, 0.45);
+  stroke-width: 0.7;
+  transition:
+    fill 0.16s,
+    stroke 0.16s;
+}
+
+.aw-pip.full {
+  filter: drop-shadow(0 0 2.5px rgba(255, 211, 107, 0.95));
+}
+
+.aw-pip.full path {
+  fill: var(--aw-gold);
+  stroke: none;
+}
+
+/* 刚花掉的小星：闪一下白，再暗成空的 */
+.aw-pip.gone {
+  animation: aw-gone 0.7s ease-out both;
+  animation-delay: var(--ago, 0ms);
+}
+
+.aw-pip.gone path {
+  animation: aw-gone-fill 0.7s ease-out both;
+  animation-delay: var(--ago, 0ms);
+}
+
+@keyframes aw-gone {
+  0% {
+    transform: scale(1.5);
+    filter: drop-shadow(0 0 4px #fff);
+  }
+  100% {
+    transform: scale(1);
+    filter: none;
+  }
+}
+
+@keyframes aw-gone-fill {
+  0% {
+    fill: #fff;
+    stroke: #fff;
+  }
+  100% {
+    fill: rgba(159, 176, 208, 0.16);
+    stroke: rgba(159, 176, 208, 0.45);
+  }
+}
+
+/* ---------- 中间一排：七枚星徽 ---------- */
+
+/* 串着星徽的一条虚线 */
+.aw-sky::after {
+  content: '';
+  grid-row: 2;
+  grid-column: 1 / -1;
+  z-index: 0;
+  align-self: start;
+  margin: calc(var(--d) / 2) calc(50% / var(--n, 7)) 0;
+  border-top: 1px dashed rgba(188, 212, 255, 0.5);
+  pointer-events: none;
+}
+
+/* --i：从左数第几枚（写在每枚星徽上） */
+.aw-tile {
+  grid-row: 2;
+  grid-column: var(--i);
+  z-index: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.aw-star {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--d);
+  height: var(--d);
+  margin: 0;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--aw-gold);
+  background: radial-gradient(circle at 35% 28%, #34408a, #0d1332 72%);
+  color: #ffe9b0;
+  box-shadow:
+    0 0 9px rgba(255, 211, 107, 0.6),
+    inset 0 0 7px rgba(255, 211, 107, 0.28);
+  cursor: pointer;
+  transition:
+    transform 0.12s,
+    box-shadow 0.12s;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.aw-star:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.aw-ic {
+  display: block;
+  width: 60%;
+  height: 60%;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.aw-nm {
+  display: grid;
+  place-items: center;
+  height: 24px;
+  font-size: 10.5px;
+  line-height: 12px;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+  color: var(--aw-ink);
+  text-shadow: 0 1px 2px #000;
+}
+
+/* 点名字也算点星徽 */
+.aw-tile.ready .aw-nm {
+  cursor: pointer;
+}
+
+/* 现在按不了（条件不到、能量不够）：暗下去 */
+.aw-tile.wait .aw-star,
+.aw-tile.poor .aw-star {
+  border-color: rgba(159, 176, 208, 0.4);
+  background: radial-gradient(circle at 35% 28%, #1c2450, #0b1028 72%);
+  color: rgba(188, 212, 255, 0.42);
+  box-shadow: none;
+  cursor: default;
+}
+
+.aw-tile.wait .aw-nm,
+.aw-tile.poor .aw-nm {
+  color: rgba(159, 176, 208, 0.62);
+}
+
+/* 这一局已经发动：整颗点亮 */
+.aw-tile.on .aw-star {
+  border-color: #fff3cf;
+  background: radial-gradient(circle at 40% 32%, #fff6d8, #ffd36b 58%, #e3a52c);
+  color: #2a1c05;
+  box-shadow:
+    0 0 0 3px rgba(255, 211, 107, 0.22),
+    0 0 16px rgba(255, 211, 107, 0.95);
+  cursor: default;
+}
+
+.aw-tile.on .aw-nm {
+  color: var(--aw-gold);
+}
+
+/* 刚点亮的那一下：一圈光荡开 */
+.aw-tile.just .aw-star {
+  animation: aw-ignite 0.7s ease-out both;
+  animation-delay: var(--ago, 0ms);
+}
+
+@keyframes aw-ignite {
+  0% {
+    transform: scale(1.28);
+    box-shadow:
+      0 0 0 0 rgba(255, 243, 207, 0.95),
+      0 0 26px #fff;
+  }
+  100% {
+    transform: scale(1);
+    box-shadow:
+      0 0 0 14px rgba(255, 243, 207, 0),
+      0 0 16px rgba(255, 211, 107, 0.95);
+  }
+}
+
+/* 鼠标移上去（手指选中、键盘走到）：能按的亮一圈、鼓起来一点 */
+.aw-tile.ready:is(:hover, .armed) .aw-star,
+.aw-tile.ready .aw-star:focus-visible {
+  transform: scale(1.1);
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.5),
+    0 0 14px rgba(255, 211, 107, 0.95),
+    inset 0 0 7px rgba(255, 211, 107, 0.4);
+}
+
+.aw-tile.ready .aw-star:active {
+  transform: scale(0.94);
+}
+
+.aw-tile:is(.wait, .poor):is(:hover, .armed) .aw-star {
+  border-color: rgba(188, 212, 255, 0.75);
+}
+
+/* ---------- 预先扣给你看：移到星徽上，它要花掉的那几颗小星先变灰 ----------
+   星徽带着 s1…sN（要花 N 颗），亮着的小星带着 r1、r2…（从右数第几颗）：花 N 颗就是 r1…rN 变灰 */
+.aw-tile.pv.s1:is(:hover, .armed, :has(:focus-visible)) ~ .aw-head .aw-pip.r1,
+.aw-tile.pv.s2:is(:hover, .armed, :has(:focus-visible)) ~ .aw-head .aw-pip.r2,
+.aw-tile.pv.s3:is(:hover, .armed, :has(:focus-visible)) ~ .aw-head .aw-pip.r3,
+.aw-tile.pv.s4:is(:hover, .armed, :has(:focus-visible)) ~ .aw-head .aw-pip.r4,
+.aw-tile.pv.s5:is(:hover, .armed, :has(:focus-visible)) ~ .aw-head .aw-pip.r5,
+.aw-tile.pv.s6:is(:hover, .armed, :has(:focus-visible)) ~ .aw-head .aw-pip.r6,
+.aw-tile.pv.s7:is(:hover, .armed, :has(:focus-visible)) ~ .aw-head .aw-pip.r7,
+.aw-tile.pv.s8:is(:hover, .armed, :has(:focus-visible)) ~ .aw-head .aw-pip.r8,
+.aw-tile.pv.s9:is(:hover, .armed, :has(:focus-visible)) ~ .aw-head .aw-pip.r9,
+.aw-tile.pv.s10:is(:hover, .armed, :has(:focus-visible)) ~ .aw-head .aw-pip.r10 {
+  filter: none;
+  opacity: 0.75;
+  transform: scale(0.84);
+}
+
+.aw-tile.pv.s1:is(:hover, .armed, :has(:focus-visible)) ~ .aw-head .aw-pip.r1 path,
+.aw-tile.pv.s2:is(:hover, .armed, :has(:focus-visible)) ~ .aw-head .aw-pip.r2 path,
+.aw-tile.pv.s3:is(:hover, .armed, :has(:focus-visible)) ~ .aw-head .aw-pip.r3 path,
+.aw-tile.pv.s4:is(:hover, .armed, :has(:focus-visible)) ~ .aw-head .aw-pip.r4 path,
+.aw-tile.pv.s5:is(:hover, .armed, :has(:focus-visible)) ~ .aw-head .aw-pip.r5 path,
+.aw-tile.pv.s6:is(:hover, .armed, :has(:focus-visible)) ~ .aw-head .aw-pip.r6 path,
+.aw-tile.pv.s7:is(:hover, .armed, :has(:focus-visible)) ~ .aw-head .aw-pip.r7 path,
+.aw-tile.pv.s8:is(:hover, .armed, :has(:focus-visible)) ~ .aw-head .aw-pip.r8 path,
+.aw-tile.pv.s9:is(:hover, .armed, :has(:focus-visible)) ~ .aw-head .aw-pip.r9 path,
+.aw-tile.pv.s10:is(:hover, .armed, :has(:focus-visible)) ~ .aw-head .aw-pip.r10 path {
+  fill: #8a92a6;
+}
+
+/* 能量不够的星徽：把它要的那几颗里还空着的用红圈标出来（从左数 i1…iN），一眼看出还差几颗 */
+.aw-tile.poor.s1:is(:hover, .armed, :has(:focus-visible)) ~ .aw-head .aw-pip.i1:not(.full) path,
+.aw-tile.poor.s2:is(:hover, .armed, :has(:focus-visible)) ~ .aw-head .aw-pip.i2:not(.full) path,
+.aw-tile.poor.s3:is(:hover, .armed, :has(:focus-visible)) ~ .aw-head .aw-pip.i3:not(.full) path,
+.aw-tile.poor.s4:is(:hover, .armed, :has(:focus-visible)) ~ .aw-head .aw-pip.i4:not(.full) path,
+.aw-tile.poor.s5:is(:hover, .armed, :has(:focus-visible)) ~ .aw-head .aw-pip.i5:not(.full) path,
+.aw-tile.poor.s6:is(:hover, .armed, :has(:focus-visible)) ~ .aw-head .aw-pip.i6:not(.full) path,
+.aw-tile.poor.s7:is(:hover, .armed, :has(:focus-visible)) ~ .aw-head .aw-pip.i7:not(.full) path,
+.aw-tile.poor.s8:is(:hover, .armed, :has(:focus-visible)) ~ .aw-head .aw-pip.i8:not(.full) path,
+.aw-tile.poor.s9:is(:hover, .armed, :has(:focus-visible)) ~ .aw-head .aw-pip.i9:not(.full) path,
+.aw-tile.poor.s10:is(:hover, .armed, :has(:focus-visible)) ~ .aw-head .aw-pip.i10:not(.full) path {
+  fill: rgba(255, 120, 110, 0.2);
+  stroke: #ff9a8f;
+  stroke-width: 1;
+}
+
+/* ---------- 底下一行：平时写状态，移到星徽上换成它的说明 ---------- */
+
+.aw-note,
+.aw-cap {
+  font-size: 10px;
+  line-height: 14px;
+  font-weight: 400;
+}
+
+.aw-note {
+  grid-row: 3;
+  grid-column: 1 / -1;
+  z-index: 1;
+  min-height: 28px;
+  max-height: 56px;
+  padding: 0 3px;
+  color: var(--aw-dim);
+  overflow: hidden;
+}
+
+/* 一句状态一行 */
+.aw-ln {
+  display: block;
+}
+
+.aw-note b,
+.aw-cap b {
+  display: inline-block;
+  margin-right: 5px;
+  padding: 0 4px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 211, 107, 0.5);
+  font-size: 9px;
+  line-height: 12px;
+  font-weight: 700;
+  color: var(--aw-gold);
+  white-space: nowrap;
+}
+
+/* 每颗星徽自己的说明：叠在状态那一行上面，平时藏着 */
+.aw-cap {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 8px;
+  height: 28px;
+  z-index: 2;
+  display: none;
+  overflow: hidden;
+  color: #dfe7fb;
+  pointer-events: none;
+}
+
+.aw-cap em {
+  margin-right: 6px;
+  font-style: normal;
+  font-weight: 700;
+  color: var(--aw-gold);
+}
+
+.aw-tile.wait .aw-cap b {
+  border-color: rgba(188, 212, 255, 0.5);
+  color: #bcd4ff;
+}
+
+.aw-tile.poor .aw-cap b {
+  border-color: rgba(255, 154, 143, 0.7);
+  color: #ff9a8f;
+}
+
+.aw-go {
+  display: none;
+  margin-left: 6px;
+  font-style: normal;
+  font-weight: 700;
+  color: var(--aw-gold);
+}
+
+.aw-tile.armed .aw-go {
+  display: inline;
+}
+
+.aw-tile:is(:hover, .armed, :has(:focus-visible)) .aw-cap {
+  display: block;
+}
+
+.aw-tile:is(:hover, .armed, :has(:focus-visible)) ~ .aw-note {
+  visibility: hidden;
+}
+
+/* ---------- 放在哪里 ---------- */
+
+/* 2.5D、俯视：技能框本身不画底板和边框，整块就是这片夜空 */
+.hud .ability-panel.foresight-only:has(.aw-sky),
+:root:not([data-theme='classic']) .hud .ability-panel.foresight-only:has(.aw-sky) {
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  overflow: visible;
+}
+
+/* 2D、3D：夜空嵌在能力说明下面，窄一些；上面已经写着“星空”，这里不再写一遍。说明文字自己滚，技能栏一直露着 */
+.ability-panel:not(.foresight-only) .aw-sky {
+  --d: 24px;
+  width: auto;
+  margin-top: 8px;
+  padding: 7px 5px 6px;
+  row-gap: 5px;
+  /* 三个字的名字写成一行，占宽一点（--cols 写在 .aw-sky 上） */
+  grid-template-columns: var(--cols, repeat(var(--n, 7), minmax(0, 1fr)));
+}
+
+.ability-panel:not(.foresight-only) .aw-ttl {
+  display: none;
+}
+
+.ability-panel:not(.foresight-only) .aw-pips {
+  margin: 0 auto;
+  gap: 5px;
+}
+
+.ability-panel:not(.foresight-only) .aw-nm {
+  font-size: 9.5px;
+  line-height: 11px;
+  height: 22px;
+}
+
+.ability-panel:not(.foresight-only) .aw-cap {
+  left: 8px;
+  right: 8px;
+  bottom: 6px;
+}
+
+.ability-panel:has(.aw-sky) .ab-desc {
+  max-height: 66px;
+  overflow-y: auto;
+}
+
+.stage .ability-panel:has(.aw-sky) {
+  max-height: none;
+  overflow: visible;
+}
+
+/* 横过来的手机：牌山离左上角近，收窄一点 */
+@media (max-height: 500px) {
+  .hud .ability-panel.foresight-only .aw-sky {
+    --d: 26px;
+    width: 262px;
+    padding: 6px 7px 5px;
+    row-gap: 4px;
+  }
+
+  .hud .ability-panel.foresight-only .aw-nm {
+    font-size: 9.5px;
+    line-height: 11px;
+    height: 22px;
+  }
+
+  .hud .ability-panel.foresight-only .aw-cap {
+    left: 10px;
+    right: 10px;
+    bottom: 5px;
+  }
+}
+
+/* 竖着的手机：头像底下、牌桌上面空着一条，技能栏横在那里。名字写成一行，能量的小星排成两行放在左边 */
+@media (orientation: portrait) and (max-width: 600px) {
+  .stage3d.flat .hud .ability-panel.foresight-only:has(.aw-sky),
+  :root:not([data-theme='classic']) .stage3d.flat .hud .ability-panel.foresight-only:has(.aw-sky) {
+    left: 8px;
+    right: 8px;
+    top: calc(6px + var(--pw) * 1.2 + 32px);
+  }
+
+  .stage3d.flat.v2 .hud .ability-panel.foresight-only:has(.aw-sky),
+  :root:not([data-theme='classic']) .stage3d.flat.v2 .hud .ability-panel.foresight-only:has(.aw-sky) {
+    top: calc(24px + var(--pw) * 1.2 + 32px);
+  }
+
+  .hud .ability-panel.foresight-only .aw-sky {
+    --d: 28px;
+    width: auto;
+    grid-template-columns: 52px repeat(var(--n, 7), minmax(0, 1fr));
+    row-gap: 3px;
+    padding: 7px 8px 5px;
+  }
+
+  .hud .ability-panel.foresight-only .aw-head {
+    grid-row: 1;
+    grid-column: 1;
+    flex-direction: column;
+    justify-content: center;
+    gap: 5px;
+    height: auto;
+    padding: 0;
+  }
+
+  .hud .ability-panel.foresight-only .aw-pips {
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(5, 8px);
+    gap: 2px;
+  }
+
+  .hud .ability-panel.foresight-only .aw-pip {
+    width: 8px;
+    height: 8px;
+  }
+
+  .hud .ability-panel.foresight-only .aw-tile {
+    grid-row: 1;
+    grid-column: calc(var(--i) + 1);
+    gap: 3px;
+  }
+
+  .hud .ability-panel.foresight-only .aw-sky::after {
+    grid-row: 1;
+    grid-column: 2 / -1;
+  }
+
+  .hud .ability-panel.foresight-only .aw-nm {
+    height: 11px;
+    font-size: 9px;
+    line-height: 11px;
+  }
+
+  .hud .ability-panel.foresight-only .aw-nm br {
+    display: none;
+  }
+
+  .hud .ability-panel.foresight-only .aw-note {
+    grid-row: 2;
+    min-height: 14px;
+    max-height: 28px;
+  }
+
+  .hud .ability-panel.foresight-only .aw-cap {
+    left: 11px;
+    right: 11px;
+    bottom: 5px;
+    height: 14px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aw-dust .tw,
+  .aw-pip.gone,
+  .aw-pip.gone path,
+  .aw-tile.just .aw-star {
+    animation: none;
+  }
+
+  .aw-star,
+  .aw-pip,
+  .aw-pip path {
+    transition: none;
+  }
+}
