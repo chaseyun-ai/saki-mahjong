@@ -74,6 +74,10 @@ export interface MatchSettings {
   // 牌桌四周的场地（3D、2.5D、俯视 2D 牌桌，ui3d/venue.ts）：auto 照这一场是什么比赛摆（单局在部室，团体赛、全国大赛在比赛会场，
   // 全国大赛的决赛上决赛舞台）；club / match / final 不管哪一场都摆这一种；off 是原来那样，桌子四周一片纯色
   venue: 'auto' | 'club' | 'match' | 'final' | 'off';
+  // 技能栏（能力面板）的透明度：鼠标指着、手指点着的时候不透明。倍数见 SKILL_ALPHA
+  skillAlpha: 'solid' | 'light' | 'half' | 'clear';
+  // 技能栏自动隐藏：鼠标移开一会儿收成一个写着能力名的小标签，指着它（手机上点一下）再展开（skillDock.ts）
+  skillHide: boolean;
 }
 
 export const SEAT_NAMES = ['下家', '对家', '上家'];
@@ -115,6 +119,8 @@ export const DEFAULT_SETTINGS: MatchSettings = {
   slamStyle: 'slap',
   xfade: 'random',
   venue: 'auto',
+  skillAlpha: 'solid',
+  skillHide: false,
 };
 
 const KEY = 'saki-match-settings';
@@ -337,6 +343,18 @@ const ROWS: Row[] = [
     ],
   },
   {
+    key: 'skillAlpha',
+    name: '技能栏透明度',
+    note: '透一点能看见压在下面的牌桌；鼠标指着、手指点着的时候不透明',
+    options: [
+      { label: '不透明', value: 'solid' },
+      { label: '稍透', value: 'light' },
+      { label: '半透', value: 'half' },
+      { label: '很透', value: 'clear' },
+    ],
+  },
+  { key: 'skillHide', name: '技能栏自动隐藏', options: onOff, note: '鼠标移开一会儿收成一个写着能力名的小标签，指着它（手机上点一下）再展开' },
+  {
     key: 'result',
     name: '结算画面',
     note: '新结算是试做：和牌、点数移动分页放，3D、2.5D 牌桌',
@@ -351,6 +369,9 @@ const ROWS: Row[] = [
 export const TOP_HAND_SCALE: Record<MatchSettings['topHand'], number> = { small: 1.2, mid: 1.45, large: 1.7 };
 export const TOP_HAND_TILT: Record<MatchSettings['topTilt'], number> = { up: 50, mid: 70, flat: 86 };
 export const TOP_HAND_ALPHA: Record<MatchSettings['topAlpha'], number> = { solid: 1, light: 0.8, half: 0.6, clear: 0.4 };
+export const SKILL_ALPHA: Record<MatchSettings['skillAlpha'], number> = { solid: 1, light: 0.8, half: 0.6, clear: 0.35 };
+// 技能栏的两项：视觉设置、局内的牌桌设置里都有
+export const SKILL_KEYS: (keyof MatchSettings)[] = ['skillAlpha', 'skillHide'];
 
 // 视觉设置里跟着牌桌视角走的几项：只列这个视角用得上的，免得选了没反应。
 // 2.5D：布局（改良时再加改良专属的手牌、自摸几项）；俯视 2D：手牌大小；3D、2.5D、俯视 2D 都有牌桌环境、新结算；2D 都没有
@@ -550,6 +571,6 @@ export function visualPanelHtml(s: MatchSettings, theme: ThemeId, mode: TableMod
     section('素材') +
     rowHtml('素材导入', '<button class="set-link" data-ui="assets">换头像、模型、语音、音乐 ›</button>', '存在这个浏览器里，只影响自己；能导出成素材包带走') +
     (skins ? rowHtml('角色素材', '<button class="set-link" data-ui="skins">换头像、切入图、语音 ›</button>', '试玩页，只有页面主人看得到') : '');
-  const body = section('界面') + rowHtml('界面皮肤', themes, undefined, 'set-themes') + rowHtml('牌桌风格', tables, '点一下看预览', 'set-themes set-tables') + '<div class="tp-inline"></div>' + rowHtml('仪表盘形状', shapes, shapeNote, 'set-themes set-shapes') + rowHtml('牌桌视角', modes, modeNote) + settingRows(s, viewKeys(mode, s)) + section('动画') + settingRows(s, VISUAL_KEYS) + art;
+  const body = section('界面') + rowHtml('界面皮肤', themes, undefined, 'set-themes') + rowHtml('牌桌风格', tables, '点一下看预览', 'set-themes set-tables') + '<div class="tp-inline"></div>' + rowHtml('仪表盘形状', shapes, shapeNote, 'set-themes set-shapes') + rowHtml('牌桌视角', modes, modeNote) + settingRows(s, viewKeys(mode, s)) + section('技能栏') + settingRows(s, SKILL_KEYS) + section('动画') + settingRows(s, VISUAL_KEYS) + art;
   return panelHtml('visual', '视觉设置', '改了马上生效', body, '', true, '<aside class="tp-side" aria-label="牌桌预览"></aside>');
 }

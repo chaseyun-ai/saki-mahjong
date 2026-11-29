@@ -113,7 +113,7 @@ import { lastDeltas, lastWinners, winCounts } from './winTally';
 import { SCHOOLS, membersOf, saveSchool, savedSchool } from './schools';
 import { POSITIONS, TEAM_START, TeamRun, dealerStopAt } from '../team/team';
 import { CanRon, SeenStep, canRonNow, cloneGame, readSteps, rehearsalOver } from './foresee';
-import { DEFAULT_SETTINGS, MatchSettings, TABLE_MODES, TOP_HAND_ALPHA, TOP_HAND_SCALE, TOP_HAND_TILT, TableMode, loadSettings, loadTableMode, matchPanelHtml, panelHtml, parseTarget, pickOpponents, rowHtml, rulesOf, saveSettings, saveTableMode, setOption, settingRows, visualPanelHtml } from './matchSetup';
+import { DEFAULT_SETTINGS, MatchSettings, SKILL_ALPHA, SKILL_KEYS, TABLE_MODES, TOP_HAND_ALPHA, TOP_HAND_SCALE, TOP_HAND_TILT, TableMode, loadSettings, loadTableMode, matchPanelHtml, panelHtml, parseTarget, pickOpponents, rowHtml, rulesOf, saveSettings, saveTableMode, setOption, settingRows, visualPanelHtml } from './matchSetup';
 import { ForecastCache } from '../ai/forecast';
 import { himekoKeySeat } from '../abilities/himeko';
 import type { BindKey } from '../abilities/types';
@@ -121,6 +121,7 @@ import { Himeko2D } from './himeko2d';
 import { beatSeed } from './himekoBeat';
 import { ensureBrushMasks } from './brushFx';
 import { inTransition, setTransitionStyle, transition } from './transition';
+import { resetSkillDock, syncSkillDock } from './skillDock';
 
 // 座位在画面上的位置：0 是自己（下），1 下家（右），2 对家（上），3 上家（左）
 const POS = ['bottom', 'right', 'top', 'left'];
@@ -1318,7 +1319,10 @@ export class App {
     if (this.mode === 'top') keys.push('topHand', 'topTilt', 'topAlpha');
     // 公开手牌：团体战、个人赛照规则不公开，那里不给改
     if (!this.team && !this.soloMatch) keys.push('open');
-    return panelHtml('table', '牌桌设置', '改了马上生效，下一局也照这个', view + settingRows(this.settings, keys, 'top-set'), '', false)
+    // 技能栏：透明度、自动隐藏；位置和大小直接在技能栏上拖，这里只放「恢复默认」（只管现在这种视角）
+    keys.push(...SKILL_KEYS);
+    const dock = rowHtml('技能栏位置和大小', '<button data-ui="dock-reset">恢复默认</button>', '按住技能栏拖着挪，拖它右下角的把手放大缩小；每种视角分开记');
+    return panelHtml('table', '牌桌设置', '改了马上生效，下一局也照这个', view + settingRows(this.settings, keys, 'top-set') + dock, '', false)
       .replace('class="modal setup-modal set-modal"', 'class="modal setup-modal set-modal tbl-modal"')
       .replaceAll('data-ui="panel-close"', 'data-ui="top-pop"');
   }
@@ -3243,8 +3247,8 @@ export class App {
     }
     if (el.dataset.ui === 'match-reset') {
       // 只换规则和对手；透华的常态 / 治水、咲的标准 / 加强、动画开关是别处的设置，留着
-      const { chisui, sakiStrong, awaiClassic, nellyClassic, nellyBlind, nellyFixed, drawPath, vary, discardFx, riichiFx, pondFx, spotlight, winZoom, awaiCutIn, eyeShot, faceFx, layout, hand, topHand, topTilt, topAlpha, slam, slamOrder, slamStyle, xfade, venue } = this.settings;
-      this.settings = { ...DEFAULT_SETTINGS, opponents: [...DEFAULT_SETTINGS.opponents], chisui, sakiStrong, awaiClassic, nellyClassic, nellyBlind, nellyFixed, drawPath, vary, discardFx, riichiFx, pondFx, spotlight, winZoom, awaiCutIn, eyeShot, faceFx, layout, hand, topHand, topTilt, topAlpha, slam, slamOrder, slamStyle, xfade, venue };
+      const { chisui, sakiStrong, awaiClassic, nellyClassic, nellyBlind, nellyFixed, drawPath, vary, discardFx, riichiFx, pondFx, spotlight, winZoom, awaiCutIn, eyeShot, faceFx, layout, hand, topHand, topTilt, topAlpha, slam, slamOrder, slamStyle, xfade, venue, skillAlpha, skillHide } = this.settings;
+      this.settings = { ...DEFAULT_SETTINGS, opponents: [...DEFAULT_SETTINGS.opponents], chisui, sakiStrong, awaiClassic, nellyClassic, nellyBlind, nellyFixed, drawPath, vary, discardFx, riichiFx, pondFx, spotlight, winZoom, awaiCutIn, eyeShot, faceFx, layout, hand, topHand, topTilt, topAlpha, slam, slamOrder, slamStyle, xfade, venue, skillAlpha, skillHide };
       saveSettings(this.settings);
       this.renderPanel();
       return;
@@ -3419,6 +3423,10 @@ export class App {
     }
     if (el.dataset.ui === 'top-set' && el.dataset.k && el.dataset.v) {
       this.setTopOption(el.dataset.k, el.dataset.v);
+      return;
+    }
+    if (el.dataset.ui === 'dock-reset') {
+      resetSkillDock();
       return;
     }
     if (el.dataset.ui === 'assist' && el.dataset.k && el.dataset.k in this.assist) {
@@ -3647,6 +3655,7 @@ export class App {
       ${this.abilityPanelHtml()}
       <div class="hiroe-say" data-r="say">${this.sayText()}</div>
       ${this.showResult ? this.resultHtml() : ''}${!this.pillow && (g.phase === 'predeal' || g.phase === 'postdeal') ? this.predealHtml() : ''}${this.stopAskHtml()}`;
+    this.dockSkills(table);
     this.himekoFx2d(g, table.parentElement ?? table);
     document.querySelector('.stage')?.classList.toggle('deep', !!this.vision);
     this.mist2d(g, this.mistView());
@@ -3771,6 +3780,7 @@ export class App {
       ${flat ? this.foresightHtml() : this.abilityPanelHtml()}
       <div class="hiroe-say" data-r="say">${this.sayText()}</div>
       ${this.showResult && !(g.phase === 'roundEnd' && this.staged()) ? this.resultHtml() : ''}${!this.pillow && (g.phase === 'predeal' || g.phase === 'postdeal') ? this.predealHtml() : ''}${this.stopAskHtml()}`;
+    this.dockSkills(hud);
     // 看下一巡时视野变绿
     hud.parentElement?.classList.toggle('deep', !!this.vision);
     this.renderToasts();
@@ -5533,6 +5543,12 @@ export class App {
       }
     } else tile = this.forecast.get(g, this.me);
     return row(tile === null ? '<small>看不清</small>' : tileHtml(tile, { size: 'mini' }));
+  }
+
+  // 技能栏照设置半透明、自动隐藏；玩家挪过、放大缩小过的照记下的摆（skillDock.ts）。面板一画出来就套上，别等别的东西先量过它
+  private dockSkills(host: HTMLElement): void {
+    const c = this.chars[this.me];
+    syncSkillDock(host, { name: c?.ability?.name ?? '无能力', alpha: SKILL_ALPHA[this.settings.skillAlpha], hide: this.settings.skillHide });
   }
 
   private abilityPanelHtml(): string {
