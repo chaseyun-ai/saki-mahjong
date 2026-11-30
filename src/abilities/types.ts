@@ -272,6 +272,10 @@ export interface SkillButton {
   // 弘世堇没有技能栏，自己头像右下角的「瞄准·某某」小标签就是按钮（src/ui/sumireAim.ts）。
   // name：瞄着的那家（还没瞄是 null，什么都不挂）；can：第一张打出去之前，点一下换成下一家（按下去调 pressSkill）；next：点了换成谁
   aim?: { name: string | null; can: boolean; next: string };
+  // 龙门渊透华没有技能栏：四家点数变动多少，自己头像里的水就涨多高（src/ui/tokaWater.ts）。
+  // moved：到现在为止四家点数变动了多少；max：变动多少进入治水；next：已经够了，下一局起治水；
+  // on：治水中（头像里不放水，头像上挂原来的「治水」小标签，指着弹出说明，见 toka.ts 的 badgeTip）
+  water?: { moved: number; max: number; next: boolean; on: boolean };
   // 一场比赛里几支画笔（爱丽丝）：技能栏画成一支支可以点的画笔，按下去调 pressSkill。ready 是现在能不能用
   brushes?: { left: number; max: number; ready: boolean };
   // 拖到头像上用的镜片（臼泽塞）：max 枚里还剩 left 枚，这一局盯上了 target，现在能拖到 targets 这几家头像上（拖上去调 pressSkill(g, seat, String(座位))）

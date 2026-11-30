@@ -15,6 +15,7 @@ import type { Ability } from './types';
 // - 别人听牌时自摸的概率减半（本来摸得到和了牌的，按 tsumoCut 换成废牌）
 // - 常态的 5% 照样有
 // 都是控场的规矩：照这样别人动不了的人、佛灭的那一局、天使和挡掉的一半照常不受影响
+// 玩家的透华没有技能栏：点数变动多少，自己头像里的水就涨多高，指着头像弹出还差多少（skill 的 water，见 src/ui/tokaWater.ts）
 export const TOKA = {
   luck: 0.05, // 常态：配牌、进张比没有能力的人顺多少
   dealTries: 4, // 配牌最多换几张（每张按 luck 的概率换）
@@ -104,6 +105,9 @@ function luckyDeal(g: Game, seat: number, p: number): void {
 }
 
 const CHISUI = '治水';
+
+// 治水时头像上「治水」小标签的说明。别人头像上的小标签说明框最宽 236px：一句不能长到在半句当中折行
+export const TOKA_CHISUI_TIP = { title: '治水（到终局）', lines: ['牌局平静如水', '别人只摸得到谁也鸣不了的牌', '吃碰杠几乎不出现，别人自摸减半'] };
 
 // 一手牌里有几个对子（刻子也算一个）
 function pairsIn(hand: TileId[]): number {
@@ -241,16 +245,23 @@ export const tokaAbility: Ability = {
     if (live.has(kindOf(top))) g.wall.bringToLive(0, (t) => !useful(t) && !live.has(kindOf(t)), g.rng);
   },
 
+  // 没有技能栏：点数变动多少，自己头像里的水就涨多高（water，见 src/ui/tokaWater.ts）；label、note、meter 留给别处读
   skill(g, seat) {
     const moved = tokaMoved(g, seat);
-    if (tokaChisuiOn(g, seat)) return { label: '', note: '治水：牌局平静如水，别人自摸减半', enabled: false, active: true };
+    if (tokaChisuiOn(g, seat)) return { label: '', note: '治水：牌局平静如水，别人自摸减半', enabled: false, active: true, water: { moved, max: TOKA.threshold, next: false, on: true } };
     const left = Math.max(0, TOKA.threshold - moved);
-    const note = stateOf(g, seat).at !== undefined ? '下一局起治水' : `点数变动 ${(moved / 10000).toFixed(1)} 万，再 ${(left / 10000).toFixed(1)} 万进入治水`;
-    return { label: '', note, enabled: false, meter: { value: Math.min(moved, TOKA.threshold), max: TOKA.threshold } };
+    const next = stateOf(g, seat).at !== undefined;
+    const note = next ? '下一局起治水' : `点数变动 ${(moved / 10000).toFixed(1)} 万，再 ${(left / 10000).toFixed(1)} 万进入治水`;
+    return { label: '', note, enabled: false, meter: { value: Math.min(moved, TOKA.threshold), max: TOKA.threshold }, water: { moved, max: TOKA.threshold, next, on: false } };
   },
 
   badge(g, seat) {
     return tokaChisuiOn(g, seat) ? '治水' : null;
+  },
+
+  // 治水时头像上的「治水」：指着（手机上点）弹出说明，一句一行（玩家自己的那一个见 src/ui/tokaWater.ts）
+  badgeTip(g, seat) {
+    return tokaChisuiOn(g, seat) ? TOKA_CHISUI_TIP : null;
   },
 
   insight(g, seat) {
