@@ -66,6 +66,9 @@ import {
 
 // 规则型电脑对手：牌效 + 简单防守 + 会用自己的能力
 
+// 涉谷尧深：一种牌种到几张就不再种（收获时是一组刻子）
+export const TAKAMI_SEED_FULL = 3;
+
 export function chooseAction(g: Game, seat: number, style: AiStyle): Action {
   // 龙华借着怜的膝枕的那一局：照算好的路线（或者「先见」打法）打，见 pillow.ts
   return pillowAction(g, seat, style) ?? choosePlain(g, seat, style);
@@ -809,15 +812,20 @@ function chooseTurn(g: Game, seat: number, legal: Action[], style: AiStyle): Act
     nellyPinned = !!pick && nellyRemade(g, seat);
   }
 
-  // 尧深：第一巡打一张孤张字牌种下（先挑种过、还没满三张的三元牌，再挑别的三元牌、别的字牌），不退向听才打
+  // 尧深：第一巡打一张孤张字牌种下（先挑种过、还没满三张的三元牌，再挑别的三元牌，再挑种过、还没满三张的风牌，最后别的风牌），不退向听才打。
+  // 一种牌种满三张（收获时就是一组刻子）就不再种：手里那种是孤张也不打它，同样向听的牌里打别的
   if (style.harvest && !sealed && p.discards.length === 0 && p.melds.length === 0) {
     const planted = takamiSeeds(g, seat);
     const n = (k: Kind) => planted.filter((x) => x === k).length;
-    const rank = (k: Kind) => (isDragon(k) && n(k) > 0 && n(k) < 3 ? 0 : isDragon(k) && n(k) === 0 ? 1 : 2);
-    const seed = cands
-      .filter((x) => x.sh === best.sh && isHonor(kindOf(x.a.tile)) && counts[kindOf(x.a.tile)] === 1 && !seeds?.has(kindOf(x.a.tile)))
+    const full = (k: Kind) => n(k) >= TAKAMI_SEED_FULL;
+    const rank = (k: Kind) => (isDragon(k) ? (n(k) > 0 ? 0 : 1) : n(k) > 0 ? 2 : 3);
+    const level = cands.filter((x) => x.sh === best.sh);
+    const seed = level
+      .filter((x) => isHonor(kindOf(x.a.tile)) && counts[kindOf(x.a.tile)] === 1 && !full(kindOf(x.a.tile)) && !seeds?.has(kindOf(x.a.tile)))
       .sort((x, y) => rank(kindOf(x.a.tile)) - rank(kindOf(y.a.tile)) || n(kindOf(y.a.tile)) - n(kindOf(x.a.tile)))[0];
     if (seed) best = seed;
+    // 没有能种的孤张字牌，本来要打的又是种满了的那种：按原来的先后换一张同样向听的
+    else if (full(kindOf(best.a.tile))) best = level.find((x) => !full(kindOf(x.a.tile))) ?? best;
   }
 
   // 洋榎、美穗子：别人听着大牌、自己和不了时，故意放一个便宜的铳给第三家（照从来不放）
