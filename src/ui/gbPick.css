@@ -1,0 +1,181 @@
+/* 郝慧宇：番种栏右上角的「换番种」，点开往上展开候补的番种（见 gbPick.ts） */
+.gb-bar .gb-switch {
+  align-self: center;
+  margin-left: auto;
+  height: 22px;
+  padding: 0 8px 0 10px;
+  border-radius: 11px;
+  border: 1px solid rgba(242, 201, 76, 0.8);
+  background: rgba(242, 201, 76, 0.14);
+  color: #f6dc92;
+  font: 700 12px/20px 'Noto Sans SC', system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.gb-bar .gb-switch svg {
+  width: 9px;
+  height: 6px;
+  margin: 0 0 1px 4px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.15s;
+}
+.gb-bar .gb-switch.on svg {
+  transform: rotate(180deg);
+}
+.gb-bar .gb-switch:hover:not([disabled]):not(.on) {
+  background: rgba(242, 201, 76, 0.3);
+}
+/* 展开着：金底深字。手机上点过以后一直算“鼠标在上面”，所以亮着时不吃上面那条 */
+.gb-bar .gb-switch.on {
+  background: #f2c94c;
+  color: #2a1e08;
+}
+.gb-bar .gb-switch.on:hover {
+  background: #f6d873;
+}
+.gb-bar .gb-switch[disabled] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* 2D：理和鸣切那一排（.assist-bar，z-index 5）的格子底边盖到番种栏右上角，「换番种」点不到：番种栏垫高一层 */
+.stage .me .gb-bar {
+  z-index: 6;
+}
+
+/* 展开的候补：贴着番种栏往上长，盖住牌桌和旁边的按钮，选完或者轮到下一个人摸牌就收起来 */
+.gb-bar.picking,
+.stage .me .gb-bar.picking {
+  z-index: 200;
+}
+.gb-pick {
+  position: absolute;
+  left: -1px;
+  bottom: calc(100% + 6px);
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  padding: 6px 8px 7px;
+  border-radius: 10px;
+  background: linear-gradient(160deg, #12403a, #0a2220);
+  border: 1px solid rgba(242, 201, 76, 0.55);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+}
+.gb-pick-cap {
+  margin: 0 0 4px 3px;
+  font-size: 12px;
+  color: #f2c94c;
+  letter-spacing: 1px;
+}
+.gb-pick-cap small {
+  margin-left: 8px;
+  font-size: 11px;
+  letter-spacing: 0;
+  color: #9fc7bd;
+}
+.gb-pick .gb-alt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 6px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: none;
+  color: #e8f2ef;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.gb-pick .gb-alt + .gb-alt {
+  margin-top: 2px;
+}
+.gb-pick .gb-alt:hover,
+.gb-pick .gb-alt:focus-visible {
+  background: rgba(46, 139, 122, 0.38);
+  border-color: rgba(120, 220, 200, 0.6);
+  outline: none;
+}
+.gb-pick .gb-alt-name {
+  min-width: 76px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.gb-pick .gb-tiles {
+  flex-wrap: nowrap;
+  gap: 1px;
+  margin: 0;
+}
+.gb-pick .tile.t-mini {
+  width: 15px;
+  height: 20px;
+  font-size: 7px;
+  border-radius: 2px;
+  box-shadow: 0 1px 0 var(--tile-edge);
+}
+.gb-pick .gb-alt-num {
+  display: flex;
+  flex-direction: column;
+  font-size: 11.5px;
+  line-height: 14px;
+  white-space: nowrap;
+}
+.gb-pick .gb-alt-miss {
+  color: #ffd27a;
+}
+.gb-pick .gb-vs {
+  font-size: 10.5px;
+  color: #b8c9c4;
+}
+
+/* 竖着的手机：番种栏的标题排两行（番种、还差几张、换番种 / 国标几番、日麻几点），候补一行一个番种、牌另起一行 */
+@media (max-width: 600px) {
+  .me .gb-bar .gb-head {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .me .gb-bar .gb-head > * {
+    white-space: nowrap;
+  }
+  .me .gb-bar .gb-head .gb-vs {
+    order: 9;
+    flex-basis: 100%;
+  }
+  .me .gb-bar .gb-seal {
+    right: 92px;
+  }
+  /* 番种栏在这里是两排牌、142 像素高，听牌提示框原来只让出 92 像素，会压住「换番种」：挪到番种栏上面（再让出“成”字印探出来的那一截） */
+  .gb-bar ~ [data-r='waits'] .waits {
+    bottom: calc(104px + 160px);
+  }
+  .hud .gb-bar ~ [data-r='waits'] .waits {
+    bottom: calc(21% + 160px);
+  }
+  .gb-pick {
+    right: -1px;
+    width: auto;
+    padding: 5px 6px 6px;
+  }
+  .gb-pick .gb-alt {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .gb-pick .gb-alt-name {
+    min-width: 0;
+  }
+  .gb-pick .gb-alt .gb-tiles {
+    order: 9;
+    flex-basis: 100%;
+  }
+  .gb-pick .gb-alt-num {
+    flex-direction: row;
+    gap: 6px;
+  }
+  .gb-pick .tile.t-mini {
+    width: 14px;
+    height: 19px;
+  }
+}
