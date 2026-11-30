@@ -8,6 +8,7 @@ import type { Ability } from './types';
 // 她摸牌有 draw 的概率换成进张，快听牌时挑“听目标手里多余、迟早要打出来的牌”的那种。
 // 电脑的堇：有役就默听，只和目标打的牌（自摸照和；牌山快摸完了才谁打的都和）。
 // 被瞄准的人里，读得出牌的（洋榎、真子、睁眼的美穗子）和照察觉得到，不给她点（见 src/ai/ai.ts）
+// 玩家的堇没有技能栏：自己头像右下角的「瞄准·某某」小标签就是按钮，第一张打出去之前点一下换成下一家（skill 的 aim，见 src/ui/sumireAim.ts）
 export const SUMIRE = {
   draw: 0.35,
   // 牌山剩这么多以内，电脑的堇谁打的都和
@@ -30,6 +31,9 @@ function leader(g: Game, seat: number): number {
   const others = [1, 2, 3].map((d) => (seat + d) % 4);
   return others.reduce((a, b) => (g.players[b].score > g.players[a].score ? b : a));
 }
+
+// 换目标：换成下一家（跳过自己）：下家、对家、上家轮着来
+const nextTarget = (target: number, seat: number) => ((target + 1) % 4 === seat ? (target + 2) % 4 : (target + 1) % 4);
 
 // 目标手里多余的牌（迟早要打出来）：孤立的单张——字牌单张，数牌单张且前后两格内没有同花色的牌
 export function sumireMarks(g: Game, seat: number): Set<Kind> {
@@ -114,18 +118,20 @@ export const sumireAbility: Ability = {
     g.wall.bringToLive(0, (t: TileId) => want.has(kindOf(t)), g.rng);
   },
 
-  // 玩家操作时：第一张打出去之前可以换目标
+  // 玩家操作时：第一张打出去之前可以换目标。没有技能栏：自己头像右下角的「瞄准·某某」小标签就是按钮（aim，见 src/ui/sumireAim.ts）；label、note 留给别处读
   skill(g, seat) {
     const target = sumireTarget(g, seat);
-    if (target === null) return { label: '', note: '每局开头瞄准领先的那家', enabled: false };
+    if (target === null) return { label: '', note: '每局开头瞄准领先的那家', enabled: false, aim: { name: null, can: false, next: '' } };
     const canSwitch = g.players[seat].discards.length === 0 && g.manual[seat];
-    return { label: '换目标', note: `瞄准：${g.players[target].name}${canSwitch ? '（打第一张之前可以换）' : ''}`, enabled: canSwitch, active: true };
+    const name = g.players[target].name;
+    const next = canSwitch ? g.players[nextTarget(target, seat)].name : '';
+    return { label: '换目标', note: `瞄准：${name}${canSwitch ? '（打第一张之前可以换）' : ''}`, enabled: canSwitch, active: true, aim: { name, can: canSwitch, next } };
   },
 
   pressSkill(g, seat) {
     const st = stateOf(g, seat);
     if (st.target === undefined || g.players[seat].discards.length > 0) return;
-    st.target = (st.target + 1) % 4 === seat ? (st.target + 2) % 4 : (st.target + 1) % 4;
+    st.target = nextTarget(st.target, seat);
   },
 
   badge(g, seat) {

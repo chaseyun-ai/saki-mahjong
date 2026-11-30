@@ -1,0 +1,111 @@
+/* 弘世堇的「瞄准·某某」：没有技能栏，第一张打出去之前自己头像右下角的小标签就是按钮（见 sumireAim.ts）。
+   位置跟着 .seat-frame .badge、.net-card .badge 走，这里只管样子 */
+.badge.aim-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin: 0;
+  padding: 1px 6px 1px 8px;
+  border: 1.5px solid #e9c36a;
+  border-radius: 999px;
+  background: rgba(20, 24, 40, 0.94);
+  color: #f8e3a6;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+  white-space: nowrap;
+  text-shadow: none;
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.5),
+    0 0 8px rgba(233, 195, 106, 0.45);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+/* 指着：整个填成金色 */
+.badge.aim-btn:hover {
+  background: #e9c36a;
+  color: #2a1e08;
+}
+
+/* 说明是按钮里面的一块：别让点到说明上也算按了按钮 */
+.badge.aim-btn .badge-pop {
+  pointer-events: none;
+  cursor: default;
+}
+
+.aim-ico {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* 说明弹出来时自己的头像框垫到别家上面（手机上说明往右弹，会压到下家的头像） */
+.seat-frame:has(.aim-btn:hover),
+.net-card:has(.aim-btn:hover) {
+  z-index: 20;
+}
+
+/* 网麻：卡片只有 92px 宽，按钮放不下，伸出卡片右边一点（卡片和手牌之间还空着一截），所以挂着按钮时卡片不裁框外的东西；
+   字和卡片上别的小标签一样大。自己的卡片在画面最底下：说明往上弹 */
+.net-card .portrait:has(.aim-btn) {
+  overflow: visible;
+}
+
+.net-card .badge.aim-btn {
+  padding: 0 5px 0 6px;
+  font-size: 11px;
+  line-height: 17px;
+}
+
+.net-card .aim-ico {
+  width: 11px;
+  height: 11px;
+}
+
+.net-card.mine .badge.aim-btn .badge-pop {
+  top: auto;
+  bottom: -4px;
+}
+
+/* 3D 没有自己的头像框：挂在自己的名牌上，名字后面；打出第一张以后的小标签照头像框上的样子画 */
+.nameplate .badge.aim-btn {
+  position: relative;
+}
+
+.nameplate .badge.aim-tag {
+  padding: 1px 7px;
+  border: 1px solid var(--gold);
+  border-radius: 999px;
+  background: #10292c;
+  color: #f3e6c4;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+@media (max-height: 500px), (max-width: 600px) {
+  .seat-frame .badge.aim-btn {
+    padding: 0 5px 0 6px;
+    font-size: 10px;
+    line-height: 16px;
+  }
+
+  .seat-frame .aim-ico {
+    width: 11px;
+    height: 11px;
+  }
+}
+
+/* 横着的手机：头像框窄，按钮比它宽，照别的小标签挂在右下角会往左伸出屏幕：改成从头像左下角往右伸（头像和手牌之间还空着一截） */
+@media (max-height: 500px) {
+  .seat-frame .badge.aim-btn {
+    right: auto;
+    left: -4px;
+  }
+}

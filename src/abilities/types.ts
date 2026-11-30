@@ -269,6 +269,9 @@ export interface SkillButton {
   // state：can 能睁（一个「睁开右眼」按钮，按下去调 pressSkill）、wait 这一场还能睁、现在按不了（按钮灰着）、
   //   open 睁着（「右眼 N」小标签，left 是算上这一局还剩几局）、used 这一场睁过了（什么都不挂）；hands：睁开以后维持几局
   eye?: { state: 'can' | 'wait' | 'open' | 'used'; left: number; hands: number };
+  // 弘世堇没有技能栏，自己头像右下角的「瞄准·某某」小标签就是按钮（src/ui/sumireAim.ts）。
+  // name：瞄着的那家（还没瞄是 null，什么都不挂）；can：第一张打出去之前，点一下换成下一家（按下去调 pressSkill）；next：点了换成谁
+  aim?: { name: string | null; can: boolean; next: string };
   // 一场比赛里几支画笔（爱丽丝）：技能栏画成一支支可以点的画笔，按下去调 pressSkill。ready 是现在能不能用
   brushes?: { left: number; max: number; ready: boolean };
   // 拖到头像上用的镜片（臼泽塞）：max 枚里还剩 left 枚，这一局盯上了 target，现在能拖到 targets 这几家头像上（拖上去调 pressSkill(g, seat, String(座位))）
