@@ -1,0 +1,182 @@
+/* 龙门渊透华：头像里的水（见 tokaWater.ts）。四家点数变动多少，水就涨多高；水面是平的，不起浪。
+   .tk-water 盖满整个头像，指着它（手机上点一下）弹出说明；水装在 .tw-tank 里，按头像的圆角裁掉 */
+.tk-water {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: auto;
+  cursor: help;
+  outline: none;
+}
+
+.tk-water .tw-tank {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* 水身：半透明的蓝，越往下越深，底下的头像隔着水看得见（隔着水稍微糊一点、颜色更饱和一点）。
+   不用发白的浅色：浅色压在头像上像隔着一层雾 */
+.tk-water .tw-body {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(var(--lv) * 100%);
+  background: linear-gradient(180deg, rgba(58, 156, 218, 0.26) 0%, rgba(24, 98, 176, 0.42) 50%, rgba(8, 40, 100, 0.66) 100%);
+  box-shadow:
+    inset 3px 0 4px -2px rgba(214, 244, 255, 0.22),
+    inset -3px 0 4px -2px rgba(214, 244, 255, 0.22);
+  -webkit-backdrop-filter: blur(0.7px) saturate(1.3);
+  backdrop-filter: blur(0.7px) saturate(1.3);
+}
+
+/* 水里的光纹：静静的一张网，只在靠水面那一截，越往下越淡 */
+.tk-water .tw-body::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='f' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='turbulence' baseFrequency='0.032 0.044' numOctaves='1' seed='7' stitchTiles='stitch'/%3E%3CfeComponentTransfer%3E%3CfeFuncR type='table' tableValues='1 0.3 0 0 0 0 0 0'/%3E%3C/feComponentTransfer%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.86 0 0 0 0 0.96 0 0 0 0 1 1 0 0 0 0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23f)'/%3E%3C/svg%3E")
+    0 0 / 120px 120px;
+  opacity: 0.28;
+  mix-blend-mode: screen;
+  -webkit-mask-image: linear-gradient(180deg, #000 0, rgba(0, 0, 0, 0.5) 40%, transparent 85%);
+  mask-image: linear-gradient(180deg, #000 0, rgba(0, 0, 0, 0.5) 40%, transparent 85%);
+}
+
+/* 隔着水看过去的一道斜光 */
+.tk-water .tw-body::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(104deg, transparent 18%, rgba(230, 248, 255, 0.11) 28%, rgba(230, 248, 255, 0.04) 36%, transparent 44%);
+}
+
+/* 水面：平平的一道亮线，两头淡下去；底下一条水面下的反光 */
+.tk-water .tw-surf {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--lv) * 100% - 6px);
+  height: 6px;
+  background:
+    linear-gradient(90deg, rgba(236, 250, 255, 0.3), rgba(246, 253, 255, 0.95) 14%, rgba(246, 253, 255, 0.95) 86%, rgba(236, 250, 255, 0.3)) 0 0 / 100% 1px no-repeat,
+    linear-gradient(180deg, rgba(188, 234, 255, 0.42), rgba(188, 234, 255, 0)) 0 1px / 100% 5px no-repeat;
+}
+
+/* 还没有水：水面也不画 */
+.tk-water.dry .tw-surf {
+  display: none;
+}
+
+/* 涨满了（下一局起治水）：水里透出一圈光 */
+.tk-water.full .tw-body {
+  box-shadow:
+    inset 0 0 14px rgba(150, 232, 255, 0.5),
+    inset 3px 0 4px -2px rgba(214, 244, 255, 0.22),
+    inset -3px 0 4px -2px rgba(214, 244, 255, 0.22);
+}
+
+/* 说明：指着（手机上点一下）才弹出来，一句一行，不在半句当中折行 */
+.tk-water .badge-pop {
+  left: calc(100% + 10px);
+  bottom: 4px;
+  max-width: none;
+  cursor: default;
+}
+
+.tk-water .badge-pop .bp-line {
+  white-space: nowrap;
+}
+
+.tk-water:hover .badge-pop,
+.tk-water:focus .badge-pop {
+  display: block;
+}
+
+/* 治水的时候自己头像上的「治水」小标签（样子、位置和原来的小标签一样）：说明一句一行，不在半句当中折行 */
+.badge.tk-on .badge-pop {
+  max-width: none;
+}
+
+.badge.tk-on .badge-pop .bp-line {
+  white-space: nowrap;
+}
+
+/* 说明弹出来时自己的头像框垫到上面：大赛转播那套皮肤里头像框带 filter（自成一层），
+   不垫的话说明压在下家的头像、手牌底下的「点击一张牌打出」底下 */
+.seat-frame:has(.tk-water:hover),
+.seat-frame:has(.tk-water:focus),
+.seat-frame:has(.badge.tk-on:hover),
+.seat-frame:has(.badge.tk-on:focus),
+.net-card:has(.tk-water:hover),
+.net-card:has(.tk-water:focus),
+.net-card:has(.badge.tk-on:hover),
+.net-card:has(.badge.tk-on:focus),
+.nameplate:has(.tk-water:hover),
+.nameplate:has(.tk-water:focus),
+.nameplate:has(.badge.tk-on:hover),
+.nameplate:has(.badge.tk-on:focus) {
+  z-index: 20;
+}
+
+/* 竖着的手机：头像右边就是下家的头像，水的说明（最宽的一句 17 个字）往右开，在 360 宽的手机上会伸出屏幕；
+   从自己头像上沿往上开。「治水」小标签的说明短，照原来的小标签往右开 */
+@media (orientation: portrait) and (max-width: 600px) {
+  .seat-frame .tk-water .badge-pop {
+    left: 0;
+    bottom: calc(100% + 8px);
+  }
+}
+
+/* 网麻：自己的卡片在画面最底下，说明往上开；卡片的头像框裁掉了框外的东西，说明弹出来时不裁 */
+.net-card .tk-water .badge-pop {
+  top: auto;
+  left: 0;
+  bottom: calc(100% + 8px);
+}
+
+.net-card.mine .badge.tk-on .badge-pop {
+  top: auto;
+  bottom: -4px;
+}
+
+.net-card .portrait:has(.tk-water:hover),
+.net-card .portrait:has(.tk-water:focus),
+.net-card .portrait:has(.badge.tk-on:hover),
+.net-card .portrait:has(.badge.tk-on:focus) {
+  overflow: visible;
+}
+
+/* 3D 没有自己的头像框：水放在自己名牌上的圆头像里，说明往上开；治水时「治水」挂在名字后面 */
+.nameplate .avatar .tk-water,
+.nameplate .avatar .tw-tank {
+  border-radius: 50%;
+}
+
+.nameplate .tk-water .badge-pop {
+  left: 0;
+  bottom: calc(100% + 8px);
+}
+
+/* 名牌上没有头像框里小标签的样子（那是 .seat-frame .badge）：照着画一个。
+   说明和水的说明一样，从名牌上沿往上开（往右开，在竖着的手机上会伸出屏幕） */
+.nameplate .badge.tk-on {
+  position: static;
+  padding: 1px 7px;
+  border: 1px solid var(--gold);
+  border-radius: 999px;
+  background: #10292c;
+  color: #f3e6c4;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.nameplate .badge.tk-on .badge-pop {
+  left: 0;
+  bottom: calc(100% + 8px);
+}

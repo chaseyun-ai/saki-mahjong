@@ -19,6 +19,7 @@ import { sakiKanKinds, sakiKanTiles, sakiRinshan, sakiSeesThrough, sakiSenseSeen
 import { mihokoEyeOpen } from '../abilities/mihoko';
 import { mihokoEyeHtml } from './mihokoEye';
 import { sumireAimHtml } from './sumireAim';
+import { tokaOnTagHtml, tokaWaterHtml } from './tokaWater';
 import { syncTokiBar, tokiActHtml, tokiBarHtml, tokiStepsHtml } from './tokiBar';
 import { shiromiRipple } from '../abilities/shiromi';
 import { MAYOIGA_FX } from '../ui3d/mayoigaFx';
@@ -2714,7 +2715,7 @@ export class App {
     return `
       <div class="net-card ${POS[s]}${active}${mine ? ' mine' : ''}" data-seat="${s}">
         <div class="net-name">${mine ? 'のどっち' : c.name}</div>
-        <div class="portrait">${face}${this.badgeHtml(s)}${this.bulbHtml(s)}${this.fjHtml(s)}${this.mgHtml(s)}${this.distHtml(s)}${this.mirrorHtml(s)}${this.lensMark(s)}${this.riiLockHtml(s, 'net')}</div>
+        <div class="portrait">${face}${this.waterHtml(s)}${this.badgeHtml(s)}${this.bulbHtml(s)}${this.fjHtml(s)}${this.mgHtml(s)}${this.distHtml(s)}${this.mirrorHtml(s)}${this.lensMark(s)}${this.riiLockHtml(s, 'net')}</div>
         ${this.towerHtml(s)}${mine ? this.bladeBarHtml() : ''}
       </div>`;
   }
@@ -4070,7 +4071,7 @@ export class App {
     const src = power || powered ? powerPortraitUrl(c.id) || eyePortraitUrl(c.id, c.color) : portraitUrl(c.id, this.faceOf(s));
     return `
       <div class="seat-frame ${POS[s]} ${active} ${g.seesRiichi(s, this.me) ? 'riichi' : ''}${power ? ' power' : ''}" data-seat="${s}" style="--c:${c.color}">
-        <div class="portrait"><span class="face">${c.name.slice(-1)}</span><img src="${src}" alt="" onerror="this.remove()" />${this.faceFx.html(String(s), c.id, src)}${this.badgeHtml(s)}${this.bulbHtml(s)}${this.fjHtml(s)}${this.mgHtml(s)}${this.distHtml(s)}${this.mirrorHtml(s)}${this.lensMark(s)}${this.riiLockHtml(s, 'seat')}</div>
+        <div class="portrait"><span class="face">${c.name.slice(-1)}</span><img src="${src}" alt="" onerror="this.remove()" />${this.faceFx.html(String(s), c.id, src)}${this.waterHtml(s)}${this.badgeHtml(s)}${this.bulbHtml(s)}${this.fjHtml(s)}${this.mgHtml(s)}${this.distHtml(s)}${this.mirrorHtml(s)}${this.lensMark(s)}${this.riiLockHtml(s, 'seat')}</div>
         ${this.towerHtml(s)}
         <div class="seat-info">${c.name}</div>${this.teamPlateHtml(s)}${s === this.me ? this.bladeBarHtml() : ''}
       </div>`;
@@ -4096,12 +4097,22 @@ export class App {
   }
 
   // 没有技能栏的人挂在自己头像上的按钮：美穗子的右眼（「睁开右眼」、睁着时的「右眼 N」，见 mihokoEye.ts）、
-  // 堇的「瞄准·某某」（第一张打出去之前点一下换一家，见 sumireAim.ts）。别人看到的还是原来的小标签
+  // 堇的「瞄准·某某」（第一张打出去之前点一下换一家，见 sumireAim.ts）、透华治水时的「治水」（见 tokaWater.ts）。
+  // 别人看到的还是原来的小标签
   private ownTagHtml(s: number, raised = false): string {
     const b = s === this.me ? this.chars[s].ability?.skill?.(this.game!, s) : null;
     if (b?.eye) return mihokoEyeHtml(b.eye, raised);
     if (b?.aim) return sumireAimHtml(b.aim, raised);
+    // 透华治水的时候：原来的「治水」小标签，自己的这一个说明不折行，弹出来时垫到别家头像上面（tokaWater.ts）
+    if (b?.water?.on) return tokaOnTagHtml(raised);
     return '';
+  }
+
+  // 透华自己头像里的水（点数变动多少水就涨多高，指着弹出还差多少，见 tokaWater.ts）；治水时、被封印时不放。别人看到的透华照旧
+  private waterHtml(s: number): string {
+    const g = this.game!;
+    const w = s === this.me && !g.isSealed(s) ? this.chars[s].ability?.skill?.(g, s)?.water : undefined;
+    return w ? tokaWaterHtml(w) : '';
   }
 
   // 团体赛：名牌下面一条队伍颜色的牌子写队名。头像上沿正中常挂着能力的标记（智叶的间合、哩的光锁、梅根的牛仔帽），
@@ -5127,7 +5138,7 @@ export class App {
         </div>`
             : ''
         }
-        ${withPlate && !this.netView ? `<div class="nameplate mine" data-seat="${this.me}"><div class="avatar">${c.name.slice(-1)}${this.fjHtml(this.me)}${this.mgHtml(this.me)}${this.riiLockHtml(this.me, 'plate')}</div><div class="pname">${this.seatLabel(this.me)}</div>${g.isSealed(this.me) ? '' : this.ownTagHtml(this.me)}${this.bladeBarHtml()}</div>` : ''}
+        ${withPlate && !this.netView ? `<div class="nameplate mine" data-seat="${this.me}"><div class="avatar">${c.name.slice(-1)}${this.waterHtml(this.me)}${this.fjHtml(this.me)}${this.mgHtml(this.me)}${this.riiLockHtml(this.me, 'plate')}</div><div class="pname">${this.seatLabel(this.me)}</div>${g.isSealed(this.me) ? '' : this.ownTagHtml(this.me)}${this.bladeBarHtml()}</div>` : ''}
       </div>`;
   }
 
@@ -5223,7 +5234,8 @@ export class App {
     // 高鸭稳乃：没有技能栏，一轮光轮上一圈火苗（见 shizunoHalo.ts）
     if (b.halo) return shizunoHaloHtml(b.halo, b.note);
     // 福路美穗子、弘世堇：没有技能栏，按钮挂在自己头像右下角（badgeHtml、mihokoEye.ts、sumireAim.ts）
-    if (b.eye || b.aim) return '';
+    // 龙门渊透华：没有技能栏，水涨在自己头像里（waterHtml、tokaWater.ts）；治水时头像上挂「治水」
+    if (b.eye || b.aim || b.water) return '';
     const meter = b.meter
       ? `<span class="stamina energy" title="${b.meter.label ?? '能量'}"><i style="width:${(b.meter.value / b.meter.max) * 100}%"></i></span><span class="st-num">${b.meter.value}</span>`
       : '';
