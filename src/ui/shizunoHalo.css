@@ -1,0 +1,413 @@
+/* 高鸭稳乃：一轮光轮，轮上一圈火苗。没有底板。HTML 见 shizunoHalo.ts */
+
+.sh-halo {
+  /* 整幅画多大（正方形） */
+  --sz: 150px;
+  position: relative;
+  box-sizing: content-box;
+  width: var(--sz);
+  height: var(--sz);
+  outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sh-halo *,
+.sh-halo *::before,
+.sh-halo *::after {
+  box-sizing: border-box;
+}
+
+.sh-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  /* 没有底板：靠一圈影子从牌桌上分出来 */
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.6));
+}
+
+/* ---------- 轮子：平时很淡（--ring），挡了别人一次亮一下，和了牌整个显出来 ---------- */
+
+.sh-ring {
+  opacity: var(--ring, 0.04);
+  filter: drop-shadow(0 0 2.5px rgba(255, 214, 120, 0.9));
+  transition: opacity 0.6s;
+}
+
+.sh-ring circle {
+  fill: none;
+}
+
+.sh-b0 {
+  stroke: #3a2406;
+  stroke-width: 4.4;
+}
+
+.sh-b1 {
+  stroke: url(#sh-gold-g);
+  stroke-width: 3;
+}
+
+.sh-t0 {
+  stroke: #3a2406;
+  stroke-width: 2;
+}
+
+.sh-t1 {
+  stroke: url(#sh-gold-g);
+  stroke-width: 1;
+}
+
+/* 两圈中间一格一格的短线 */
+.sh-tick {
+  stroke: rgba(255, 228, 150, 0.85);
+  stroke-width: 2.6;
+  stroke-dasharray: 0.9 7.356;
+}
+
+/* 轮子里面贴着边的一圈柔光 */
+.sh-ring .sh-in {
+  fill: url(#sh-in-g);
+}
+
+.sh-halo.flash .sh-ring {
+  animation: sh-flash 1.6s ease-out both;
+  animation-delay: var(--ago, 0ms);
+}
+
+/* 亮的那一下从轮子上荡出去一圈 */
+.sh-pulse {
+  fill: none;
+  stroke: #ffe9a8;
+  stroke-width: 2;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+
+.sh-halo.flash .sh-pulse {
+  animation: sh-pulse 1.6s ease-out both;
+  animation-delay: var(--ago, 0ms);
+}
+
+.sh-halo.won .sh-ring {
+  opacity: 1;
+  filter: drop-shadow(0 0 4px rgba(255, 222, 130, 1)) drop-shadow(0 0 9px rgba(255, 190, 80, 0.7));
+}
+
+/* 和牌时的光芒：平时没有 */
+.sh-rays {
+  opacity: 0;
+  /* 绕着轮心转（画布的原点就在轮心） */
+  transform-origin: 0 0;
+}
+
+.sh-rays path {
+  fill: none;
+  stroke: #ffe7a0;
+  stroke-width: 1.3;
+  stroke-linecap: round;
+}
+
+.sh-halo.won .sh-rays {
+  opacity: 0.85;
+  animation:
+    sh-spin 115.2s linear infinite,
+    sh-breathe 4.8s ease-in-out infinite;
+  animation-delay: var(--t, 0ms);
+}
+
+/* ---------- 火苗：一直在烧 ---------- */
+
+.sh-flames {
+  filter: drop-shadow(0 0 2.5px rgba(255, 126, 36, 0.95));
+}
+
+.sh-ember {
+  fill: #ffb86a;
+  opacity: 0.22;
+}
+
+.sh-fo {
+  fill: url(#sh-fo-g);
+  stroke: #7a1c08;
+  stroke-width: 0.6;
+  stroke-linejoin: round;
+}
+
+.sh-fi {
+  fill: url(#sh-fi-g);
+}
+
+.sh-fc {
+  fill: #fffbe6;
+  opacity: 0.9;
+}
+
+.sh-fl,
+.sh-fi,
+.sh-fw {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+
+.sh-fl {
+  animation: sh-flick 1.2s ease-in-out infinite;
+  animation-delay: calc(var(--t, 0ms) - var(--k) * 0.31s);
+}
+
+.sh-fi {
+  animation: sh-lick 0.8s ease-in-out infinite;
+  animation-delay: calc(var(--t, 0ms) - var(--k) * 0.17s);
+}
+
+/* 标记比十二个还多：烧得更大 */
+.sh-f.big .sh-fw {
+  scale: 1.32;
+}
+
+/* 新点着的那一撮：窜一下 */
+.sh-f.just .sh-fw {
+  animation: sh-ignite 1.2s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  animation-delay: var(--ago, 0ms);
+}
+
+.sh-halo.won .sh-fw {
+  scale: 1.25;
+}
+
+.sh-halo.won .sh-f.big .sh-fw {
+  scale: 1.5;
+}
+
+/* ---------- 雾 ---------- */
+
+.sh-wisp {
+  fill: #f2f8fb;
+  opacity: 0.42;
+  filter: blur(3.2px);
+  animation: sh-drift 9.6s ease-in-out infinite;
+  animation-delay: calc(var(--t, 0ms) - var(--k) * 2.3s);
+}
+
+/* ---------- 数字：鼠标停上去或者点一下才写出来 ---------- */
+
+.sh-cap {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  /* 画小的时候（手机上）字不能跟着小到看不清：圆片最小 84 像素，这时会盖住轮子，只露出火苗尖 */
+  width: max(58%, 84px);
+  height: max(58%, 84px);
+  border-radius: 50%;
+  background: rgba(8, 14, 20, 0.86);
+  color: #f3e7c4;
+  font-size: max(9.5px, calc(var(--sz) * 0.066));
+  line-height: 1.25;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translate(-50%, -50%);
+  transition: opacity 0.15s;
+  pointer-events: none;
+}
+
+.sh-cap b {
+  color: #ffd766;
+  font-size: 1.2em;
+}
+
+.sh-halo:hover .sh-cap,
+.sh-halo:focus .sh-cap {
+  opacity: 1;
+}
+
+@keyframes sh-flash {
+  0% {
+    opacity: var(--ring, 0.04);
+  }
+
+  12% {
+    opacity: 1;
+  }
+
+  40% {
+    opacity: 0.92;
+  }
+
+  100% {
+    opacity: var(--ring, 0.04);
+  }
+}
+
+@keyframes sh-pulse {
+  0% {
+    opacity: 0;
+    transform: scale(1);
+  }
+
+  10% {
+    opacity: 0.9;
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(1.32);
+  }
+}
+
+@keyframes sh-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+
+@keyframes sh-breathe {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+
+  50% {
+    opacity: 0.95;
+  }
+}
+
+@keyframes sh-flick {
+  0%,
+  100% {
+    transform: scale(1, 1) skewX(0deg);
+  }
+
+  22% {
+    transform: scale(0.9, 1.14) skewX(5deg);
+  }
+
+  48% {
+    transform: scale(1.07, 0.92) skewX(-4deg);
+  }
+
+  74% {
+    transform: scale(0.95, 1.09) skewX(3deg);
+  }
+}
+
+@keyframes sh-lick {
+  0%,
+  100% {
+    transform: scale(1, 1);
+    opacity: 0.95;
+  }
+
+  50% {
+    transform: scale(0.84, 1.16);
+    opacity: 0.8;
+  }
+}
+
+@keyframes sh-ignite {
+  0% {
+    scale: 0.1;
+    opacity: 0;
+  }
+
+  20% {
+    opacity: 1;
+  }
+
+  45% {
+    scale: 1.7;
+  }
+
+  72% {
+    scale: 0.9;
+  }
+
+  100% {
+    scale: 1;
+  }
+}
+
+@keyframes sh-drift {
+  0%,
+  100% {
+    transform: translateX(-7px);
+    opacity: 0.28;
+  }
+
+  50% {
+    transform: translateX(7px);
+    opacity: 0.5;
+  }
+}
+
+/* ---------- 放在哪里 ---------- */
+
+/* 2.5D、俯视：技能框本身不画底板和边框，整块就是这一幅画 */
+.hud .ability-panel.foresight-only:has(.sh-halo),
+:root:not([data-theme='classic']) .hud .ability-panel.foresight-only:has(.sh-halo) {
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  overflow: visible;
+}
+
+/* 2D、3D：挂在能力说明下面，居中 */
+.ability-panel:not(.foresight-only) .sh-halo {
+  --sz: 132px;
+  margin: 4px auto 0;
+}
+
+.stage .ability-panel:has(.sh-halo) {
+  max-height: none;
+  overflow: visible;
+}
+
+/* 横过来的手机：小一号 */
+@media (max-height: 500px) {
+  .hud .ability-panel.foresight-only .sh-halo {
+    --sz: 116px;
+  }
+}
+
+/* 竖着的手机：头像底下、牌桌上面那一条，靠左；再小一号 */
+@media (orientation: portrait) and (max-width: 600px) {
+  .stage3d.flat .hud .ability-panel.foresight-only:has(.sh-halo),
+  :root:not([data-theme='classic']) .stage3d.flat .hud .ability-panel.foresight-only:has(.sh-halo) {
+    left: 8px;
+    top: calc(6px + var(--pw) * 1.2 + 32px);
+  }
+
+  .stage3d.flat.v2 .hud .ability-panel.foresight-only:has(.sh-halo),
+  :root:not([data-theme='classic']) .stage3d.flat.v2 .hud .ability-panel.foresight-only:has(.sh-halo) {
+    top: calc(24px + var(--pw) * 1.2 + 32px);
+  }
+
+  .hud .ability-panel.foresight-only .sh-halo {
+    --sz: 100px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sh-fl,
+  .sh-fi,
+  .sh-f.just .sh-fw,
+  .sh-wisp,
+  .sh-halo.won .sh-rays,
+  .sh-halo.flash .sh-pulse {
+    animation: none;
+  }
+}

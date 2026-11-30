@@ -37,6 +37,7 @@ import { awaiSkyHtml } from './awaiSky';
 import { sawayaBarHtml, sawayaPickHtml } from './sawayaBar';
 import { seikoFishHtml } from './seikoFish';
 import { takamiVineHtml } from './takamiVine';
+import { shizunoHaloHtml } from './shizunoHalo';
 import { toyoneFudaHtml } from './toyoneFuda';
 import { Lily2D } from './lily2d';
 import { AISLINN_DROP, aislinnDrawsLeft, aislinnPlan, aislinnSketch } from '../abilities/aislinn';
@@ -5201,6 +5202,8 @@ export class App {
     if (b.hooks) return seikoFishHtml(b.hooks, b.note);
     // 涉谷尧深：没有技能栏，第一巡打出去的牌一张张挂在葡萄藤上（见 takamiVine.ts）
     if (b.vine) return takamiVineHtml(b.vine, b.note);
+    // 高鸭稳乃：没有技能栏，一轮光轮上一圈火苗（见 shizunoHalo.ts）
+    if (b.halo) return shizunoHaloHtml(b.halo, b.note);
     const meter = b.meter
       ? `<span class="stamina energy" title="${b.meter.label ?? '能量'}"><i style="width:${(b.meter.value / b.meter.max) * 100}%"></i></span><span class="st-num">${b.meter.value}</span>`
       : '';
