@@ -5,6 +5,9 @@ import { akoDistance, akoSense } from '../abilities/ako';
 import { HIROKO_NOTES } from '../abilities/hiroko';
 import { TERU, TERU_TIERS, TERU_TOP, teruDanger, teruLadder, teruMirrorDue, teruMirrored, teruNote, teruPoints, teruTwister, teruWallCounts, teruWinValue } from '../abilities/teru';
 import { playMirrorCut } from './mirrorCut';
+import { playHarvestCut } from './harvestCut';
+import { harvestFruit, harvestTimes } from './harvestPlan';
+import { takamiSeeds } from '../abilities/takami';
 import { tornado2d } from './tornado2d';
 import { flapPages } from '../ui3d/flapBoard';
 import { DARK, FLICK, FLICKER } from '../ui3d/lamp';
@@ -72,7 +75,7 @@ import { riichiSideIndex } from '../engine/pond';
 import { Rng } from '../engine/rng';
 import { Meld } from '../engine/score';
 import { Kind, TileId, WIND_CN, isRed, kindLabel, kindOf } from '../engine/tiles';
-import { playCall, playChime, playClick, playCrackle, playFlapTicks, playFlip, playGust, playBreeze, playDuelMiss, playDuelStart, playDuelStep, playGunshot, playIaiDraw, playIaiPush, playIaiSheath, playKnights, playSong, playLamp, playLily, playMachine, playMirror, playMuffled, playRiichi, playScrape, playShift, playShuffle, playSlam, playStamp, playSplash, playTide, playWhirl, playWin, playWindow } from './sound';
+import { playCall, playChime, playClick, playCrackle, playFlapTicks, playFlip, playGust, playBreeze, playDuelMiss, playDuelStart, playDuelStep, playGunshot, playIaiDraw, playIaiPush, playIaiSheath, playKnights, playSong, playLamp, playLily, playMachine, playHarvest, playMirror, playMuffled, playRiichi, playScrape, playShift, playShuffle, playSlam, playStamp, playSplash, playTide, playWhirl, playWin, playWindow } from './sound';
 import { lilyGrand } from '../ui3d/lilyFx';
 import { playLockSlam, playRiiLock, playRiiOutcome, preloadRiiSound, previewRiiSound } from './riiSound';
 import { closeSoundPanel, onSoundTab, openSoundPanel, soundButtonHtml, soundPanelOpen } from './soundPanel';
@@ -457,6 +460,9 @@ export class App {
     this.closeFlow();
     this.mirrorStop?.();
     this.mirrorStop = null;
+    this.harvestStop?.();
+    this.harvestStop = null;
+    this.harvestHold = false;
     this.game = null;
     stopVoices();
     this.cutins?.clear();
@@ -1135,6 +1141,11 @@ export class App {
       this.render();
       return;
     }
+    // 尧深的收获时期正在放：牌局停着，演到收场时再接着走（见 harvestCut）
+    if (this.harvestHold) {
+      this.render();
+      return;
+    }
     // 怜的演算打完一巡（或者有人和了、倒了牌）就停在那里，等她点“退出”
     const v = this.vision;
     if (v && rehearsalOver(g, v.start, this.me)) {
@@ -1647,6 +1658,8 @@ export class App {
       }
       // 照的照魔镜：演出在两局之间已经放过了（见 advance 里的 mirrorCut），这里不再出字
       if (e.ability === 'teru' && e.text === '照魔镜') return;
+      // 尧深的收获时期：最后一局发完牌放一段演出（桌布变绿、种下的牌溶进桌面、葡萄藤结出收回来的牌、摊开她的手牌给大家看）
+      if (e.ability === 'takami' && e.text === '收获时期' && this.harvestCut(e.seat)) return;
       // 龙华膝枕的路线被打乱了：只出一行小字
       if (e.ability === 'ryuuka' && e.text === '膝枕的路线乱了') {
         this.toast(e.seat, e.text, false);
@@ -2818,6 +2831,68 @@ export class App {
       onDone: () => {
         this.mirrorStop = null;
         if (this.game === g) this.advance();
+      },
+    });
+    return true;
+  }
+
+  // ---------- 涉谷尧深的收获时期 ----------
+
+  // 正在放的收获时期（harvestCut.ts）：收掉它的函数；harvestHold 时牌局停着（step 不往下走）。
+  // harvestSeen 记着哪一场已经完整放过一次：连庄（东风战南入）再收获时放短的，不再溶一遍种子
+  private harvestStop: (() => void) | null = null;
+  private harvestHold = false;
+  private harvestSeen = '';
+
+  // 最后一局发完牌：桌布染成荧绿，牌河里浮出种下的牌、一张张溶进桌面，葡萄藤抽芽、长大、开花、结出绿提，
+  // 收回来的牌挂在葡萄串里，摘下来和她其余的手牌摊成一排给四家看（她自己也看），再收回她手里。
+  // 3D、2.5D 先等发牌动画走完，别人的切入也先放完（演出停在开头等它们）；放的时候牌局停着，点一下跳到摊牌。放了返回 true
+  private harvestCut(seat: number): boolean {
+    const g = this.game!;
+    if (this.vision) return false;
+    const seeds = takamiSeeds(g, seat);
+    const hand = [...g.players[seat].hand].sort((a, b) => a - b);
+    const fruit = harvestFruit(hand, seeds);
+    const host = this.table3d ? this.root.querySelector<HTMLElement>('.stage3d') : this.root.querySelector<HTMLElement>('.stage .table');
+    if (!fruit.length || !host) return false;
+    const key = `${g.seed}-${seat}`;
+    const short = this.harvestSeen === key;
+    this.harvestSeen = key;
+    const planted = short ? [] : seeds;
+    const times = harvestTimes(planted.length, { lead: this.table3d ? 500 : 700, short });
+    const t3 = this.table3d;
+    t3?.harvestBegin(seat, planted, times);
+    this.harvestStop?.();
+    this.harvestHold = true;
+    const c = this.chars[seat];
+    this.harvestStop = playHarvestCut({
+      host,
+      flat: !t3,
+      pos: POS[(seat - this.me + 4) % 4],
+      seeds: planted,
+      fruit,
+      hand,
+      name: c.name,
+      color: c.color,
+      times,
+      seed: (g.seed ^ (g.round * 7919)) >>> 0,
+      root: t3 ? () => t3.pondScreenPos(seat) : undefined,
+      handAt: t3 ? () => t3.handScreenPos(seat) : undefined,
+      // 先等发牌动画（3D、2.5D）、别人的切入和睁眼特写放完（同一下发动的，比如庄家咲摸牌时的杠的气息）
+      wait: () => Math.max(t3 && this.table3d === t3 ? t3.busyMs() : 0, this.cutins?.busy || this.eyeShots?.seats().length ? 600 : 0),
+      onTime: (ms) => t3?.harvestAt(ms),
+      onCue: (cue) => {
+        // 真的开演时才喊技能名
+        if (cue === 'tint') playChime(this.sayAbility(seat, '收获时期') ? VOICED_CUE : 1);
+        playHarvest(cue);
+      },
+      onDone: () => {
+        this.harvestHold = false;
+        if (this.game === g) this.step();
+      },
+      onEnd: () => {
+        this.harvestStop = null;
+        if (this.table3d === t3) t3?.harvestEnd();
       },
     });
     return true;

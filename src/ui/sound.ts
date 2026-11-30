@@ -688,6 +688,91 @@ export function playMirror(cue: 'crack' | 'shatter' | 'reveal'): void {
   }
 }
 
+// ---------- 涉谷尧深的收获时期（harvestCut.ts） ----------
+
+// 一个慢慢起来、慢慢收掉的正弦音（铺底的那种）
+function pad(a: AudioContext, f: number, at: number, dur: number, vol: number): void {
+  const osc = a.createOscillator();
+  const gain = a.createGain();
+  osc.type = 'sine';
+  osc.frequency.value = f;
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.exponentialRampToValueAtTime(vol, at + Math.min(0.45, dur * 0.35));
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  osc.connect(gain).connect(bus('sfx', a));
+  osc.start(at);
+  osc.stop(at + dur + 0.05);
+}
+
+// 音高从 f0 滑到 f1 的一声（往下是沉下去的「咕」，往上是冒出来的芽）
+function glide(a: AudioContext, at: number, f0: number, f1: number, dur: number, vol: number, type: OscillatorType = 'sine'): void {
+  const osc = a.createOscillator();
+  const gain = a.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(f0, at);
+  osc.frequency.exponentialRampToValueAtTime(f1, at + dur);
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.exponentialRampToValueAtTime(vol, at + 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  osc.connect(gain).connect(bus('sfx', a));
+  osc.start(at);
+  osc.stop(at + dur + 0.05);
+}
+
+// 都轻轻的：tint 桌布染绿（一层慢慢起来的亮音），first / sink 种子溶进桌面（往下沉的一声「咕」，第一张重一些），
+// swallow 桌面喝下去（低低的一声回响），sprout 抽芽（往上挑的一声），grow 长大（一阵沙沙的枝叶声），
+// bloom 开花（几声风铃似的高音），fruit 结果（一串轻轻的「啵」），pick 摘下来（几下清脆的「嗒」），reveal 摊牌（一个暖暖的和弦），out 收回去
+export function playHarvest(cue: 'tint' | 'first' | 'sink' | 'swallow' | 'sprout' | 'grow' | 'bloom' | 'fruit' | 'pick' | 'reveal' | 'out'): void {
+  const a = audio();
+  if (!a) return;
+  const now = a.currentTime;
+  if (cue === 'tint') {
+    for (const [f, vol, at] of [[523.25, 0.05, 0], [783.99, 0.04, 0.14], [1046.5, 0.028, 0.28]] as const) pad(a, f, now + at, 1.8, vol);
+    return;
+  }
+  if (cue === 'first' || cue === 'sink') {
+    const k = cue === 'first' ? 1 : 0.5;
+    glide(a, now + (cue === 'first' ? 0.25 : 0), 460 + Math.random() * 90, 150, 0.42, 0.16 * k);
+    noiseHit(a, now, 0.45, 0.05 * k, 'bandpass', 1900, 420, 1.3);
+    return;
+  }
+  if (cue === 'swallow') {
+    glide(a, now, 120, 62, 1.1, 0.2);
+    pad(a, 659.25, now + 0.05, 1.2, 0.03);
+    return;
+  }
+  if (cue === 'sprout') {
+    glide(a, now, 340, 880, 0.22, 0.1);
+    tone(a, 1318.5, now + 0.16, 0.5, 0.04, 'sine');
+    return;
+  }
+  if (cue === 'grow') {
+    for (const [at, f] of [[0, 2600], [0.5, 1900], [1.0, 2300]] as const) noiseHit(a, now + at, 0.8, 0.035, 'bandpass', f, f * 0.6, 0.9);
+    return;
+  }
+  if (cue === 'bloom') {
+    [1318.5, 1567.98, 1760, 2093, 2349.3].forEach((f, i) => tone(a, f, now + i * 0.11, 0.9, 0.04 * (1 - i * 0.1), 'sine'));
+    return;
+  }
+  if (cue === 'fruit') {
+    for (let i = 0; i < 8; i++) glide(a, now + i * 0.1 + Math.random() * 0.03, 700 + Math.random() * 300, 380, 0.09, 0.07);
+    return;
+  }
+  if (cue === 'pick') {
+    for (let i = 0; i < 4; i++) noiseHit(a, now + i * 0.11, 0.035, 0.09, 'highpass', 3200, 3200, 0.8);
+    return;
+  }
+  if (cue === 'reveal') {
+    for (const [f, vol] of [[261.63, 0.05], [329.63, 0.045], [392, 0.04], [493.88, 0.03], [659.25, 0.03]] as const) pad(a, f, now, 2.2, vol);
+    tone(a, 1046.5, now + 0.05, 1.2, 0.05, 'sine');
+    tone(a, 1568, now + 0.18, 0.9, 0.03, 'sine');
+    return;
+  }
+  // out
+  tone(a, 783.99, now, 0.45, 0.04, 'sine');
+  tone(a, 523.25, now + 0.14, 0.6, 0.04, 'sine');
+}
+
 // ---------- 涅莉的七姐妹（nellyWave.ts） ----------
 
 // 都轻轻的：summon 召唤（底下一声低低的、慢慢起来的嗡，一阵很轻的风，骑士站定时几下盔甲的轻响），

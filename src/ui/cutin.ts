@@ -105,4 +105,9 @@ export class Cutins {
     this.queue = [];
     this.remove();
   }
+
+  // 有没有切入正在放（或者排着队）
+  get busy(): boolean {
+    return this.current !== null || this.queue.length > 0;
+  }
 }
