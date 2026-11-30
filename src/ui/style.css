@@ -1955,7 +1955,7 @@ button {
   color: var(--ink-quiet);
 }
 
-/* 技能的能量条和怜的“看下一巡” */
+/* 技能的能量条和按钮 */
 .fs-title {
   display: flex;
   align-items: center;
@@ -2044,46 +2044,6 @@ button {
 
 .foresight.skill .deep-btn.active {
   background: color-mix(in srgb, var(--c) 45%, transparent);
-}
-
-.foresight.deep {
-  gap: 3px;
-}
-
-.deep-head {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-  color: #c9ffe2;
-}
-
-.fs-act {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.fs-row b {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.fs-row.hot {
-  background: rgba(255, 176, 58, 0.22);
-}
-
-.fs-row.bad {
-  background: rgba(255, 90, 79, 0.35);
-}
-
-.fs-row.good {
-  background: rgba(63, 211, 138, 0.3);
-}
-
-.fs-row.quiet {
-  color: var(--ink-quiet);
 }
 
 /* 怜演算时的头像框：绿光一明一暗 */
@@ -3601,7 +3561,7 @@ button {
   right: 24px;
 }
 
-/* 怜的一巡先见：左上角上家头像的右边 */
+/* 技能框（淡和霞的技能按钮这些）：左上角上家头像的右边 */
 .hud .ability-panel.foresight-only {
   left: 140px;
   top: 16px;
@@ -3654,20 +3614,9 @@ button {
     top: 6px;
     width: 196px;
     padding: 6px 8px;
-    /* 看下一巡的结果长了也不压到手牌上，多出来的往下滚 */
+    /* 框里的东西长了也不压到手牌上，多出来的往下滚 */
     max-height: calc(100% - 128px);
     overflow-y: auto;
-  }
-
-  .foresight.deep .tile.t-mini {
-    width: 16px;
-    height: 22px;
-    font-size: 8px;
-  }
-
-  .foresight.deep .fs-row {
-    padding: 1px 4px;
-    font-size: 11px;
   }
 }
 
@@ -9783,7 +9732,7 @@ canvas.rii-sky {
   }
 }
 
-/* 怜的一巡先见、淡和霞的技能按钮：左上角空着，放那里 */
+/* 技能框（淡和霞的技能按钮这些）：左上角空着，放那里 */
 .stage3d.flat.v2 .hud .ability-panel.foresight-only {
   left: 16px;
   top: 12px;

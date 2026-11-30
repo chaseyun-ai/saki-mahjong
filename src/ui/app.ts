@@ -19,6 +19,7 @@ import { sakiKanKinds, sakiKanTiles, sakiRinshan, sakiSeesThrough, sakiSenseSeen
 import { mihokoEyeOpen } from '../abilities/mihoko';
 import { mihokoEyeHtml } from './mihokoEye';
 import { sumireAimHtml } from './sumireAim';
+import { syncTokiBar, tokiActHtml, tokiBarHtml, tokiStepsHtml } from './tokiBar';
 import { shiromiRipple } from '../abilities/shiromi';
 import { MAYOIGA_FX } from '../ui3d/mayoigaFx';
 import { shizunoMarks } from '../abilities/shizuno';
@@ -3820,6 +3821,7 @@ export class App {
       <div class="hiroe-say" data-r="say">${this.sayText()}</div>
       ${this.showResult ? this.resultHtml() : ''}${!this.pillow && (g.phase === 'predeal' || g.phase === 'postdeal') ? this.predealHtml() : ''}${this.stopAskHtml()}`;
     this.dockSkills(table);
+    syncTokiBar(table);
     this.himekoFx2d(g, table.parentElement ?? table);
     document.querySelector('.stage')?.classList.toggle('deep', !!this.vision);
     this.mist2d(g, this.mistView());
@@ -3945,6 +3947,7 @@ export class App {
       <div class="hiroe-say" data-r="say">${this.sayText()}</div>
       ${this.showResult && !(g.phase === 'roundEnd' && this.staged()) ? this.resultHtml() : ''}${!this.pillow && (g.phase === 'predeal' || g.phase === 'postdeal') ? this.predealHtml() : ''}${this.stopAskHtml()}`;
     this.dockSkills(hud);
+    syncTokiBar(hud);
     // 看下一巡时视野变绿
     hud.parentElement?.classList.toggle('deep', !!this.vision);
     this.renderToasts();
@@ -4394,7 +4397,7 @@ export class App {
     this.step();
   }
 
-  // 退出：换回真的牌局，牌桌直接摆回去（不播动画），表情也换回来。演算的经过留在小框里
+  // 退出：换回真的牌局，牌桌直接摆回去（不播动画），表情也换回来。演算的经过留在手牌上面那一条里（上次演算）
   private exitVision(): void {
     const v = this.vision;
     if (!v) return;
@@ -4419,30 +4422,11 @@ export class App {
     return v ? readSteps(this.game!, v.start, this.me, v.rons) : [];
   }
 
-  // 演算的经过，一行一件事
+  // 演算的经过：一格一件事（tokiBar.ts）
   private stepsHtml(steps: SeenStep[]): string {
     const g = this.game!;
-    const name = (s: number) => (s === this.me ? '你' : this.chars[s].name);
     const tsumo = g.phase === 'turn' && g.turn === this.me && g.legalActions(this.me).some((a) => a.type === 'tsumo');
-    return steps
-      .map((st) => {
-        if (st.kind === 'discard')
-          return `<div class="fs-row${st.seat === this.me ? ' mine' : ''}"><span>${name(st.seat)}</span><span class="fs-act">${st.riichi ? '<b>立直</b> ' : ''}打 ${tileHtml(st.tile, { size: 'mini' })}</span></div>`;
-        if (st.kind === 'call') return `<div class="fs-row hot"><span>${name(st.seat)}</span><b>${st.call}！</b></div>`;
-        if (st.kind === 'ability') return `<div class="fs-row quiet"><span>${name(st.seat)}</span><span>${st.text}</span></div>`;
-        if (st.kind === 'canRon') return `<div class="fs-row good"><span>你</span><b>能荣和 ${tileHtml(st.tile, { size: 'mini' })}</b></div>`;
-        if (st.kind === 'draw')
-          return `<div class="fs-row mine"><span>你</span><span class="fs-act">${tsumo ? '<b>自摸！</b> ' : ''}摸 ${tileHtml(st.tile, { size: 'mini' })}</span></div>`;
-        const r = st.result;
-        if (r.kind !== 'win') return `<div class="fs-row quiet"><span>流局</span><span>${r.kind === 'exhaustive' ? '荒牌流局' : (r.reason ?? '')}</span></div>`;
-        return r.wins
-          .map((w) => {
-            const how = w.from === null ? '自摸' : w.from === this.me ? '荣和（你放铳）' : `荣和 ${name(w.from)}`;
-            return `<div class="fs-row ${w.from === this.me ? 'bad' : 'hot'}"><span>${name(w.seat)}</span><b>${how}</b></div>`;
-          })
-          .join('');
-      })
-      .join('');
+    return tokiStepsHtml(steps, (s) => (s === this.me ? '你' : this.chars[s].name), this.me, tsumo);
   }
 
   // 待和提示框：别人的回合显示现在听什么；自己的回合鼠标停在能听牌的牌上时，显示打掉它以后听什么
@@ -5120,8 +5104,9 @@ export class App {
         `<button class="act riichi ${this.riichiMode ? 'on' : ''}" data-ui="riichi">${this.riichiMode ? '取消立直' : this.duelRiichiLabel()}</button>`,
       );
     }
-    // 技能按钮排在最前面（梅根的暗阁、决斗，白水哩的番缚）
+    // 技能按钮排在最前面（怜的看下一巡，梅根的暗阁、决斗，白水哩的番缚）；演算中的「退出演算」别人打的牌还在半空时也在
     if (!landing) buttons.unshift(...this.skillActs());
+    if (!landing || this.vision) buttons.unshift(...this.tokiActs());
 
     const waitHtml = `<div data-r="waits">${this.waitsSlotHtml()}</div>`;
     const hint =
@@ -5133,7 +5118,7 @@ export class App {
       <div class="me${c.id === 'satoha' ? ' iai' : ''}${dark ? ' mg-dark' : ''}" style="--c:${c.color}">
         <div class="actions">${buttons.join('')}</div>
         ${this.autoBtnHtml()}${this.assistHtml()}
-        ${this.sketchPlanHtml()}${this.gbBarHtml()}${waitHtml}${hint}${this.riiPickerHtml()}
+        ${this.sketchPlanHtml()}${this.gbBarHtml()}${this.tokiBar()}${waitHtml}${hint}${this.riiPickerHtml()}
         ${
           withHand
             ? `<div class="hand-row">
@@ -5175,7 +5160,7 @@ export class App {
     return `<div class="waits"><div class="waits-title">${title}${info.furiten ? '<span class="furiten">振听</span>' : ''}</div><div class="wait-list">${tiles}</div></div>`;
   }
 
-  // 2.5D 不放能力说明，只在能力有东西要给玩家看时（怜的一巡先见、淡和霞的技能按钮）放一个小框
+  // 2.5D 不放能力说明，只在能力有东西要给玩家看时（淡和霞的技能按钮这些）放一个小框；怜的一巡先见在手牌上面那一条里
   private foresightHtml(): string {
     const c = this.chars[this.me];
     const extra = this.foresightBox() + this.skillBox();
@@ -5683,48 +5668,52 @@ export class App {
     return `<div class="pillow-strip" title="枕神怜找到的路线：接下来要打的牌">${rest.join('')}${more}</div>`;
   }
 
-  // 怜的一巡先见：平时只有自己下一张摸牌；玩家操作怜时还有“看下一巡”按钮，演算中换成演算的经过和“退出”
+  // 角上的一巡先见：怜的不放这里（手牌上面那一条，见 tokiBar），演算中也没有。
+  // 别的能力写了 foresight 的（现在没有人）照原来画：下一张和一句说明
   private foresightBox(): string {
     const g = this.game!;
     const c = this.chars[this.me];
-    // 龙华只在借怜的膝枕的局看得见
+    if (this.isToki() || this.vision) return '';
     const fs = g.isSealed(this.me) || c.ability?.foresightOn?.(g, this.me) === false ? undefined : c.ability?.foresight;
-    if (!this.vision && (!fs || (g.phase !== 'turn' && g.phase !== 'calls'))) return '';
-    const toki = this.isToki();
-    const title = `<div class="fs-title">${fs?.title ?? '一巡先见'}</div>`;
+    if (!fs || (g.phase !== 'turn' && g.phase !== 'calls')) return '';
+    return `<div class="foresight"><div class="fs-title">${fs.title}</div><div data-r="fs">${this.nextDrawHtml()}</div><div class="fs-note">别人的能力已经算在里面；有人鸣牌、开杠时重新算</div></div>`;
+  }
+
+  // 怜：手牌上面一条（tokiBar.ts）。平时「你下一张」；演算中是这一巡的经过；退出以后「你下一张」后面接着上次演算。
+  // 按钮在立直那一排（tokiActs）
+  private tokiBar(): string {
+    const g = this.game!;
     const v = this.vision;
     if (v) {
       const over = rehearsalOver(g, v.start, this.me);
       const head = g.events.length === v.start ? '演算中：选一张牌打出去' : over ? '演算结束' : '演算中……';
-      return `<div class="foresight deep">${title}<div class="deep-head">${head}</div>${this.stepsHtml(this.visionSteps())}
-        <button class="deep-btn" data-ui="deep-exit">退出演算</button>
-        <div class="fs-note">演算里你不鸣牌；退出后牌局恢复原样</div></div>`;
+      return tokiBarHtml({ head, steps: this.stepsHtml(this.visionSteps()), on: true, tip: '演算里你不鸣牌；<br>退出后牌局恢复原样' });
     }
-    let btn = '';
-    if (toki && this.myDiscardTurn()) {
-      const count = this.looks.key === this.turnKey() ? this.looks.count : 0;
-      const [label, note] =
-        this.blocked
-          ? ['看下一巡', '这一局用不了']
-          : count >= 2
-            ? ['看下一巡', '这回合不能再看了']
-            : count
-              ? ['再看一次', '下一局不能用']
-              : ['看下一巡', ''];
-      btn = `<button class="deep-btn" data-ui="deep" ${this.canDeep() ? '' : 'disabled'}>${label}${note ? `<small>${note}</small>` : ''}</button>`;
-    }
-    const last =
-      this.looks.last && this.looks.key === this.turnKey() && this.looks.at === g.events.length && this.myDiscardTurn()
-        ? `<div class="deep-head">上次演算</div>${this.looks.last}`
-        : '';
-    return `<div class="foresight">${title}<div data-r="fs">${this.nextDrawHtml()}</div>${btn}${last}<div class="fs-note">别人的能力已经算在里面；有人鸣牌、开杠时重新算</div></div>`;
+    if (!this.isToki() || (g.phase !== 'turn' && g.phase !== 'calls')) return '';
+    const last = !!this.looks.last && this.looks.key === this.turnKey() && this.looks.at === g.events.length && this.myDiscardTurn();
+    return tokiBarHtml({
+      next: this.nextDrawHtml(),
+      // 上一局同一回合看了两次：这一局立直那一排没有按钮，写一句为什么
+      ...(this.blocked && this.myDiscardTurn() ? { off: '这一局不能看下一巡' } : {}),
+      ...(last ? { head: '上次演算', steps: this.looks.last, last: true } : {}),
+      tip: '别人的能力已经算在里面；<br>有人鸣牌、开杠时重新算',
+    });
+  }
+
+  // 怜的按钮放在立直那一排最前面：轮到自己打、能看的时候是「看下一巡」（同一回合第二次是「再看一次」）；演算中一直是「退出演算」。
+  // 不算进 skillActs：开着自动摸切照样摸切（原来角上的按钮也不挡）
+  private tokiActs(): string[] {
+    if (this.vision) return [tokiActHtml('exit')];
+    if (!this.canDeep() || this.handsOff()) return [];
+    return [tokiActHtml(this.looks.key === this.turnKey() && this.looks.count > 0 ? 'again' : 'look')];
   }
 
   // “你下一张”：在复制的牌局上演算（见 src/ai/forecast.ts），按现在的局面缓存，局面一变就重新算。
   // 轮到自己打牌时，下一张可能取决于打哪张：指着哪张就算打它；没指着时打哪张都一样才直接给
   private nextDrawHtml(): string {
     const g = this.game!;
-    const row = (body: string) => `<div class="fs-row mine"><span>你下一张</span>${body}</div>`;
+    // 怜：手牌上面那一条里的一格（tokiBarHtml 包上 data-r="fs"）；别的（角上那块）：一行
+    const row = (body: string) => (this.isToki() ? `你下一张${body}` : `<div class="fs-row mine"><span>你下一张</span>${body}</div>`);
     let tile: TileId | null;
     if (this.myDiscardTurn()) {
       const riichi = this.riichiMode;
