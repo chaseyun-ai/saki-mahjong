@@ -13,7 +13,7 @@ import type { Ability, PreDealOption, SkillButton } from './types';
 // - 截张：别人立直以后，她摸牌前有 HUIYU.snipe 的概率把一张立直家的和了牌换到自己这一巡摸，一局最多两张（电脑扣着不打）
 // - 八番起和：牌山还多于 24 张时，国标不到 8 番的和牌她和不了（玩家、电脑都一样，被封印也一样）
 // - 她不立直。玩家按了立直，这一局能力停掉：不送牌、不截张、八番起和解除
-// 做不成的番种（要的牌都见光了）自动换成分数最高的；玩家可以用技能按钮「换番种」，换了以后下一次摸牌不送牌
+// 做不成的番种（要的牌都见光了）自动换成分数最高的；玩家可以用手牌上面番种栏的「换番种」换，换了以后下一次摸牌不送牌（她没有技能栏）
 export const HUIYU = {
   dealSwaps: 2, // 配牌换几张
   // 进张、截张的概率：方案里是 15%、25%，整场跑下来偏强（对无能力平均顺位 2.13、对随机 2.61），
@@ -144,6 +144,15 @@ export function huiyuRank(g: Game, seat: number): TargetFit[] {
   const list = rankTargets(toCounts(g.players[seat].hand), g.players[seat].melds.map(setOf), capOf(g, seat), HUIYU.cards + 1);
   st.ranked = { sig, list };
   return list;
+}
+
+// 「换番种」能换的几个：分数最高的几个番种（同一种番种只留最好的一个），去掉现在做的那一种。
+// 手牌上面番种栏展开的那几行、技能按钮的 choices 都是它
+export function huiyuAlts(g: Game, seat: number): TargetFit[] {
+  const t = huiyuTarget(g, seat);
+  return topFamilies(huiyuRank(g, seat), HUIYU.cards + 1)
+    .filter((f) => f.target.name !== t?.name)
+    .slice(0, HUIYU.cards);
 }
 
 // 现在做的番种（不看封印、立直）
@@ -475,12 +484,7 @@ export const huiyuAbility: Ability = {
     if (huiyuOff(g, seat)) return { label: '换番种', note: '立直了：这一局国标停掉', enabled: false };
     const playing = g.phase === 'turn' || g.phase === 'calls';
     const status = t ? `番种：${t.name}${fit ? `（还差 ${fit.missing} 张）` : '（做不成了）'}` : st.key === null ? '这一局不做番种' : '还没挑番种';
-    const choices = playing
-      ? topFamilies(huiyuRank(g, seat), HUIYU.cards + 1)
-          .filter((f) => f.target.name !== t?.name)
-          .slice(0, HUIYU.cards)
-          .map((f) => ({ id: f.target.key, label: `${f.target.short}·差${f.missing}`, enabled: true }))
-      : [];
+    const choices = playing ? huiyuAlts(g, seat).map((f) => ({ id: f.target.key, label: `${f.target.short}·差${f.missing}`, enabled: true })) : [];
     return { label: '换番种', note: `${status}。换了以后下一次摸牌不送牌`, enabled: playing && choices.length > 0, active: !!fit, choices };
   },
 

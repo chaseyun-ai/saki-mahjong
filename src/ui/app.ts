@@ -36,6 +36,7 @@ import { Stars2D } from './stars2d';
 import { awaiSkyHtml } from './awaiSky';
 import { sawayaBarHtml, sawayaPickHtml } from './sawayaBar';
 import { seikoFishHtml } from './seikoFish';
+import { gbPickHtml, gbSwitchHtml } from './gbPick';
 import { takamiVineHtml } from './takamiVine';
 import { shizunoHaloHtml } from './shizunoHalo';
 import { toyoneFudaHtml } from './toyoneFuda';
@@ -43,7 +44,7 @@ import { Lily2D } from './lily2d';
 import { AISLINN_DROP, aislinnDrawsLeft, aislinnPlan, aislinnSketch } from '../abilities/aislinn';
 import { satohaBlade, satohaCut, satohaDistance, satohaRenchanDealer, satohaScouts, satohaSheathed } from '../abilities/satoha';
 import { bladeHtml, iaiSlash, zanFx, IAI_DRAWN, IAI_PUSH_MS, IAI_SLASH_ALL_MS, IAI_WINDUP_MS, IAI_ZAN_ALL_MS } from './iai';
-import { type HuiyuCard, huiyuBar, huiyuCards, huiyuMissedRon, huiyuReady, huiyuWinGb } from '../abilities/huiyu';
+import { type HuiyuCard, huiyuAlts, huiyuBar, huiyuCard, huiyuCards, huiyuMissedRon, huiyuReady, huiyuWinGb } from '../abilities/huiyu';
 import { playGlitch, playRebuild, playShatter } from './sketchFx';
 import { playNetWipe } from './netFx';
 import { kuroLost } from '../abilities/kuro';
@@ -3107,6 +3108,8 @@ export class App {
   private gbSighed = new Set<number>();
   // 番种栏上次画的样子：番种、哪几格亮着、翻过几次面（新亮的格子闪金光，换番种整排翻面）
   private gbShown: { key: string; lit: boolean[]; flips: number } | null = null;
+  // 番种栏的「换番种」展开着：记下展开时的 turnKey，轮到下一个人摸牌（turnKey 变了）就收起来
+  private gbPick: string | null = null;
 
   // 别人打出她的和了牌：国标够 8 番，日麻却没役荣和不了。头像旁冒一个气泡，一局一次
   private gbSigh(from: number, tile: TileId): void {
@@ -3143,12 +3146,14 @@ export class App {
     </button>`;
   }
 
-  // 番种栏：手牌上面一排小牌（番种牌那 14 张），听牌而且国标够 8 番时盖“成”字印。立直、被封印时变灰
+  // 番种栏：手牌上面一排小牌（番种牌那 14 张），听牌而且国标够 8 番时盖“成”字印。立直、被封印时变灰。
+  // 她没有技能栏：右上角「换番种」点开往上展开候补的番种（gbPick.ts），点一行就换；选完、或者轮到下一个人摸牌就收起来
   private gbBarHtml(): string {
     const g = this.game!;
     const bar = this.chars[this.me]?.id === 'huiyu' && (g.phase === 'turn' || g.phase === 'calls') && !this.vision ? huiyuBar(g, this.me) : null;
     if (!bar) {
       this.gbShown = null;
+      this.gbPick = null;
       return '';
     }
     const c = bar.card;
@@ -3165,9 +3170,13 @@ export class App {
     const left = c.missing ? `还差 ${c.missing} 张` : '齐了';
     const riichi = c.points ? `日麻约 ${c.points} 点` : '日麻无役';
     const seal = !bar.off && huiyuReady(g, this.me) ? '<span class="gb-seal">成</span>' : '';
-    return `<div class="gb-bar${bar.off ? ' off' : ''}${flip ? ' flip' : ''}">${seal}
+    const alts = bar.off ? [] : huiyuAlts(g, this.me);
+    if (this.gbPick !== null && (this.gbPick !== this.turnKey() || !alts.length)) this.gbPick = null;
+    const open = this.gbPick !== null;
+    const pick = open ? gbPickHtml(alts.map((f) => huiyuCard(g, this.me, f))) : '';
+    return `<div class="gb-bar${bar.off ? ' off' : ''}${flip ? ' flip' : ''}${open ? ' picking' : ''}">${seal}${pick}
       <div class="gb-head"><b>番种</b><span class="gb-name">${c.name}</span><span>${left}</span>
-        <span class="gb-vs"><em>国标约 ${c.gb} 番</em> / ${riichi}${c.ronOk ? '' : ' · <i>荣和无役</i>'}</span></div>
+        <span class="gb-vs"><em>国标约 ${c.gb} 番</em> / ${riichi}${c.ronOk ? '' : ' · <i>荣和无役</i>'}</span>${gbSwitchHtml(open, alts.length > 0)}</div>
       <div class="gb-tiles">${tiles}</div></div>`;
   }
 
@@ -3577,10 +3586,17 @@ export class App {
       this.finishPredeal();
       return;
     }
+    // 郝慧宇的番种栏：「换番种」展开、收起候补
+    if (el.dataset.ui === 'gb-pick') {
+      this.gbPick = this.gbPick === null && this.game ? this.turnKey() : null;
+      this.render();
+      return;
+    }
     if (el.dataset.ui === 'skill') {
       const picking = this.riiPicking;
       if (this.game && !this.vision) this.chars[this.me].ability?.pressSkill?.(this.game, this.me, el.dataset.choice);
       this.riiPicking = false;
+      this.gbPick = null;
       if (picking) this.riiFlipAt = Date.now();
       // 先记下时间，这一次重画头像上的锁就按这个时间等大锁飞过来
       if (picking) this.riiLockAt = Date.now();
@@ -5186,6 +5202,8 @@ export class App {
     if (ab && g.isSealed(this.me)) return `<div class="foresight skill"><div class="fs-title">${ab.name}<span class="skill-on sealed">被封印</span></div><div class="fs-note skill-state">${this.sealText()}</div></div>`;
     // 白水哩没有技能栏（「番缚」是手牌上方的按钮）；测试对局里缚上以后放一块：换个样子、试结算
     if (ab?.id === 'rii') return this.riiTest && !this.vision && riiBind(g, this.me) !== null && g.phase === 'turn' ? `<div class="foresight skill"><div class="fs-title">${ab.name}<span class="skill-on">缚 ${riiBind(g, this.me)} 番</span></div>${this.riiLookHtml(false)}</div>` : '';
+    // 郝慧宇没有技能栏：「换番种」并进手牌上面的番种栏（gbBarHtml）
+    if (ab?.id === 'huiyu') return '';
     const b = !this.vision && ab?.skill?.(g, this.me);
     if (!b) return '';
     // 涅莉（运势曲线版）：自己一整块，不要标题那一行
