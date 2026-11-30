@@ -4491,6 +4491,21 @@ button {
   display: block;
 }
 
+/* 说明弹出来时那家的头像框垫到上面：大赛转播那套皮肤里头像框带 filter（自成一层），
+   不垫的话说明压在旁边那家的头像底下（竖着的手机上对家的说明往左开，压在上家头像底下）。
+   网麻卡片的头像框裁掉框外的东西，说明弹出来时不裁 */
+.seat-frame:has(.badge.has-pop:hover),
+.seat-frame:has(.badge.has-pop:focus),
+.net-card:has(.badge.has-pop:hover),
+.net-card:has(.badge.has-pop:focus) {
+  z-index: 20;
+}
+
+.net-card .portrait:has(.badge.has-pop:hover),
+.net-card .portrait:has(.badge.has-pop:focus) {
+  overflow: visible;
+}
+
 /* 右边、上边的头像贴着画面右边：往左弹 */
 .seat-frame.right .badge-pop,
 .seat-frame.top .badge-pop,
