@@ -96,7 +96,17 @@ export const takamiAbility: Ability = {
     const seeds = takamiSeeds(g, seat);
     const harvest = takamiHarvest(g, seat);
     const note = !seeds.length ? '第一巡打出的牌会被种下' : harvest ? `收获中：${seedText(seeds)}` : `种下了 ${seedText(seeds)}，最后一局收获`;
-    return { label: '', note, enabled: false, meter: { value: Math.min(seeds.length, HARVEST.max), max: HARVEST.max }, active: harvest };
+    // 这一局的那一张还没种：轮到过她以前、也没鸣过牌（鸣了牌再打的不算第一巡）
+    const p = g.players[seat];
+    const open = (g.phase === 'turn' || g.phase === 'calls') && p.discards.length === 0 && p.melds.length === 0;
+    return {
+      label: '',
+      note,
+      enabled: false,
+      meter: { value: Math.min(seeds.length, HARVEST.max), max: HARVEST.max },
+      active: harvest,
+      vine: { seeds: [...seeds], harvest, open },
+    };
   },
 
   badge(g, seat) {
