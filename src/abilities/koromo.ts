@@ -2,7 +2,7 @@ import type { Game } from '../engine/game';
 import { shanten } from '../engine/shanten';
 import { TileId, doraFromIndicator, kindName, kindOf, toCounts } from '../engine/tiles';
 import { isDoraTile, kuroLost } from './kuro';
-import { SHIZUNO, shizunoMistOver } from './shizuno';
+import { SHIZUNO, shizunoBlocked, shizunoMistOver } from './shizuno';
 import { PRIORITY, type Ability, type DrawRule } from './types';
 
 // 天江衣（龙门渊）：整局围绕“海底”走。原作里她是前一年全国大赛的得点王，和的几乎都是满贯以上、带好几张宝牌，
@@ -458,7 +458,10 @@ export const koromoAbility: Ability = {
     const p = g.players[seat];
     if (st.fogged && g.wall.remaining === 0 && !g.rinshanDraw) {
       const sz = [0, 1, 2, 3].find((s) => s !== seat && g.active(s)?.id === 'shizuno');
-      if (sz !== undefined) g.emit({ type: 'ability', seat: sz, ability: 'shizuno', text: '雾遮住了海底', target: seat });
+      if (sz !== undefined) {
+        shizunoBlocked(g, sz);
+        g.emit({ type: 'ability', seat: sz, ability: 'shizuno', text: '雾遮住了海底', target: seat });
+      }
     }
     if (st.haitei !== undefined && p.drawn === st.haitei && g.wall.remaining === 0) {
       g.emit({ type: 'ability', seat, ability: 'koromo', text: '海底自摸' });

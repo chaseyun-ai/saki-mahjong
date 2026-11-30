@@ -468,7 +468,10 @@ export class Game {
     for (let o = 0; o < 4; o++) {
       if (o === seat) continue;
       const p = (this.active(o)?.dampens?.(this, o) ?? 0) * keep;
-      if (p > 0 && this.rng.chance(p)) return true;
+      if (p > 0 && this.rng.chance(p)) {
+        this.active(o)?.onDampen?.(this, o, seat);
+        return true;
+      }
     }
     return false;
   }

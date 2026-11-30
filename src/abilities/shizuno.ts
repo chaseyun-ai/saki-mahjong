@@ -33,6 +33,27 @@ export const SHIZUNO = {
 
 interface ShizunoGameState {
   reset?: number; // 被淡的平行宇宙清空时是第几局：那一局和之前的都不算
+  blocks?: number; // 这一场挡了别人几次（技能栏的光轮每多一次闪一下）
+}
+
+// 她挡了别人一次（削弱了别人的一次发动、把开局的宝牌换走、雾遮住了海底、压住了别家的里宝牌、拖晚了姬子的自摸）：
+// 只记一笔，给技能栏的光轮闪一下用，不影响牌局
+export function shizunoBlocked(g: Game, seat: number): void {
+  const gs = g.abilityGameState[seat] as ShizunoGameState;
+  gs.blocks = (gs.blocks ?? 0) + 1;
+}
+
+// 这一场挡了别人几次
+export function shizunoBlocks(g: Game, seat: number): number {
+  return (g.abilityGameState[seat] as ShizunoGameState).blocks ?? 0;
+}
+
+// 雾挡了 target 一次：起雾的稳乃（target 以外，和 shizunoMistOver 看的是同一批人）各记一笔
+export function shizunoMistBlocked(g: Game, target: number): void {
+  for (let s = 0; s < 4; s++) {
+    if (s === target || g.active(s)?.id !== 'shizuno' || g.quelled(s) || shizunoMist(g, s) <= 0) continue;
+    shizunoBlocked(g, s);
+  }
 }
 
 // 现在有几个深山标记：这一个半庄开过几局（发牌前算马上要开的那一局）减一，被平行宇宙清掉的不算
@@ -121,6 +142,11 @@ export const shizunoAbility: Ability & { resetMarks(g: Game, seat: number): void
     return shizunoPower(g, seat);
   },
 
+  // 削弱成了一次：记一笔（光轮闪一下）
+  onDampen(g, seat) {
+    shizunoBlocked(g, seat);
+  },
+
   // 配牌：按影响的概率，把没用的牌换成让向听前进的牌（从发完牌以后的牌山里拿）；满 6 个以后定宝牌
   beforeDeal(g, seat) {
     const w = g.wall;
@@ -168,6 +194,9 @@ export const shizunoAbility: Ability & { resetMarks(g: Game, seat: number): void
         w.rinshan = snapshot.rinshan;
         w.doraIndicators = snapshot.dora;
         w.uraIndicators = snapshot.ura;
+      } else if (w.doraIndicators[0] !== snapshot.dora[0]) {
+        // 开局的宝牌换成了她的：记一笔（光轮闪一下）
+        shizunoBlocked(g, seat);
       }
     }
   },
@@ -220,7 +249,15 @@ export const shizunoAbility: Ability & { resetMarks(g: Game, seat: number): void
     const pct = Math.round(shizunoPower(g, seat) * 100);
     const luck = Math.round(shizunoLuck(g, seat) * 100);
     const extra = shizunoDora(g, seat) ? '，控制宝牌' : `，再 ${SHIZUNO.doraAt - m} 个控制宝牌`;
-    return { label: '', note: `深山 ×${m}：别人能力 -${pct}%，自己 +${luck}%${extra}`, enabled: false, active: shizunoDora(g, seat), meter: { value: Math.min(m, 12), max: 12 } };
+    const won = g.phase === 'roundEnd' && !!g.roundResult?.wins.some((w) => w.seat === seat);
+    return {
+      label: '',
+      note: `深山 ×${m}：别人能力 -${pct}%，自己 +${luck}%${extra}`,
+      enabled: false,
+      active: shizunoDora(g, seat),
+      meter: { value: Math.min(m, 12), max: 12 },
+      halo: { marks: m, power: pct, luck, dora: shizunoDora(g, seat), need: SHIZUNO.doraAt, mist: shizunoMist(g, seat), blocks: shizunoBlocks(g, seat), won },
+    };
   },
 
   badge(g, seat) {

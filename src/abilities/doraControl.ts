@@ -1,7 +1,7 @@
 import type { Game } from '../engine/game';
 import { KIND_COUNT, Kind, TileId, doraFromIndicator, kindOf, toCounts } from '../engine/tiles';
 import { awaiComboAvoid, awaiKanUra } from './awai';
-import { SHIZUNO, shizunoDora, shizunoMist } from './shizuno';
+import { SHIZUNO, shizunoBlocked, shizunoDora, shizunoMist } from './shizuno';
 
 // 宝牌控制的统一入口。宝牌、杠宝牌、里宝牌分三个时刻定，每个时刻按同一张优先级表，上面的规矩下面不能违反：
 // 1. 松实玄（能力还在）：别人手里不会有宝牌、赤宝牌，和牌也中不了里宝牌，新翻的杠宝牌不指向别人手里、副露已有的牌。谁都改不了
@@ -106,6 +106,7 @@ function mistUra(g: Game, winner: number, winTile?: TileId): void {
   const mine = toCounts(tilesOf(g, sz));
   const hits = (t: TileId) => theirs[doraFromIndicator(kindOf(t))];
   const kan = g.active(winner)?.id === 'awai' ? awaiKanUra(g, winner) : undefined;
+  const was = [...w.uraIndicators];
   for (let i = 0; i < w.doraRevealed; i++) {
     const bring = (pred: (t: TileId) => boolean) => w.bringToUra(i, pred, g.rng);
     if (i === kan) {
@@ -117,6 +118,8 @@ function mistUra(g: Game, winner: number, winTile?: TileId): void {
     }
     if (g.rng.chance(SHIZUNO.mistUra[Math.min(L, SHIZUNO.mistUra.length - 1)])) steerAway(w.uraIndicators[i], theirs, mine, bring);
   }
+  // 真换走了里宝牌：记一笔（她技能栏的光轮闪一下）
+  if (w.uraIndicators.some((t, i) => t !== was[i])) shizunoBlocked(g, sz);
 }
 
 // 咲和牌时：里宝牌不指向她自己的牌（满 6 个标记的稳乃在场时不管）

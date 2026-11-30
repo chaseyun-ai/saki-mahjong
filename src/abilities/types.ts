@@ -178,6 +178,8 @@ export interface Ability {
   // 削弱别人的能力（高鸭稳乃的深山）：别人的能力每次发动（定配牌规矩和调整配牌算一次、摸牌前的规矩、自己摸牌的能力）
   // 有这个概率不起作用。absolute、immune 的人不受影响；被封印、佛灭时不起作用（Game.damped）
   dampens?(g: Game, seat: number): number;
+  // 削弱成了一次（Game.damped 掷中了，target 这一次发动不起作用）：只给她记一笔用（稳乃的光轮闪一下），不许改牌、不许掷随机数
+  onDampen?(g: Game, seat: number, target: number): void;
   // 她和牌（立直过）的那一刻定里宝牌（爽的海神威、涅莉押 2、3 点、稳乃深山、咲不给自己里宝牌）。winTile 是荣和的那张，自摸不给。
   // 只有和牌的那家调，玄的能力还在时不调；被封印、压住、削弱时不调（doraControl.settleUra）
   claimUra?(g: Game, seat: number, winTile?: TileId): void;
@@ -259,6 +261,10 @@ export interface SkillButton {
   // 涉谷尧深没有技能栏，换成一条葡萄藤（src/ui/takamiVine.ts）：第一巡打出去的牌按种下的顺序一张张挂在藤上。
   // seeds：种下的牌；harvest：这一局是不是收获的局（葡萄熟了，牌发金光）；open：这一局的那一张还没种（藤上开着一朵花等它）
   vine?: { seeds: Kind[]; harvest: boolean; open: boolean };
+  // 高鸭稳乃没有技能栏，换成一轮光轮（src/ui/shizunoHalo.ts）：轮上一圈火苗，一个深山标记点着一撮；轮子平时很淡，标记越多越显出来。
+  // marks：深山标记；power、luck：别人能力不起作用、自己顺利的百分数；dora：是不是控制宝牌了；need：满几个起控制宝牌；mist：雾几级；
+  // blocks：这一场挡了别人几次（只增不减，多了一次光轮就闪一下）；won：这一局她和了（光轮整个显出来）
+  halo?: { marks: number; power: number; luck: number; dora: boolean; need: number; mist: number; blocks: number; won: boolean };
   // 一场比赛里几支画笔（爱丽丝）：技能栏画成一支支可以点的画笔，按下去调 pressSkill。ready 是现在能不能用
   brushes?: { left: number; max: number; ready: boolean };
   // 拖到头像上用的镜片（臼泽塞）：max 枚里还剩 left 枚，这一局盯上了 target，现在能拖到 targets 这几家头像上（拖上去调 pressSkill(g, seat, String(座位))）
