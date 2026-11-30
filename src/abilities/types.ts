@@ -256,6 +256,9 @@ export interface SkillButton {
   // fish：钓到的鱼，一次鸣牌一条（碰、吃、明杠各是一种鱼）；need：满几条必和；
   // state：fishing 还没钓满 / full 钓满了、还没听牌（多垂下一枚金钩）/ biting 听牌了（金钩往下扯）/ landed 和了（金钩上挂着第四条鱼）
   hooks?: { fish: ('pon' | 'chi' | 'kan')[]; need: number; state: 'fishing' | 'full' | 'biting' | 'landed' };
+  // 涉谷尧深没有技能栏，换成一条葡萄藤（src/ui/takamiVine.ts）：第一巡打出去的牌按种下的顺序一张张挂在藤上。
+  // seeds：种下的牌；harvest：这一局是不是收获的局（葡萄熟了，牌发金光）；open：这一局的那一张还没种（藤上开着一朵花等它）
+  vine?: { seeds: Kind[]; harvest: boolean; open: boolean };
   // 一场比赛里几支画笔（爱丽丝）：技能栏画成一支支可以点的画笔，按下去调 pressSkill。ready 是现在能不能用
   brushes?: { left: number; max: number; ready: boolean };
   // 拖到头像上用的镜片（臼泽塞）：max 枚里还剩 left 枚，这一局盯上了 target，现在能拖到 targets 这几家头像上（拖上去调 pressSkill(g, seat, String(座位))）

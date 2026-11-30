@@ -1,0 +1,477 @@
+/* 涉谷尧深：一条葡萄藤，第一巡打出去的牌一张张挂在藤上。没有底板、没有字。HTML 见 takamiVine.ts */
+
+.tv-vine {
+  /* 一格多宽；牌多宽（高是 1.364 倍）；一行最多几格 */
+  --cw: 32px;
+  --tw: 26px;
+  --per: 7;
+  /* 葡萄（绿提）：亮处、身上、暗处 */
+  --tv-g0: #c3da86;
+  --tv-g1: #86b048;
+  --tv-g2: #4d7d2d;
+  position: relative;
+  box-sizing: content-box;
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 16px;
+  width: max-content;
+  max-width: calc(var(--per) * var(--cw));
+  /* 上面留给叶子，左边留给老藤，右边留给藤梢 */
+  padding: 15px calc(var(--cw) * 0.75 + 2px) 6px 14px;
+  /* 没有底板：靠一圈影子从牌桌上分出来 */
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.6)) drop-shadow(0 0 5px rgba(0, 0, 0, 0.35));
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.tv-vine *,
+.tv-vine *::before,
+.tv-vine *::after {
+  box-sizing: border-box;
+}
+
+.tv-defs {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+
+/* 一格：上面一段藤，底下挂着一张牌（或者一朵花，或者什么也没有） */
+.tv-cell {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: var(--cw);
+  /* 空着的一格也要装得下藤梢那串葡萄 */
+  min-height: calc(var(--cw) * 0.94);
+}
+
+.tv-seg {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  align-self: flex-start;
+  display: block;
+  /* 多出半个像素压住下一格，接缝不露底 */
+  width: calc(100% + 0.5px);
+  height: 14px;
+  overflow: visible;
+}
+
+.tv-seg path {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.tv-bark {
+  stroke: #1d140a;
+  stroke-width: 4.6;
+}
+
+.tv-cane {
+  stroke: #6b5232;
+  stroke-width: 2.8;
+}
+
+.tv-shine {
+  stroke: rgba(255, 226, 170, 0.38);
+  stroke-width: 0.8;
+}
+
+/* 一行开头从左边伸进来的老藤：只有每行第一格的才画 */
+.tv-stub {
+  position: absolute;
+  right: calc(100% - 0.5px);
+  top: 0;
+  z-index: 1;
+  display: none;
+  width: 14px;
+  height: 14px;
+  overflow: visible;
+}
+
+.tv-cell.r7 .tv-stub {
+  display: block;
+}
+
+/* 叶子：长在藤上面，朝两边歪着，轻轻摇 */
+.tv-leaf {
+  position: absolute;
+  z-index: 2;
+  width: calc(var(--cw) * 0.6);
+  height: calc(var(--cw) * 0.63);
+  transform-origin: 50% 96%;
+  transform: rotate(var(--r, 0deg)) scale(var(--s, 1));
+  overflow: visible;
+  animation: tv-rustle 2.4s ease-in-out infinite;
+  animation-delay: calc(var(--t, 0ms) - var(--i) * 0.37s);
+}
+
+.tv-leaf.a {
+  --r: -34deg;
+  left: calc(var(--cw) * -0.12);
+  top: calc(var(--cw) * -0.45);
+}
+
+.tv-leaf.b {
+  --r: 28deg;
+  left: calc(var(--cw) * 0.44);
+  top: calc(var(--cw) * -0.38);
+}
+
+.tv-leaf.c {
+  --r: 8deg;
+  left: calc(var(--cw) * 0.12);
+  top: calc(var(--cw) * -0.5);
+}
+
+.tv-leaf.d {
+  --r: -18deg;
+  left: calc(var(--cw) * 0.02);
+  top: calc(var(--cw) * -0.34);
+}
+
+.tv-leaf.s {
+  --s: 0.72;
+  animation-delay: calc(var(--t, 0ms) - var(--i) * 0.37s - 0.9s);
+}
+
+/* 挂着的那一串：果梗连着牌，绕着藤轻轻晃 */
+.tv-hang {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* 果梗从藤的正中间出来（藤在这一格中间经过 y=7） */
+  margin-top: -7px;
+  transform-origin: 50% 0;
+  animation: tv-sway 4.8s ease-in-out infinite;
+  animation-delay: calc(var(--t, 0ms) - var(--i) * 0.7s);
+}
+
+.tv-stalk {
+  flex: none;
+  display: block;
+  width: 10px;
+  height: 13px;
+  overflow: visible;
+}
+
+.tv-fruit {
+  position: relative;
+  flex: none;
+  margin-top: -1px;
+}
+
+.tv-vine .tv-fruit .tile {
+  display: block;
+  width: var(--tw);
+  height: calc(var(--tw) * 1.364);
+  transition: none;
+}
+
+.tv-cap {
+  position: absolute;
+  left: 50%;
+  top: -3.5px;
+  width: calc(var(--tw) * 0.62);
+  height: calc(var(--tw) * 0.31);
+  margin-left: calc(var(--tw) * -0.31);
+  overflow: visible;
+}
+
+/* 这一局的那一张还没种：一朵小花开在它的位置上 */
+.tv-flower {
+  flex: none;
+  display: block;
+  width: calc(var(--tw) * 0.7);
+  height: calc(var(--tw) * 0.7);
+  margin-top: -2px;
+  overflow: visible;
+  animation: tv-bloom 2.4s ease-in-out infinite;
+  animation-delay: var(--t, 0ms);
+}
+
+/* 空着的一格垂下来的一小截卷须 */
+.tv-curl {
+  flex: none;
+  display: block;
+  width: 9px;
+  height: 13px;
+  margin-top: -6px;
+  overflow: visible;
+}
+
+/* 藤梢：接在最后一格右边，卷着须，吊着一串葡萄 */
+.tv-tip {
+  position: absolute;
+  left: calc(100% - 0.5px);
+  top: 0;
+  z-index: 1;
+  width: calc(var(--cw) * 0.75);
+  height: calc(var(--cw) * 0.9375);
+  overflow: visible;
+}
+
+.tv-gl {
+  stroke: #1f3a16;
+  stroke-width: 0.6;
+}
+
+.tv-bunch {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation: tv-sway 4.8s ease-in-out infinite;
+  animation-delay: calc(var(--t, 0ms) - 1.9s);
+}
+
+/* 刚种下的那一张：从花的位置长出来（scale 管长大，rotate 管晃，各管各的） */
+.tv-cell.just .tv-hang {
+  animation:
+    tv-sway 4.8s ease-in-out infinite,
+    tv-grow 1s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  animation-delay:
+    calc(var(--t, 0ms) - var(--i) * 0.7s),
+    var(--ago, 0ms);
+}
+
+/* 收获的局：葡萄熟了，挂着的牌一张张发金光 */
+.tv-vine.harvest {
+  --tv-g0: #f4f9c9;
+  --tv-g1: #c8e07a;
+  --tv-g2: #8fbf4a;
+}
+
+.tv-vine.harvest .tv-bunch {
+  filter: drop-shadow(0 0 3px rgba(214, 240, 130, 0.9));
+}
+
+.tv-vine.harvest .tv-fruit::after {
+  content: '';
+  position: absolute;
+  inset: -1px -1px -3px;
+  border-radius: 4px;
+  box-shadow:
+    0 0 0 1.5px #f6d766,
+    0 0 8px 2px rgba(255, 214, 92, 0.9);
+  pointer-events: none;
+  animation: tv-ripe 2.4s ease-in-out infinite;
+  animation-delay: calc(var(--t, 0ms) - var(--i) * 0.3s);
+}
+
+.tv-spark {
+  position: absolute;
+  z-index: 3;
+  width: 9px;
+  height: 9px;
+  background: #fffbe0;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  opacity: 0;
+  pointer-events: none;
+  animation: tv-glint 2.4s ease-in-out infinite;
+  animation-delay: var(--t, 0ms);
+}
+
+.tv-spark.a {
+  left: 16%;
+  top: 34%;
+}
+
+.tv-spark.b {
+  left: 58%;
+  top: 68%;
+  width: 7px;
+  height: 7px;
+  animation-delay: calc(var(--t, 0ms) - 0.8s);
+}
+
+.tv-spark.c {
+  left: 84%;
+  top: 22%;
+  animation-delay: calc(var(--t, 0ms) - 1.6s);
+}
+
+@keyframes tv-sway {
+  0%,
+  100% {
+    rotate: -2.2deg;
+  }
+
+  50% {
+    rotate: 2.2deg;
+  }
+}
+
+@keyframes tv-rustle {
+  0%,
+  100% {
+    rotate: -3.5deg;
+  }
+
+  50% {
+    rotate: 3.5deg;
+  }
+}
+
+@keyframes tv-bloom {
+  0%,
+  100% {
+    scale: 0.92;
+    filter: drop-shadow(0 0 1px rgba(255, 246, 214, 0.5));
+  }
+
+  50% {
+    scale: 1.08;
+    filter: drop-shadow(0 0 4px rgba(255, 246, 214, 0.95));
+  }
+}
+
+@keyframes tv-grow {
+  0% {
+    scale: 0.15;
+    opacity: 0;
+  }
+
+  25% {
+    opacity: 1;
+  }
+
+  62% {
+    scale: 1.1;
+  }
+
+  82% {
+    scale: 0.97;
+  }
+
+  100% {
+    scale: 1;
+  }
+}
+
+@keyframes tv-ripe {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes tv-glint {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.3) rotate(0deg);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1) rotate(45deg);
+  }
+}
+
+/* ---------- 放在哪里 ---------- */
+
+/* 2.5D、俯视：技能框本身不画底板和边框，整块就是这一幅画 */
+.hud .ability-panel.foresight-only:has(.tv-vine),
+:root:not([data-theme='classic']) .hud .ability-panel.foresight-only:has(.tv-vine) {
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  overflow: visible;
+}
+
+/* 2D、3D：挂在能力说明下面，居中；面板窄，一行 6 格 */
+.ability-panel:not(.foresight-only) .tv-vine {
+  --cw: 24px;
+  --tw: 20px;
+  --per: 6;
+  row-gap: 11px;
+  margin: 6px auto 0;
+  padding: 12px 20px 5px 10px;
+}
+
+.ability-panel:not(.foresight-only) .tv-cell.r7 .tv-stub {
+  display: none;
+}
+
+.ability-panel:not(.foresight-only) .tv-cell.r6 .tv-stub {
+  display: block;
+  width: 10px;
+}
+
+.stage .ability-panel:has(.tv-vine) {
+  max-height: none;
+  overflow: visible;
+}
+
+/* 横过来的手机：小一号 */
+@media (max-height: 500px) {
+  .hud .ability-panel.foresight-only .tv-vine {
+    --cw: 26px;
+    --tw: 21px;
+    row-gap: 11px;
+    padding-top: 12px;
+  }
+}
+
+/* 竖着的手机：头像底下、牌桌上面那一条，靠左；一行 12 格，尽量只占一行 */
+@media (orientation: portrait) and (max-width: 600px) {
+  .stage3d.flat .hud .ability-panel.foresight-only:has(.tv-vine),
+  :root:not([data-theme='classic']) .stage3d.flat .hud .ability-panel.foresight-only:has(.tv-vine) {
+    left: 8px;
+    top: calc(6px + var(--pw) * 1.2 + 32px);
+  }
+
+  .stage3d.flat.v2 .hud .ability-panel.foresight-only:has(.tv-vine),
+  :root:not([data-theme='classic']) .stage3d.flat.v2 .hud .ability-panel.foresight-only:has(.tv-vine) {
+    top: calc(24px + var(--pw) * 1.2 + 32px);
+  }
+
+  .hud .ability-panel.foresight-only .tv-vine {
+    --cw: 25px;
+    --tw: 21px;
+    --per: 12;
+    row-gap: 11px;
+    padding: 12px 20px 5px 12px;
+  }
+
+  .hud .ability-panel.foresight-only .tv-cell.r7 .tv-stub {
+    display: none;
+  }
+
+  .hud .ability-panel.foresight-only .tv-cell.r12 .tv-stub {
+    display: block;
+    width: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tv-leaf,
+  .tv-hang,
+  .tv-cell.just .tv-hang,
+  .tv-bunch,
+  .tv-flower,
+  .tv-vine.harvest .tv-fruit::after,
+  .tv-spark {
+    animation: none;
+  }
+
+  .tv-spark {
+    opacity: 0.8;
+  }
+}
