@@ -106,15 +106,12 @@
 }
 
 /* 说明弹出来时自己的头像框垫到上面：大赛转播那套皮肤里头像框带 filter（自成一层），
-   不垫的话说明压在下家的头像、手牌底下的「点击一张牌打出」底下 */
+   不垫的话说明压在下家的头像、手牌底下的「点击一张牌打出」底下。
+   「治水」小标签是有说明的小标签（.badge.has-pop），头像框、网麻卡片垫上去照 style.css 里那条 */
 .seat-frame:has(.tk-water:hover),
 .seat-frame:has(.tk-water:focus),
-.seat-frame:has(.badge.tk-on:hover),
-.seat-frame:has(.badge.tk-on:focus),
 .net-card:has(.tk-water:hover),
 .net-card:has(.tk-water:focus),
-.net-card:has(.badge.tk-on:hover),
-.net-card:has(.badge.tk-on:focus),
 .nameplate:has(.tk-water:hover),
 .nameplate:has(.tk-water:focus),
 .nameplate:has(.badge.tk-on:hover),
@@ -144,9 +141,7 @@
 }
 
 .net-card .portrait:has(.tk-water:hover),
-.net-card .portrait:has(.tk-water:focus),
-.net-card .portrait:has(.badge.tk-on:hover),
-.net-card .portrait:has(.badge.tk-on:focus) {
+.net-card .portrait:has(.tk-water:focus) {
   overflow: visible;
 }
 
