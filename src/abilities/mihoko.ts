@@ -7,6 +7,7 @@ import type { Ability } from './types';
 // 每家手里各种花色有几张一目了然（不动牌山）。睁眼时画面罩一层蓝色，头像框换成能力发动头像（和天使和一样，form）。
 // - 三局按「东 1 局、东 2 局……」数：睁眼的那一局算第一局，连庄（本场）、流局重打的那几把不算，到第三局打完才闭上
 // - 电脑的美穗子：留到最后三局一开局就睁；之前有人立直、她又落后时提前睁。睁眼后，立直的人手里没有的花色是现物一样安全的牌
+// - 玩家的美穗子没有技能栏：右眼挂在自己头像右下角，能睁时是「睁开右眼」按钮，睁着时是「右眼 N」小标签（skill 的 eye，见 src/ui/mihokoEye.ts）
 export const MIHOKO = {
   hands: 3, // 睁开以后维持几局（连庄不算）
   times: 1, // 一个半庄能睁几次
@@ -109,14 +110,18 @@ export const mihokoAbility: Ability = {
     return mihokoEyeOpen(g, seat) ? MIHOKO_FORM : null;
   },
 
+  // 没有技能栏：按钮挂在自己头像右下角（eye，见 src/ui/mihokoEye.ts）；label、note 留给别处读
   skill(g, seat) {
     const left = mihokoEyeLeft(g, seat);
+    const times = mihokoTimesLeft(g, seat);
     const note = left
       ? `右眼睁开：别人的牌背按花色上色，${leftText(left)}（连庄不算）`
-      : mihokoTimesLeft(g, seat) > 0
+      : times > 0
         ? `一场只能睁一次：睁开以后维持 ${MIHOKO.hands} 局（连庄不算），看出每家各花色有几张`
         : '这一场已经睁过了';
-    return { label: left ? `右眼睁开中 · ${left}` : '睁开右眼', note, enabled: canOpen(g, seat), active: left > 0 };
+    const enabled = canOpen(g, seat);
+    const state = left ? 'open' : times === 0 ? 'used' : enabled ? 'can' : 'wait';
+    return { label: left ? `右眼睁开中 · ${left}` : '睁开右眼', note, enabled, active: left > 0, eye: { state, left, hands: MIHOKO.hands } };
   },
 
   pressSkill(g, seat) {

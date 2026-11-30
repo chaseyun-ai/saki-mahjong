@@ -265,6 +265,10 @@ export interface SkillButton {
   // marks：深山标记；power、luck：别人能力不起作用、自己顺利的百分数；dora：是不是控制宝牌了；need：满几个起控制宝牌；mist：雾几级；
   // blocks：这一场挡了别人几次（只增不减，多了一次光轮就闪一下）；won：这一局她和了（光轮整个显出来）
   halo?: { marks: number; power: number; luck: number; dora: boolean; need: number; mist: number; blocks: number; won: boolean };
+  // 福路美穗子没有技能栏，右眼挂在自己头像右下角原来挂小标签的地方（src/ui/mihokoEye.ts）。
+  // state：can 能睁（一个「睁开右眼」按钮，按下去调 pressSkill）、wait 这一场还能睁、现在按不了（按钮灰着）、
+  //   open 睁着（「右眼 N」小标签，left 是算上这一局还剩几局）、used 这一场睁过了（什么都不挂）；hands：睁开以后维持几局
+  eye?: { state: 'can' | 'wait' | 'open' | 'used'; left: number; hands: number };
   // 一场比赛里几支画笔（爱丽丝）：技能栏画成一支支可以点的画笔，按下去调 pressSkill。ready 是现在能不能用
   brushes?: { left: number; max: number; ready: boolean };
   // 拖到头像上用的镜片（臼泽塞）：max 枚里还剩 left 枚，这一局盯上了 target，现在能拖到 targets 这几家头像上（拖上去调 pressSkill(g, seat, String(座位))）

@@ -1,0 +1,176 @@
+/* 福路美穗子的右眼：没有技能栏，挂在自己头像右下角原来挂小标签的地方（见 mihokoEye.ts）。
+   位置跟着 .seat-frame .badge、.net-card .badge 走，这里只管样子 */
+.badge.eye-btn,
+.badge.eye-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin: 0;
+  padding: 1px 8px 1px 4px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
+  white-space: nowrap;
+  text-shadow: none;
+  pointer-events: auto;
+}
+
+/* 能睁：金边的按钮，指着时整个填成金色 */
+.badge.eye-btn {
+  border: 1.5px solid #e9c36a;
+  background: rgba(20, 24, 40, 0.94);
+  color: #f8e3a6;
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.5),
+    0 0 8px rgba(233, 195, 106, 0.45);
+  cursor: pointer;
+}
+
+.badge.eye-btn:hover:not([disabled]) {
+  background: #e9c36a;
+  color: #2a1e08;
+}
+
+/* 现在按不了（发牌前、结算时）：灰着 */
+.badge.eye-btn[disabled] {
+  opacity: 0.5;
+  box-shadow: none;
+  cursor: default;
+}
+
+/* 说明是按钮里面的一块：别让点到说明上也算按了按钮 */
+.badge.eye-btn .badge-pop {
+  pointer-events: none;
+  cursor: default;
+}
+
+/* 睁着：蓝边的小标签 */
+.badge.eye-badge {
+  border: 1.5px solid #7fb0ff;
+  background: rgba(16, 30, 70, 0.92);
+  color: #dbe8ff;
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.5),
+    0 0 10px rgba(90, 150, 255, 0.6);
+}
+
+.eye-ico {
+  flex: none;
+  width: 22px;
+  height: 13px;
+  overflow: visible;
+}
+
+.eye-ico .line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.eye-ico .lash line {
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.eye-ico .lid {
+  fill: #f4f7ff;
+  stroke: #cfe0ff;
+  stroke-width: 1.2;
+}
+
+.eye-ico .iris {
+  fill: #2f6bff;
+}
+
+.eye-ico .pupil {
+  fill: #0b1d55;
+}
+
+.eye-ico .hl {
+  fill: #fff;
+}
+
+/* 说明里四种牌背的颜色 */
+.eye-legend {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 5px;
+}
+
+.eye-legend .tile.t-mini {
+  flex: none;
+  width: 13px;
+  height: 18px;
+  border-radius: 2px;
+}
+
+.eye-legend em {
+  margin-right: 6px;
+  color: #cdd6ea;
+  font-size: 12px;
+  font-style: normal;
+}
+
+/* 说明弹出来时自己的头像框垫到别家上面：手机上说明往右弹，会压到下家的头像 */
+.seat-frame:has(.eye-btn:hover),
+.seat-frame:has(.eye-badge:hover),
+.seat-frame:has(.eye-badge:focus),
+.net-card:has(.eye-btn:hover),
+.net-card:has(.eye-badge:hover),
+.net-card:has(.eye-badge:focus) {
+  z-index: 20;
+}
+
+/* 被七姐妹软封印时底下还挂着那个小标签：往上挪一格 */
+.seat-frame .badge.raised {
+  bottom: 32px;
+}
+
+/* 网麻的卡片窄，软封印那个小标签会折成两行：右眼照旧在左下角，软封印挪到左上角 */
+.net-card.mine .badge.raised + .badge {
+  top: 4px;
+  bottom: auto;
+}
+
+/* 网麻里自己的卡片在画面最底下：说明往上弹 */
+.net-card.mine .badge.eye-btn .badge-pop,
+.net-card.mine .badge.eye-badge .badge-pop {
+  top: auto;
+  bottom: -4px;
+}
+
+/* 网麻的头像框裁掉了框外的东西：说明弹出来时不裁 */
+.net-card .portrait:has(.eye-btn:hover),
+.net-card .portrait:has(.eye-badge:hover),
+.net-card .portrait:has(.eye-badge:focus) {
+  overflow: visible;
+}
+
+/* 3D 没有自己的头像框：挂在自己的名牌上，名字后面 */
+.nameplate .badge.eye-btn,
+.nameplate .badge.eye-badge {
+  position: relative;
+}
+
+@media (max-height: 500px), (max-width: 600px) {
+  .seat-frame .badge.eye-btn,
+  .seat-frame .badge.eye-badge {
+    padding: 0 6px 0 3px;
+    font-size: 10px;
+    line-height: 16px;
+  }
+
+  .seat-frame .eye-ico {
+    width: 18px;
+    height: 11px;
+  }
+
+  .seat-frame .badge.raised {
+    bottom: 24px;
+  }
+}

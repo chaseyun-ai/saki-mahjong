@@ -17,6 +17,7 @@ import { CUTIN, CUTIN_TIME, playAwaiCutIn, preloadAwaiCutIn } from '../ui3d/awai
 import { awaiCornerKan, awaiDomainOn, awaiFields, awaiKanUra, awaiKanUraHit, awaiSourceOn, awaiStars, awaiWaveTiles } from '../abilities/awai';
 import { sakiKanKinds, sakiKanTiles, sakiRinshan, sakiSeesThrough, sakiSenseSeenBy } from '../abilities/saki';
 import { mihokoEyeOpen } from '../abilities/mihoko';
+import { mihokoEyeHtml } from './mihokoEye';
 import { shiromiRipple } from '../abilities/shiromi';
 import { MAYOIGA_FX } from '../ui3d/mayoigaFx';
 import { shizunoMarks } from '../abilities/shizuno';
@@ -4075,7 +4076,11 @@ export class App {
   private badgeHtml(s: number): string {
     const g = this.game!;
     const c = this.chars[s];
-    const blocked = c.ability && g.isSealed(s) ? '封印' : this.sistersBlocked(s) ? '七姐妹·软封印' : null;
+    const sealed = !!c.ability && g.isSealed(s);
+    const blocked = sealed ? '封印' : this.sistersBlocked(s) ? '七姐妹·软封印' : null;
+    // 美穗子没有技能栏：自己的右眼挂在这里（被七姐妹软封印时照样能睁，挂在那个小标签上面）
+    const eye = sealed ? '' : this.eyeHtml(s, !!blocked);
+    if (eye) return eye + (blocked ? `<span class="badge">${blocked}</span>` : '');
     const badge = blocked ?? c.ability?.badge?.(g, s);
     if (!badge) return '';
     const tip = blocked ? null : c.ability?.badgeTip?.(g, s);
@@ -4084,6 +4089,12 @@ export class App {
     const tiles = tip.kinds?.length ? `<span class="bp-tiles">${tip.kinds.map((k) => tileHtml(k * 4 + 3, { size: 'mini' })).join('')}</span>` : '';
     const lines = (tip.lines ?? []).map((l) => `<span class="bp-line">${l}</span>`).join('');
     return `<span class="badge has-pop" tabindex="0" aria-label="${tip.title}">${badge}<span class="badge-pop"><b>${tip.title}</b>${tiles}${lines}</span></span>`;
+  }
+
+  // 美穗子自己的右眼（「睁开右眼」按钮、睁着时的「右眼 N」，见 mihokoEye.ts）：别人看到的还是原来的小标签
+  private eyeHtml(s: number, raised = false): string {
+    const eye = s === this.me ? this.chars[s].ability?.skill?.(this.game!, s)?.eye : undefined;
+    return eye ? mihokoEyeHtml(eye, raised) : '';
   }
 
   // 团体赛：名牌下面一条队伍颜色的牌子写队名。头像上沿正中常挂着能力的标记（智叶的间合、哩的光锁、梅根的牛仔帽），
@@ -5127,7 +5138,7 @@ export class App {
         </div>`
             : ''
         }
-        ${withPlate && !this.netView ? `<div class="nameplate mine" data-seat="${this.me}"><div class="avatar">${c.name.slice(-1)}${this.fjHtml(this.me)}${this.mgHtml(this.me)}${this.riiLockHtml(this.me, 'plate')}</div><div class="pname">${this.seatLabel(this.me)}</div>${this.bladeBarHtml()}</div>` : ''}
+        ${withPlate && !this.netView ? `<div class="nameplate mine" data-seat="${this.me}"><div class="avatar">${c.name.slice(-1)}${this.fjHtml(this.me)}${this.mgHtml(this.me)}${this.riiLockHtml(this.me, 'plate')}</div><div class="pname">${this.seatLabel(this.me)}</div>${g.isSealed(this.me) ? '' : this.eyeHtml(this.me)}${this.bladeBarHtml()}</div>` : ''}
       </div>`;
   }
 
@@ -5222,6 +5233,8 @@ export class App {
     if (b.vine) return takamiVineHtml(b.vine, b.note);
     // 高鸭稳乃：没有技能栏，一轮光轮上一圈火苗（见 shizunoHalo.ts）
     if (b.halo) return shizunoHaloHtml(b.halo, b.note);
+    // 福路美穗子：没有技能栏，右眼挂在自己头像右下角（badgeHtml、mihokoEye.ts）
+    if (b.eye) return '';
     const meter = b.meter
       ? `<span class="stamina energy" title="${b.meter.label ?? '能量'}"><i style="width:${(b.meter.value / b.meter.max) * 100}%"></i></span><span class="st-num">${b.meter.value}</span>`
       : '';
