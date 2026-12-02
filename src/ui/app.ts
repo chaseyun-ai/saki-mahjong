@@ -46,6 +46,8 @@ import { sawayaBarHtml, sawayaPickHtml } from './sawayaBar';
 import { seikoFishHtml } from './seikoFish';
 import { gbPickHtml, gbSwitchHtml } from './gbPick';
 import { bindGbWheel, gbWheelHtml } from './gbWheel';
+import { KS_AUTO_LEAD, KS_CUE, kasumiOpenNow, kasumiOpenSeconds, kasumiPickHtml, playKasumiEyes } from './kasumiEyes';
+import { playEyesOpen } from './sound';
 import { takamiVineHtml } from './takamiVine';
 import { shizunoHaloHtml } from './shizunoHalo';
 import { toyoneFudaHtml } from './toyoneFuda';
@@ -492,6 +494,8 @@ export class App {
     stopVoices();
     this.cutins?.clear();
     this.eyeShots?.clear();
+    this.ksStop?.();
+    this.ksStop = null;
     this.table3d?.dispose();
     this.table3d = null;
     this.resetNet();
@@ -1021,6 +1025,9 @@ export class App {
     this.stopAsk = false;
     this.pdPicks = null;
     this.pdValues = null;
+    this.ksOpenAt = null;
+    this.ksShownAt = null;
+    this.ksSeen = false;
     this.handOrder = null;
     this.tableBuilt = false;
     this.resetNet();
@@ -1479,7 +1486,12 @@ export class App {
     g.manual[this.me] = !this.auto;
     this.riichiMode = false;
     this.duelMode = false;
-    if (this.auto && (g.phase === 'predeal' || g.phase === 'postdeal')) g.deal();
+    if (this.auto && (g.phase === 'predeal' || g.phase === 'postdeal')) {
+      // 石户霞的百目正睁到一半：不等了，交给电脑发牌
+      this.ksOpenAt = null;
+      this.ksShownAt = null;
+      g.deal();
+    }
     // 正在问要不要到此结束时托管：交给电脑决定
     if (this.auto && this.stopAsk) {
       this.stopAsk = false;
@@ -1802,6 +1814,14 @@ export class App {
       const skill = c.skillArts?.find((k) => k.name === e.text);
       const art = skill && skillArt(c.id, skill.id);
       if (art && this.cutins?.show({ pos: POS[e.seat], id: c.id, color: c.color, word: e.text, kind: 'ability', art, glyph: c.name.slice(-1) })) return;
+      // 石户霞请神：百目睁开（kasumiEyes.ts）。玩家自己按下去的那一遍发牌前已经放过；电脑请神在牌桌上放一遍。
+      // 接着的「绝一门·某子」照旧放她的睁眼特写
+      if (e.ability === 'kasumi' && e.text === '请神') {
+        if (this.ksSeen) this.ksSeen = false;
+        else if (!this.vision) this.kasumiEyesFx(e.seat);
+        this.toast(e.seat, e.text, false);
+        return;
+      }
       const key = `${e.seat}-${e.text}`;
       const first = !this.cutinSeen.has(key);
       this.cutinSeen.add(key);
@@ -3608,6 +3628,13 @@ export class App {
       this.render();
       return;
     }
+    // 石户霞按下「绝一门」：眼睛一只只睁开，睁完了请神、发牌
+    if (el.dataset.ui === 'hm-go') {
+      this.kasumiSummon(el);
+      return;
+    }
+    // 眼睛正在睁：别的不管了
+    if ((el.dataset.ui === 'pd-fold' || el.dataset.ui === 'pd-go') && this.ksOpenAt !== null) return;
     if (el.dataset.ui === 'pd-fold') {
       this.pdFolded = !this.pdFolded;
       this.renderPredeal();
@@ -5354,6 +5381,13 @@ export class App {
   private pdValues: Record<string, number> | null = null;
   // 配牌后的面板收起来了（看整张牌桌）
   private pdFolded = false;
+  // 石户霞的百目（kasumiEyes.ts）：ksOpenAt 是玩家按下「绝一门」的时刻（眼睛正在睁，睁完发牌），没按是 null；
+  // ksShownAt 是那一页出来的时刻（重画时接着淡进来，不从头再闪一下）；
+  // ksSeen 是玩家刚看完这一遍，发牌时的「请神」就不再放；ksStop 收掉电脑请神时盖在牌桌上的那一遍
+  private ksOpenAt: number | null = null;
+  private ksShownAt: number | null = null;
+  private ksSeen = false;
+  private ksStop: (() => void) | null = null;
 
   private predealHtml(): string {
     const g = this.game!;
@@ -5365,6 +5399,15 @@ export class App {
     // 郝慧宇：选番种的滚轮放在番种栏的位置（gbBarHtml），这里不弹
     if (post && this.gbWheelOn() && opts.length) return '';
     if (!this.pdPicks) this.pdPicks = new Set(opts.filter((o) => o.picked).map((o) => o.id));
+    // 石户霞：不弹选项，整页是闭着眼的百目，中间一枚印「绝一门」，按下去请神（见 kasumiEyes.ts）。
+    // 收成一条看牌桌时和别人一样（走下面）
+    const summon = !post && ab?.id === 'kasumi' ? opts.find((o) => o.id === 'summon' && o.enabled) : undefined;
+    if (summon && !(this.tableBuilt && this.pdFolded && this.ksOpenAt === null)) {
+      const now = performance.now();
+      this.ksShownAt ??= now;
+      return kasumiPickHtml({ title: g.roundLabel(), desc: summon.desc, warn: summon.note, table: this.tableBuilt, age: (now - this.ksShownAt) / 1000, opened: this.ksOpenAt === null ? null : (now - this.ksOpenAt) / 1000 });
+    }
+    this.ksShownAt = null;
     // 狮子原爽：一样一张大卡片（见 sawayaBar.ts）。牌桌建好以后停在牌桌上方，收成一条时和别人一样（走下面）
     const kamuy = ab?.id === 'sawaya' && !this.vision ? ab.skill?.(g, this.me)?.kamuy : undefined;
     if (kamuy && !((post || this.tableBuilt) && this.pdFolded)) {
@@ -5401,6 +5444,12 @@ export class App {
     if (post || this.tableBuilt) {
       if (this.pdFolded) {
         const names = opts.filter((o) => this.pdPicks!.has(o.id)).map((o) => o.name);
+        // 石户霞从百目那一页收起来看牌桌：这一条上写的是请神
+        if (summon) {
+          return `<div class="pd-dock folded" style="--c:${this.chars[this.me].color}">
+        <b>${g.roundLabel()} · ${stage}</b><span class="pd-picked">还没请神</span>
+        <button data-ui="pd-fold">回去请神</button><button class="primary" data-ui="pd-go">不请神，发牌</button></div>`;
+        }
         return `<div class="pd-dock folded" style="--c:${this.chars[this.me].color}">
         <b>${g.roundLabel()} · ${stage}</b><span class="pd-picked">${names.length ? `已选：${names.join('、')}` : '还没选'}</span>
         <button data-ui="pd-fold">展开选技能</button><button class="primary" data-ui="pd-go">${go}</button></div>`;
@@ -5596,9 +5645,47 @@ export class App {
     this.pdPicks = null;
     this.pdValues = null;
     this.pdFolded = false;
+    this.ksOpenAt = null;
+    this.ksShownAt = null;
     g.deal();
     if (!this.tableBuilt) this.buildTable();
     else this.step();
+  }
+
+  // ---------- 石户霞的百目（kasumiEyes.ts） ----------
+
+  // 玩家按下「绝一门」：页面上的眼睛就地睁开（不重画），睁完了再把「请神」交给能力、发牌
+  private kasumiSummon(el: HTMLElement): void {
+    const g = this.game;
+    if (!g || g.phase !== 'predeal' || this.ksOpenAt !== null) return;
+    const at = performance.now();
+    this.ksOpenAt = at;
+    this.pdPicks = new Set(['summon']);
+    kasumiOpenNow(el.closest('.hm-veil'));
+    playEyesOpen(KS_CUE);
+    window.setTimeout(() => {
+      if (this.game !== g || this.ksOpenAt !== at) return;
+      this.ksOpenAt = null;
+      // 这中间托管了：牌已经由电脑发了
+      if (g.phase !== 'predeal') return;
+      this.ksSeen = true;
+      this.finishPredeal();
+    }, kasumiOpenSeconds() * 1000);
+  }
+
+  // 电脑的霞请神：同样的眼睛盖在牌桌上睁一遍（垫在切入、小字底下，不挡点击）
+  private kasumiEyesFx(seat: number): void {
+    const g = this.game;
+    const run = () => {
+      const host = this.game === g ? this.fxHost() : null;
+      if (!host) return;
+      this.ksStop?.();
+      this.ksStop = playKasumiEyes(host, document.getElementById('toasts'), this.chars[seat].name);
+      playEyesOpen(KS_CUE, KS_AUTO_LEAD, 0.7);
+    };
+    // 第一局发牌时牌桌可能还没建好：等一下再找画特效的那一层
+    if (this.fxHost()) run();
+    else window.setTimeout(run, 350);
   }
 
   // ---------- 怜的膝枕（龙华） ----------

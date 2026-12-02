@@ -1,0 +1,554 @@
+/* 石户霞的「百目」：发牌前请神的那一页，和睁眼的演出（见 kasumiEyes.ts） */
+
+/* 上眼睑掀到哪了：-0.79 贴着下眼睑（闭着），1 睁开。登记成数，才能在动画里一点点变 */
+@property --hm-k {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: -0.7895;
+}
+
+.hm-veil {
+  /* 一只标准的眼睛多宽（--hm-eye）、中间的印多大（--hm-seal）：跟着这一页短的那一边走，数写在页面上（kasumiEyes.ts 的 KS_SIZE） */
+  --hm-gold: #ecd9a6;
+  --hm-glow: #b48cff;
+  --hm-t: 0s;
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  container-type: size;
+  overflow: hidden;
+  pointer-events: auto;
+  user-select: none;
+  color: #f3e9cf;
+  text-align: center;
+  background: radial-gradient(ellipse 72% 64% at 50% 46%, rgba(54, 32, 96, 0.8), rgba(18, 10, 38, 0.92) 60%, rgba(6, 4, 14, 0.96));
+  /* 刚出来时淡进来；--hm-age 是已经出来多久了（负的延迟），重画时接着淡 */
+  animation: hm-in 0.45s ease-out var(--hm-age, 0s) both;
+}
+
+@keyframes hm-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* 第一局发牌前还没有牌桌：底下是选人页的底色，盖严 */
+.hm-veil.solo {
+  background: radial-gradient(ellipse 72% 64% at 50% 46%, #36205f, #150b2b 60%, #07040f);
+}
+
+.hm-defs {
+  position: absolute;
+}
+
+/* 一层慢慢飘的薄霞 */
+.hm-haze {
+  position: absolute;
+  inset: -20%;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 34% 20% at 28% 34%, rgba(180, 140, 255, 0.16), transparent 70%),
+    radial-gradient(ellipse 38% 22% at 72% 66%, rgba(236, 217, 166, 0.09), transparent 70%),
+    radial-gradient(ellipse 30% 16% at 64% 26%, rgba(150, 120, 255, 0.1), transparent 70%);
+  animation: hm-drift 26s ease-in-out infinite alternate;
+}
+
+@keyframes hm-drift {
+  from {
+    transform: translate3d(-3%, 1%, 0);
+  }
+  to {
+    transform: translate3d(3%, -2%, 0);
+  }
+}
+
+/* ---------- 眼睛 ---------- */
+
+.hm-field {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.hm-eye {
+  --hm-k: -0.7895;
+  --w: calc(var(--s) * var(--hm-eye));
+  /* 按下去以后晚多久睁（横着、竖着两种摆法各有各的先后） */
+  --d: var(--wd);
+  position: absolute;
+  left: calc(var(--x) * 1%);
+  top: calc(var(--y) * 1%);
+  width: var(--w);
+  aspect-ratio: 100 / 68;
+  transform: translate(-50%, -50%) rotate(var(--r));
+  /* 小的远一些，淡一些 */
+  opacity: calc(0.42 + 0.5 * var(--s));
+}
+
+.hm-eye svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  /* 闭着的时候轻轻起伏，一只一个节拍 */
+  animation: hm-doze calc(4.2s + var(--n) * 0.23s) ease-in-out calc(var(--n) * -0.61s) infinite alternate;
+}
+
+@keyframes hm-doze {
+  from {
+    transform: translateY(-2.5%);
+  }
+  to {
+    transform: translateY(2.5%);
+  }
+}
+
+/* 眼睑、睫毛的线：粗细跟着眼睛的大小走，不跟着上眼睑一起压扁 */
+.hm-line,
+.hm-lash path {
+  fill: none;
+  stroke: var(--hm-gold);
+  stroke-width: calc(var(--w) * 0.02);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.hm-lid {
+  stroke-width: calc(var(--w) * 0.034);
+  transform: scaleY(var(--hm-k));
+}
+
+.hm-lash path {
+  stroke-width: calc(var(--w) * 0.016);
+}
+
+/* 眼白和瞳仁只露两道眼睑之间的那一块：上眼睑在上面时多露一块，翻到下面时从下半块里挖掉 */
+.hm-m-up {
+  transform: scaleY(max(var(--hm-k), 0));
+}
+
+.hm-m-cut {
+  transform: scaleY(min(var(--hm-k), 0));
+}
+
+/* 两道眼睑贴在一起时（闭着）这一组整个不画，免得贴着的地方漏一条细缝；掀开一点点就画出来 */
+.hm-ball {
+  opacity: clamp(0, calc((var(--hm-k) + 0.775) * 40), 1);
+}
+
+.hm-iris {
+  transform: translate(var(--gx), var(--gy));
+}
+
+/* ---------- 中间的印 ---------- */
+
+.hm-seal {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: var(--hm-seal);
+  aspect-ratio: 1;
+  margin: 0;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--hm-seal) * 0.035);
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(34, 18, 64, 0.94) 0 56%, rgba(24, 12, 48, 0.72) 66%, rgba(24, 12, 48, 0) 71%);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: transform 0.18s ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 两圈金线：外面一圈实的，里面一圈虚的慢慢转 */
+.hm-seal::before,
+.hm-seal::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  transition:
+    border-color 0.18s,
+    box-shadow 0.18s;
+}
+
+.hm-seal::before {
+  inset: 10%;
+  border: max(1.5px, calc(var(--hm-seal) * 0.007)) solid color-mix(in srgb, var(--hm-gold) 72%, transparent);
+  box-shadow:
+    0 0 calc(var(--hm-seal) * 0.08) rgba(180, 140, 255, 0.35),
+    inset 0 0 calc(var(--hm-seal) * 0.1) rgba(180, 140, 255, 0.18);
+}
+
+.hm-seal::after {
+  inset: 14.5%;
+  border: 1px dashed color-mix(in srgb, var(--hm-gold) 38%, transparent);
+  animation: hm-turn 80s linear infinite;
+}
+
+@keyframes hm-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+button.hm-seal:hover,
+button.hm-seal:focus-visible {
+  transform: translate(-50%, -50%) scale(1.035);
+  outline: none;
+}
+
+button.hm-seal:hover::before,
+button.hm-seal:focus-visible::before {
+  border-color: var(--hm-gold);
+  box-shadow:
+    0 0 calc(var(--hm-seal) * 0.13) rgba(180, 140, 255, 0.62),
+    inset 0 0 calc(var(--hm-seal) * 0.12) rgba(180, 140, 255, 0.3);
+}
+
+button.hm-seal:active {
+  transform: translate(-50%, -50%) scale(0.975);
+}
+
+.hm-word {
+  position: relative;
+  font-family: 'Ma Shan Zheng', 'STKaiti', 'KaiTi', 'Noto Serif SC', serif;
+  font-size: calc(var(--hm-seal) * 0.215);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  /* 字距只加在字后面，往右补半个字距才居中 */
+  padding-left: 0.06em;
+  white-space: nowrap;
+  color: #fbf3da;
+  text-shadow:
+    0 0 calc(var(--hm-seal) * 0.07) rgba(180, 140, 255, 0.6),
+    0 2px 0 rgba(8, 4, 20, 0.7);
+}
+
+.hm-cap,
+.hm-hint {
+  position: relative;
+  font-size: max(11px, calc(var(--hm-seal) * 0.052));
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.hm-cap {
+  letter-spacing: 0.5em;
+  padding-left: 0.5em;
+  color: color-mix(in srgb, var(--hm-gold) 82%, transparent);
+}
+
+.hm-hint {
+  letter-spacing: 0.2em;
+  padding-left: 0.2em;
+  color: rgba(243, 233, 207, 0.72);
+  animation: hm-breathe 2.6s ease-in-out infinite;
+}
+
+@keyframes hm-breathe {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* 按下去从印上荡开的一圈 */
+.hm-pulse {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: calc(var(--hm-seal) * 0.8);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--hm-glow) 80%, #fff);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ---------- 上面的局数、底下的说明和按钮 ---------- */
+
+.hm-head {
+  position: absolute;
+  top: max(10px, 3.2cqh);
+  left: 0;
+  right: 0;
+  font-size: clamp(12px, 2.4cqmin, 17px);
+  letter-spacing: 0.18em;
+  color: rgba(243, 233, 207, 0.78);
+  pointer-events: none;
+}
+
+.hm-foot {
+  position: absolute;
+  left: 50%;
+  top: calc(46% + var(--hm-seal) * 0.5 + 1.2cqh);
+  width: min(30em, 36cqw);
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(4px, 1.2cqh, 10px);
+  font-size: clamp(11px, 2.1cqmin, 14px);
+}
+
+.hm-foot p {
+  margin: 0;
+  line-height: 1.5;
+  text-wrap: balance;
+}
+
+.hm-desc {
+  color: rgba(243, 233, 207, 0.74);
+}
+
+.hm-warn {
+  color: #ffc46b;
+}
+
+.hm-btns {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 10px;
+  margin-top: clamp(2px, 0.8cqh, 8px);
+}
+
+.hm-btns button {
+  padding: 0.5em 1.25em;
+  border: 1px solid rgba(243, 233, 207, 0.32);
+  border-radius: 999px;
+  background: rgba(10, 6, 24, 0.5);
+  color: rgba(243, 233, 207, 0.9);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+
+.hm-btns button:hover,
+.hm-btns button:focus-visible {
+  border-color: var(--hm-gold);
+  background: rgba(60, 38, 104, 0.6);
+  outline: none;
+}
+
+/* ---------- 竖着的画面：眼睛换一种摆法，印往上挪一点，说明放宽 ---------- */
+
+@container (max-aspect-ratio: 9 / 10) {
+  .hm-eye {
+    --w: calc(var(--ps) * var(--hm-eye) * var(--hm-tall));
+    left: calc(var(--px) * 1%);
+    top: calc(var(--py) * 1%);
+    transform: translate(-50%, -50%) rotate(var(--pr));
+    --d: var(--pd);
+    opacity: calc(0.42 + 0.5 * var(--ps));
+  }
+
+  .hm-iris {
+    transform: translate(var(--pgx), var(--pgy));
+  }
+
+  .hm-seal,
+  .hm-pulse {
+    top: 42%;
+  }
+
+  .hm-foot {
+    top: calc(42% + var(--hm-seal) * 0.5 + 0.6cqh);
+    width: min(30em, 84cqw);
+  }
+}
+
+/* 矮的画面（手机横屏）：说明收窄成印底下的一小块，不压两边的眼睛 */
+@container (max-height: 520px) and (min-aspect-ratio: 9 / 10) {
+  .hm-foot {
+    top: calc(46% + var(--hm-seal) * 0.47);
+    gap: 3px;
+  }
+
+  .hm-btns {
+    margin-top: 0;
+  }
+}
+
+/* ---------- 睁眼 ---------- */
+
+.hm-veil.opening {
+  animation: hm-out var(--hm-fade) ease-in calc(var(--hm-end) + var(--hm-t)) both;
+}
+
+/* 第一局发牌前底下没有牌桌：不淡掉（淡掉会露出选人页的底色），眼睛睁完直接换成牌桌 */
+.hm-veil.solo.opening {
+  animation: none;
+}
+
+@keyframes hm-out {
+  to {
+    opacity: 0;
+  }
+}
+
+.hm-veil.opening .hm-seal,
+.hm-veil.opening .hm-foot {
+  pointer-events: none;
+}
+
+.hm-veil.opening .hm-foot,
+.hm-veil.opening .hm-hint,
+.hm-veil.opening .hm-head {
+  animation: hm-out 0.22s ease-out var(--hm-t) both;
+}
+
+.hm-veil.opening .hm-eye {
+  animation:
+    hm-open var(--hm-blink) cubic-bezier(0.3, 0.9, 0.4, 1) calc(var(--d) + var(--hm-t)) both,
+    hm-lit calc(var(--hm-blink) * 1.6) ease-out calc(var(--d) + var(--hm-t)) both;
+}
+
+/* 掀开：先猛地睁大一点，再落回来 */
+@keyframes hm-open {
+  0% {
+    --hm-k: -0.7895;
+  }
+  62% {
+    --hm-k: 1.14;
+  }
+  100% {
+    --hm-k: 1;
+  }
+}
+
+/* 睁开的眼睛亮起来：远的那些也不再淡，周围一圈紫光 */
+@keyframes hm-lit {
+  0% {
+    filter: drop-shadow(0 0 0 rgba(180, 140, 255, 0));
+  }
+  45% {
+    opacity: 1;
+    filter: drop-shadow(0 0 calc(var(--w) * 0.22) rgba(196, 160, 255, 0.95));
+  }
+  100% {
+    opacity: 1;
+    filter: drop-shadow(0 0 calc(var(--w) * 0.1) rgba(180, 140, 255, 0.7));
+  }
+}
+
+.hm-veil.opening .hm-eye svg {
+  animation-play-state: paused;
+}
+
+.hm-veil.opening .hm-lash {
+  animation: hm-out calc(var(--hm-blink) * 0.4) ease-out calc(var(--d) + var(--hm-t)) both;
+}
+
+.hm-veil.opening .hm-pulse {
+  animation: hm-pulse 1.05s cubic-bezier(0.2, 0.7, 0.3, 1) var(--hm-t) both;
+}
+
+@keyframes hm-pulse {
+  0% {
+    opacity: 0.9;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(5.2);
+  }
+}
+
+.hm-veil.opening .hm-seal::before {
+  animation: hm-ring 0.9s ease-out var(--hm-t) both;
+}
+
+@keyframes hm-ring {
+  0% {
+    border-color: #fff;
+    box-shadow:
+      0 0 calc(var(--hm-seal) * 0.3) rgba(214, 186, 255, 0.95),
+      inset 0 0 calc(var(--hm-seal) * 0.24) rgba(214, 186, 255, 0.6);
+  }
+  100% {
+    border-color: var(--hm-gold);
+    box-shadow:
+      0 0 calc(var(--hm-seal) * 0.14) rgba(180, 140, 255, 0.6),
+      inset 0 0 calc(var(--hm-seal) * 0.12) rgba(180, 140, 255, 0.3);
+  }
+}
+
+.hm-veil.opening .hm-word {
+  animation: hm-word 0.9s ease-out var(--hm-t) both;
+}
+
+@keyframes hm-word {
+  0% {
+    transform: scale(1);
+  }
+  22% {
+    transform: scale(1.09);
+    color: #fff;
+    text-shadow:
+      0 0 calc(var(--hm-seal) * 0.14) rgba(214, 186, 255, 1),
+      0 2px 0 rgba(8, 4, 20, 0.7);
+  }
+  100% {
+    transform: scale(1.03);
+    color: #fff8e2;
+    text-shadow:
+      0 0 calc(var(--hm-seal) * 0.1) rgba(196, 160, 255, 0.85),
+      0 2px 0 rgba(8, 4, 20, 0.7);
+  }
+}
+
+/* ---------- 电脑的霞请神：盖在牌桌上放一遍，淡一些，不挡点击 ---------- */
+
+.hm-veil.auto {
+  z-index: auto;
+  pointer-events: none;
+  background: radial-gradient(ellipse 72% 64% at 50% 46%, rgba(54, 32, 96, 0.62), rgba(18, 10, 38, 0.74) 60%, rgba(6, 4, 14, 0.8));
+  animation: hm-auto calc(var(--hm-total) + var(--hm-t)) linear both;
+}
+
+@keyframes hm-auto {
+  0% {
+    opacity: 0;
+  }
+  10%,
+  84% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.hm-veil.auto .hm-seal {
+  cursor: default;
+}
+
+/* 不要动画的人：眼睛一起睁开，不荡圈、不起伏 */
+@media (prefers-reduced-motion: reduce) {
+  .hm-haze,
+  .hm-eye svg,
+  .hm-seal::after,
+  .hm-hint {
+    animation: none;
+  }
+
+  .hm-eye {
+    --d: 0.1s;
+  }
+
+  .hm-veil.opening .hm-pulse {
+    animation: none;
+  }
+}
