@@ -45,6 +45,7 @@ import { awaiSkyHtml } from './awaiSky';
 import { sawayaBarHtml, sawayaPickHtml } from './sawayaBar';
 import { seikoFishHtml } from './seikoFish';
 import { gbPickHtml, gbSwitchHtml } from './gbPick';
+import { bindGbWheel, gbWheelHtml } from './gbWheel';
 import { takamiVineHtml } from './takamiVine';
 import { shizunoHaloHtml } from './shizunoHalo';
 import { toyoneFudaHtml } from './toyoneFuda';
@@ -52,7 +53,7 @@ import { Lily2D } from './lily2d';
 import { AISLINN_DROP, aislinnDrawsLeft, aislinnPlan, aislinnSketch } from '../abilities/aislinn';
 import { satohaBlade, satohaCut, satohaDistance, satohaRenchanDealer, satohaScouts, satohaSheathed } from '../abilities/satoha';
 import { bladeHtml, iaiSlash, zanFx, IAI_DRAWN, IAI_PUSH_MS, IAI_SLASH_ALL_MS, IAI_WINDUP_MS, IAI_ZAN_ALL_MS } from './iai';
-import { type HuiyuCard, huiyuAlts, huiyuBar, huiyuCard, huiyuCards, huiyuMissedRon, huiyuReady, huiyuWinGb } from '../abilities/huiyu';
+import { huiyuAlts, huiyuBar, huiyuCard, huiyuCards, huiyuMissedRon, huiyuReady, huiyuWinGb } from '../abilities/huiyu';
 import { playGlitch, playRebuild, playShatter } from './sketchFx';
 import { playNetWipe } from './netFx';
 import { kuroLost } from '../abilities/kuro';
@@ -403,6 +404,11 @@ export class App {
     this.root = root;
     this.faceFx = new FaceFx(root, () => this.settings.faceFx);
     root.addEventListener('click', (e) => this.onClick(e));
+    // 郝慧宇配牌后选番种的滚轮：转到哪一行就选哪个（不重画画面，转起来有动画）
+    bindGbWheel(root, (id) => {
+      this.pdPicks?.clear();
+      this.pdPicks?.add(id);
+    });
     this.initLens();
     this.initCurve();
     root.addEventListener('mouseover', (e) => {
@@ -3157,17 +3163,6 @@ export class App {
     return true;
   }
 
-  // 番种牌（配牌后三选一）：番种名、示意的 14 张（已有的亮、缺的暗）、还差几张、国标几番 / 日麻几点
-  private gbCardHtml(c: HuiyuCard, on: boolean): string {
-    const tiles = c.tiles.map((k, i) => tileHtml(k * 4 + 1, { size: 'mini', classes: [c.lit[i] ? 'gb-lit' : 'gb-dim'] })).join('');
-    const riichi = c.points ? `日麻约 ${c.points} 点` : '日麻无役';
-    return `<button class="pd-opt gb-card${on ? ' on' : ''}" data-ui="pd" data-pd="${c.key}" data-group="gb">
-      <span class="pd-check">${on ? '✓' : ''}</span>
-      <span class="pd-text"><b>${c.name}</b><span class="gb-tiles">${tiles}</span>
-        <small>还差 ${c.missing} 张 · <em class="gb-fan">国标约 ${c.gb} 番</em> / ${riichi}${c.ronOk ? '' : ' · <em class="gb-noron">荣和无役</em>'}</small></span>
-    </button>`;
-  }
-
   // 番种栏：手牌上面一排小牌（番种牌那 14 张），听牌而且国标够 8 番时盖“成”字印。立直、被封印时变灰。
   // 她没有技能栏：右上角「换番种」点开往上展开候补的番种（gbPick.ts），点一行就换；选完、或者轮到下一个人摸牌就收起来
   private gbBarHtml(): string {
@@ -3176,7 +3171,7 @@ export class App {
     if (!bar) {
       this.gbShown = null;
       this.gbPick = null;
-      return '';
+      return this.gbWheelOn() ? this.gbWheelBar() : '';
     }
     const c = bar.card;
     const prev = this.gbShown;
@@ -3200,6 +3195,20 @@ export class App {
       <div class="gb-head"><b>番种</b><span class="gb-name">${c.name}</span><span>${left}</span>
         <span class="gb-vs"><em>国标约 ${c.gb} 番</em> / ${riichi}${c.ronOk ? '' : ' · <i>荣和无役</i>'}</span>${gbSwitchHtml(open, alts.length > 0)}</div>
       <div class="gb-tiles">${tiles}</div></div>`;
+  }
+
+  // 配牌后选这一局做哪个番种：不弹选技能的那一块，番种栏的位置放一个滚轮（gbWheel.ts）
+  private gbWheelOn(): boolean {
+    const g = this.game;
+    return !!g && g.phase === 'postdeal' && this.chars[this.me]?.id === 'huiyu' && !this.vision && !this.pillow;
+  }
+
+  private gbWheelBar(): string {
+    const g = this.game!;
+    const opts = this.chars[this.me].ability?.postDeal?.(g, this.me) ?? [];
+    if (!opts.length) return '';
+    if (!this.pdPicks) this.pdPicks = new Set(opts.filter((o) => o.picked).map((o) => o.id));
+    return gbWheelHtml(huiyuCards(g, this.me), [...this.pdPicks][0]);
   }
 
   // 结算：她和牌时在日麻点数下面加国标面板，最后一行大字对照“国标 X 番 / 日麻 Y 点”
@@ -5353,6 +5362,8 @@ export class App {
     const opts = (post ? ab?.postDeal?.(g, this.me) : ab?.preDeal?.(g, this.me)) ?? [];
     if (opts.some((o) => o.stepper)) return this.stepperHtml(opts);
     if (!post && opts.some((o) => o.id === 'curve')) return this.curveHtml();
+    // 郝慧宇：选番种的滚轮放在番种栏的位置（gbBarHtml），这里不弹
+    if (post && this.gbWheelOn() && opts.length) return '';
     if (!this.pdPicks) this.pdPicks = new Set(opts.filter((o) => o.picked).map((o) => o.id));
     // 狮子原爽：一样一张大卡片（见 sawayaBar.ts）。牌桌建好以后停在牌桌上方，收成一条时和别人一样（走下面）
     const kamuy = ab?.id === 'sawaya' && !this.vision ? ab.skill?.(g, this.me)?.kamuy : undefined;
@@ -5365,12 +5376,9 @@ export class App {
     const spend = opts.filter((o) => this.pdPicks!.has(o.id)).reduce((sum, o) => sum + (o.cost ?? 0), 0);
     const left = meter ? meter.value - spend : Infinity;
     const unit = meter?.label ?? '能量';
-    const gbCards = post && ab?.id === 'huiyu' ? new Map(huiyuCards(g, this.me).map((c) => [c.key, c])) : null;
     const rows = opts
       .map((o) => {
         const on = this.pdPicks!.has(o.id);
-        const card = gbCards?.get(o.id);
-        if (card) return this.gbCardHtml(card, on);
         const affordable = on || (o.cost ?? 0) <= left;
         const usable = o.enabled && affordable;
         const note = !o.enabled ? (o.note ?? '') : !affordable ? `${unit}不够` : o.cost ? `${unit} -${o.cost}` : '';
