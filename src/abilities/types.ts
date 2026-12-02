@@ -204,10 +204,12 @@ export interface SkillButton {
   label: string;
   note: string;
   enabled: boolean;
-  // 按钮画成一个符号、不写字（由晖子左手的腓尼基字母 𐤄）：界面上的符号 id，label 当提示
+  // 按钮画成一个符号、不写字（由晖子左手的腓尼基字母 𐤄，轮到她打牌时排在立直那一排里，不放技能栏）：界面上的符号 id，label 当提示
   glyph?: string;
   // 能量条（没有就不画）
   meter?: { value: number; max: number; label?: string };
+  // note 里的 {tile} 画成这张牌（天江衣技能栏里的海底牌），不写成「7s」这样的字
+  tile?: TileId;
   // 开启中（按钮高亮）
   active?: boolean;
   // 要选对象的技能（爽的瘟神威给哪一家）：一个对象一个按钮，按下去调 pressSkill(g, seat, id)

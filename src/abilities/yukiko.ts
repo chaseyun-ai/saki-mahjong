@@ -9,7 +9,7 @@ import type { Ability } from './types';
 // 真屋由晖子（有珠山高中，副将）：左手。
 // 原作：一天只能用一次。换左手摸牌时手上浮出腓尼基字母 𐤄（「窗」），这一局自摸，至少满贯
 // （准决赛那一次是立直、自摸、七对子、宝牌 4 的倍满）。不用左手时也很强，常听大牌。
-// - 左手（一场一次，对局中随时按）：按下去以后这一局换左手摸牌，牌型不固定，顺着她自己的手走——
+// - 左手（一场一次，玩家轮到她打牌时按：立直那一排里的 𐤄）：按下去以后这一局换左手摸牌，牌型不固定，顺着她自己的手走——
 //   · 没听牌时每次摸牌有 drawLuck 的概率换成有效进张，带宝牌的进张先挑；
 //     没换成有效进张、摸来的又是没用的牌时，手里宝牌（赤宝牌也算）不到 dora 张就换成宝牌（不碍向听；牌山里没有就从没翻开的王牌里拿）；
 //   · 听牌以后（按下去时已经听牌也一样）第 1、2、3 次摸牌分别有 win 里的概率摸到和了牌
@@ -113,7 +113,7 @@ const aiGoodRound = (g: Game, seat: number): boolean => (g.roundWind >= 1 && g.d
 export const yukikoAbility: Ability = {
   id: 'yukiko',
   name: '左手',
-  description: `一场一次，对局中随时按：这一局换左手摸牌。没听牌时摸牌有 ${pct(YUKIKO.drawLuck)} 是有效进张（先挑宝牌），没用的进张换成宝牌（手里到 ${YUKIKO.dora} 张为止）；听牌以后 ${YUKIKO.win.length} 次摸牌之内自摸（${YUKIKO.win.map(pct).join('、')}）。立直和牌不到满贯时，里宝牌补到满贯。别人还是能抢先和牌。`,
+  description: `一场一次，轮到她打牌时按：这一局换左手摸牌。没听牌时摸牌有 ${pct(YUKIKO.drawLuck)} 是有效进张（先挑宝牌），没用的进张换成宝牌（手里到 ${YUKIKO.dora} 张为止）；听牌以后 ${YUKIKO.win.length} 次摸牌之内自摸（${YUKIKO.win.map(pct).join('、')}）。立直和牌不到满贯时，里宝牌补到满贯。别人还是能抢先和牌。`,
 
   // 电脑：最后一局还没用，开局直接按
   onRoundStart(g, seat) {
@@ -198,7 +198,7 @@ export const yukikoAbility: Ability = {
       return { label: '左手', glyph: 'he', note: tenpai ? '左手：听牌了，几次摸牌之内自摸（立直和牌至少满贯）' : '左手：进张更顺，宝牌往手里来', enabled: false, active: true, meter };
     }
     const can = yukikoCanLeft(g, seat);
-    const note = left <= 0 ? '左手这一场用过了' : can ? `换左手摸牌（一场 ${YUKIKO.uses} 次，什么时候按都行）` : `左手还没用（一场 ${YUKIKO.uses} 次）`;
+    const note = left <= 0 ? '左手这一场用过了' : can ? `换左手摸牌（一场 ${YUKIKO.uses} 次，轮到你打牌时按）` : `左手还没用（一场 ${YUKIKO.uses} 次）`;
     return { label: '左手', glyph: 'he', note, enabled: can, meter };
   },
 
@@ -212,6 +212,12 @@ export const yukikoAbility: Ability = {
 
   badge(g, seat) {
     return stateOf(g, seat).left ? '左手' : null;
+  },
+
+  // 指着头像上的「左手」：这一局换了左手会怎样（谁看都一样，不说听没听牌）
+  badgeTip(g, seat) {
+    if (!stateOf(g, seat).left) return null;
+    return { title: '这一局换了左手', lines: ['进张更顺，宝牌往手里来', '听牌以后几次摸牌之内自摸', '立直和牌至少满贯'] };
   },
 
   insight(g, seat) {

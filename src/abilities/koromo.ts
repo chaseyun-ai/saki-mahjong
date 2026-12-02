@@ -1,6 +1,6 @@
 import type { Game } from '../engine/game';
 import { shanten } from '../engine/shanten';
-import { TileId, doraFromIndicator, kindName, kindOf, toCounts } from '../engine/tiles';
+import { TileId, doraFromIndicator, kindOf, toCounts } from '../engine/tiles';
 import { isDoraTile, kuroLost } from './kuro';
 import { SHIZUNO, shizunoBlocked, shizunoMistOver } from './shizuno';
 import { PRIORITY, type Ability, type DrawRule } from './types';
@@ -470,17 +470,18 @@ export const koromoAbility: Ability = {
 
   skill(g, seat) {
     const st = stateOf(g, seat);
-    const tile = st.kind !== undefined ? kindName(st.kind) : null;
+    // 海底牌在技能栏里画成牌（note 里的 {tile}）；赤五也照实画
+    const tile = st.kind === undefined ? undefined : st.haitei !== undefined && kindOf(st.haitei) === st.kind ? st.haitei : st.kind * 4 + 3;
     const note = st.on
       ? st.haitei === undefined
         ? '海底归你，但你现在听的牌牌山里已经没有了：换一种听法，海底才会变成你的和了牌'
-        : `海底路线：海底是${tile}；牌山剩 ${KOROMO.riichiAt} 张时立直，下一巡一发自摸海底`
+        : `海底路线：海底是{tile}；牌山剩 ${KOROMO.riichiAt} 张时立直，下一巡一发自摸海底`
       : st.route
-        ? `海底被错开了${tile ? `（原来是${tile}）` : ''}，等最后一张再轮到你`
+        ? `海底被错开了${tile !== undefined ? '（原来是{tile}）' : ''}，等最后一张再轮到你`
         : st.fogged
           ? '雾遮住了海底'
           : `潮起潮落：进张效率 +${pct(koromoTonight(g, seat, KOROMO.tide))}（先给宝牌）；一向听以内鸣一手能听牌、又能摸到海底时就是海底挪移`;
-    return { label: '', note, enabled: false, active: !!st.on };
+    return { label: '', note, enabled: false, active: !!st.on, tile: note.includes('{tile}') ? tile : undefined };
   },
 
   insight(g, seat) {
