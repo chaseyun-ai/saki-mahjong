@@ -1331,3 +1331,85 @@ export function paintGrapes(x: Ctx, v: View, k: number, sec: number, layer: HTML
     x.restore();
   }
 }
+
+// 牌河里第一张化成的那道光：从牌那里（box：牌在页面上的框）往上散开的几道白光，k 是这一段走了多少
+export function paintBeam(x: Ctx, v: View, box: { x: number; y: number; w: number; h: number }, k: number, sec: number, A: Art): void {
+  if (k <= 0 || k >= 1) return;
+  const cx = box.x + box.w / 2;
+  const base = box.y + box.h * 0.92;
+  const up = smooth(k / 0.2); // 光往上冲
+  const thin = smooth((k - 0.48) / 0.4); // 后半段收窄
+  const fade = (1 - smooth((k - 0.68) / 0.32)) * smooth(k / 0.06); // 刚冒头的那一两帧还没冲起来，先不亮
+  const top = base - (base + v.h * 0.15) * up;
+  const fan = lerp(5, 1, thin); // 上面比脚下宽几倍
+  const bw = box.w * lerp(1.1, 0.55, thin);
+  // 整道光往左偏一点；牌贴着画面左边（竖屏）就往右偏，不然光散到画面外面去了
+  const lean = box.w * up * (cx < v.w * 0.2 ? 0.9 : -0.25);
+  x.save();
+  // 底下垫一片淡淡的青：亮的水面上衬得出白光
+  const body = (alpha: string, wide: number): void => {
+    const g = x.createLinearGradient(0, base, 0, top);
+    g.addColorStop(0, alpha);
+    g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    x.fillStyle = g;
+    x.beginPath();
+    x.moveTo(cx - (bw / 2) * wide, base);
+    x.lineTo(cx + (bw / 2) * wide, base);
+    x.lineTo(cx + lean + (bw / 2) * fan * wide, top);
+    x.lineTo(cx + lean - (bw / 2) * fan * wide, top);
+    x.closePath();
+    x.fill();
+  };
+  body(`rgba(40, 176, 186, ${(0.3 * fade).toFixed(3)})`, 1.16);
+  body(`rgba(255, 255, 255, ${(0.5 * fade).toFixed(3)})`, 1);
+  // 光脚下一团白：牌化掉的地方
+  const r = box.w * (1.7 + 0.4 * Math.sin(sec * 9)) * (1 - 0.4 * thin);
+  x.globalAlpha = fade;
+  x.drawImage(A.white, cx - r, base - box.h * 0.45 - r, r * 2, r * 2);
+  // 一道道光：下面窄、上面散开
+  const n = 11;
+  for (let i = 0; i < n; i++) {
+    const f = i / (n - 1) - 0.5;
+    const wob = Math.sin(sec * 5 + i * 1.9) * 0.04;
+    const x0 = cx + f * bw;
+    const x1 = cx + lean + (f + wob) * bw * fan;
+    const w0 = (bw / n) * 0.7;
+    const w1 = w0 * fan * (0.55 + 0.6 * Math.abs(Math.sin(i * 2.3)));
+    const a = fade * (0.6 + 0.4 * Math.abs(Math.sin(i * 1.7 + sec * 3)));
+    // 最右边那两道带一点绿
+    const tint = i >= n - 2 ? '176, 255, 140' : '255, 255, 255';
+    const g = x.createLinearGradient(0, base, 0, top);
+    g.addColorStop(0, `rgba(${tint}, ${a})`);
+    g.addColorStop(0.6, `rgba(${tint}, ${a * 0.7})`);
+    g.addColorStop(1, `rgba(${tint}, 0)`);
+    x.globalAlpha = 1;
+    x.fillStyle = g;
+    x.beginPath();
+    x.moveTo(x0 - w0 / 2, base);
+    x.lineTo(x0 + w0 / 2, base);
+    x.lineTo(x1 + w1 / 2, top);
+    x.lineTo(x1 - w1 / 2, top);
+    x.closePath();
+    x.fill();
+    // 光的边上压一道青：看得出一道一道
+    const e = x.createLinearGradient(0, base, 0, top);
+    e.addColorStop(0, `rgba(30, 160, 170, ${a * 0.5})`);
+    e.addColorStop(1, 'rgba(30, 160, 170, 0)');
+    x.strokeStyle = e;
+    x.lineWidth = 1.2;
+    x.beginPath();
+    x.moveTo(x0 - w0 / 2, base);
+    x.lineTo(x1 - w1 / 2, top);
+    x.stroke();
+  }
+  // 往上飘的光点
+  for (let i = 0; i < 16; i++) {
+    const ph = (sec * (0.5 + (i % 5) * 0.12) + i * 0.37) % 1;
+    const px = cx + lean * ph + (((i * 53) % 17) / 17 - 0.5) * bw * lerp(1, fan, ph);
+    const py = base - ph * (base - top) * 0.8;
+    const pr = box.w * 0.14 * (1 - ph * 0.5);
+    x.globalAlpha = fade * up * Math.sin(Math.PI * ph);
+    x.drawImage(A.white, px - pr, py - pr, pr * 2, pr * 2);
+  }
+  x.restore();
+}

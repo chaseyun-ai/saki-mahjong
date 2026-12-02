@@ -3,25 +3,24 @@ import { type Kind, type TileId, kindOf } from '../engine/tiles';
 
 // 涉谷尧深「收获时期」的演出，照原作动画那一段的分镜：
 //   1. 南 3 局打完的牌桌先不收：桌面泛出荧光，亮成一片发白的水色
-//   2. 她牌河里的第一张（这一局种下的那张）亮一下，慢慢陷进桌面；牌河里其余的一张接一张陷下去；桌面把它们喝下去，一圈光荡开
+//   2. 她牌河里的牌：其余的暗下去，只有第一张（这一局种下的那张）亮着；第一张化成一道往上的光；
+//      其余的一起变成发白的影子，慢慢缩小、消失
 //   3. 全屏的画面盖上来（底下这时才收桌、发南 4 局的牌）：水面荡开涟漪，冒出一根卷着的芽，扭着长粗，迎面长过来，树皮占满画面
 //   4. 枝叶从屏幕四面八方长进来，长成一片树冠
 //   5. 树冠：枝上抽出花穗，鼓成一串串青果，熟成透亮的绿提
 //   6. 绿提的特写：她的手牌斜着一排滑进来（收回来的牌在最前面），停一下，直接切到摊开的一排给四家看
 //   7. 那一排收回她手里，画面淡掉，桌面褪回原色，牌局接着打
 // 这里只算时间表、收回哪几张、那一排怎么排（都是纯计算）；
-// 画在 harvestArt.ts（水面、芽、树冠、绿提）和 harvestCut.ts（那一层：手牌、跳过；2D 牌河里陷下去的牌也在那里）；
-// 3D、2.5D 的桌布泛光、陷进桌面的牌在 ui3d/harvestFx.ts。
+// 画在 harvestArt.ts（水面、芽、树冠、绿提）和 harvestCut.ts（那一层：手牌、跳过；第一张化成的那道光、2D 牌河里的牌也在那里）；
+// 3D、2.5D 的桌布泛光、牌河里变暗变白的牌在 ui3d/harvestFx.ts。
 
 // 各段多少毫秒
 export const HARVEST_CUT = {
   tint: 900, // 桌面泛出荧光
-  firstGlow: 520, // 牌河里第一张先亮一下
-  firstSink: 1150, // 第一张陷进桌面
-  sinkGap: 140, // 其余的一张接一张，隔这么久；牌河里牌多就挤一挤，都在 sinkSpread 之内开始
-  sinkSpread: 1400,
-  sink: 760, // 其余的每张陷多久
-  swallow: 650, // 桌面喝下去：一圈光从她的牌河荡开；全屏那一层这时盖上来
+  dim: 650, // 牌河里其余的牌暗下去，第一张亮着（桌面泛光的后一小半就开始）
+  beam: 1250, // 第一张化成一道往上的光
+  sow: 1500, // 其余的一起变白，慢慢缩小、消失（在光收尾时就开始）
+  cover: 500, // 全屏那一层盖上来（其余的快没了就开始）
   sprout: 1400, // 涟漪、抽芽、扭着长粗
   wipe: 420, // 粗藤迎面长过来，树皮占满画面
   grow: 1500, // 枝叶从四面八方长进来，长成树冠
@@ -46,9 +45,10 @@ export type Span = [number, number];
 export interface HarvestTimes {
   full: boolean; // 从南 3 局收场的牌桌演起（不是短的）
   tint: Span; // 牌桌泛光
-  glow: Span; // 牌河里第一张亮一下
-  sinks: Span[]; // 牌河里每张陷进去的那一段（按打出的顺序）
-  swallow: Span; // 桌面喝下去
+  river: number; // 她牌河里有几张牌在演（第一张化成光，其余的变白消失）
+  dim: Span; // 其余的暗下去，第一张亮着
+  beam: Span; // 第一张化成一道光
+  sow: Span; // 其余的变白，慢慢消失
   cover: Span; // 全屏那一层盖上来；盖严的那一刻底下收桌、发下一局的牌
   sprout: Span;
   wipe: Span;
@@ -62,7 +62,7 @@ export interface HarvestTimes {
   total: number;
 }
 
-// river：她牌河里有几张要陷下去（只有从南 3 局收场演起的那种才用得上）；short：发完牌才放的短的；
+// river：她牌河里有几张牌（只有从南 3 局收场演起的那种才用得上）；short：发完牌才放的短的；
 // still：减少动态效果，盖上来以后直接定在摊开的那一幕
 export function harvestTimes(river: number, opts: { short?: boolean; still?: boolean } = {}): HarvestTimes {
   const C = HARVEST_CUT;
@@ -74,7 +74,7 @@ export function harvestTimes(river: number, opts: { short?: boolean; still?: boo
     const cover: Span = [len.tint * 0.5, len.tint];
     const start = len.tint * (2 / 3);
     const none: Span = [start, start];
-    const base = { full, tint, glow: none, sinks: [] as Span[], swallow: none, cover, sprout: none, wipe: none, grow: none };
+    const base = { full, tint, river: 0, dim: none, beam: none, sow: none, cover, sprout: none, wipe: none, grow: none };
     if (opts.still) {
       const reveal: Span = [start, start + HARVEST_STILL.reveal];
       const out: Span = [reveal[1], reveal[1] + HARVEST_STILL.out];
@@ -88,22 +88,24 @@ export function harvestTimes(river: number, opts: { short?: boolean; still?: boo
     return { ...base, canopy, ripe: canopy[0] + S.canopy * HARVEST_RIPE, sweep, pose, reveal, out, total: out[1] };
   }
   const n = Math.max(0, Math.floor(river));
+  // 牌河里没有牌：桌面泛完光就盖上来；只有一张：没有「其余的」那一段
   let end = tint[1];
-  let glow: Span = [end, end];
-  const sinks: Span[] = [];
+  let dim: Span = [end, end];
+  let beam: Span = [end, end];
+  let sow: Span = [end, end];
   if (n > 0) {
-    const g0 = tint[1] * 0.7;
-    glow = [g0, g0 + C.firstGlow];
-    sinks.push([glow[1], glow[1] + C.firstSink]);
-    const gap = Math.min(C.sinkGap, C.sinkSpread / Math.max(1, n - 2));
-    for (let i = 1; i < n; i++) {
-      const at = glow[1] + C.firstSink * 0.75 + (i - 1) * gap;
-      sinks.push([at, at + C.sink]);
+    const d0 = tint[1] * 0.6;
+    dim = [d0, d0 + C.dim];
+    beam = [dim[1], dim[1] + C.beam];
+    end = beam[1] - C.beam * 0.25;
+    sow = [end, end];
+    if (n > 1) {
+      const s0 = beam[0] + C.beam * 0.8;
+      sow = [s0, s0 + C.sow];
+      end = sow[1] - C.cover * 0.4;
     }
-    end = Math.max(...sinks.map((s) => s[1]));
   }
-  const swallow: Span = [end, end + C.swallow];
-  const cover: Span = [end + 100, end + C.swallow - 50];
+  const cover: Span = [end, end + C.cover];
   const sprout: Span = [cover[1] - 100, cover[1] - 100 + C.sprout];
   const wipe: Span = [sprout[1], sprout[1] + C.wipe];
   const grow: Span = [wipe[1], wipe[1] + C.grow];
@@ -112,7 +114,7 @@ export function harvestTimes(river: number, opts: { short?: boolean; still?: boo
   const pose: Span = [sweep[1], sweep[1] + C.pose];
   const reveal: Span = [pose[1], pose[1] + C.reveal];
   const out: Span = [reveal[1], reveal[1] + C.out];
-  return { full, tint, glow, sinks, swallow, cover, sprout, wipe, grow, canopy, ripe: canopy[0] + C.canopy * HARVEST_RIPE, sweep, pose, reveal, out, total: out[1] };
+  return { full, tint, river: n, dim, beam, sow, cover, sprout, wipe, grow, canopy, ripe: canopy[0] + C.canopy * HARVEST_RIPE, sweep, pose, reveal, out, total: out[1] };
 }
 
 // 走到这一段的多少（0–1）
@@ -121,19 +123,45 @@ export function spanT(s: Span, t: number): number {
   return Math.min(1, Math.max(0, (t - s[0]) / (s[1] - s[0])));
 }
 
+// 牌河里的一张牌这时候什么样（2D 的牌、3D 的替身都照这个画）
+export interface HarvestTileLook {
+  dark: number; // 暗下去多少
+  lit: number; // 第一张亮着多少（嫩绿的光）
+  white: number; // 变成白影多少
+  halo: number; // 白影外面那一圈青色的光
+  scale: number; // 缩到多大
+  alpha: number; // 还剩多少（0 就是没了）
+}
+
+const ease = (k: number): number => {
+  const c = Math.min(1, Math.max(0, k));
+  return c * c * (3 - 2 * c);
+};
+
+// 牌河里第 i 张（0 是第一张）在第 ms 毫秒：第一张亮着、化成光（变白、缩掉，光画在 harvestCut.ts）；
+// 其余的先暗下去，再一起变白，慢慢缩小、消失
+export function harvestTileLook(t: HarvestTimes, i: number, ms: number): HarvestTileLook {
+  const dk = ease(spanT(t.dim, ms));
+  if (i === 0) {
+    const bk = spanT(t.beam, ms);
+    const gone = ease((bk - 0.12) / 0.2);
+    return { dark: 0, lit: dk * (0.75 + 0.25 * Math.sin(ms / 90)) * (1 - gone), white: ease(bk / 0.14), halo: 0, scale: 1 - 0.25 * gone, alpha: 1 - gone };
+  }
+  const sk = spanT(t.sow, ms);
+  const white = ease((sk - 0.04) / 0.14);
+  const fade = ease((sk - 0.4) / 0.6);
+  return { dark: 0.85 * dk * (1 - white), lit: 0, white, halo: white * (1 - fade), scale: 1 - 0.6 * ease((sk - 0.22) / 0.78), alpha: 1 - fade };
+}
+
 // 配音、音效跟着走的那几下（时间、哪一下）
-export type HarvestCue = 'tint' | 'first' | 'sink' | 'swallow' | 'sprout' | 'wipe' | 'grow' | 'bloom' | 'fruit' | 'sweep' | 'reveal' | 'out';
+export type HarvestCue = 'tint' | 'beam' | 'sow' | 'sprout' | 'wipe' | 'grow' | 'bloom' | 'fruit' | 'sweep' | 'reveal' | 'out';
 
 export function harvestCues(t: HarvestTimes): { at: number; cue: HarvestCue }[] {
   const out: { at: number; cue: HarvestCue }[] = [{ at: t.tint[0], cue: 'tint' }];
   if (t.full) {
-    // 牌河里牌多的时候不是每张都响：最多响六七下
-    const every = Math.max(1, Math.ceil((t.sinks.length - 1) / 6));
-    t.sinks.forEach((s, i) => {
-      if (i === 0) out.push({ at: s[0], cue: 'first' });
-      else if ((i - 1) % every === 0) out.push({ at: s[0], cue: 'sink' });
-    });
-    out.push({ at: t.swallow[0], cue: 'swallow' }, { at: t.sprout[0], cue: 'sprout' }, { at: t.wipe[0], cue: 'wipe' }, { at: t.grow[0], cue: 'grow' });
+    if (t.beam[1] > t.beam[0]) out.push({ at: t.beam[0], cue: 'beam' });
+    if (t.sow[1] > t.sow[0]) out.push({ at: t.sow[0], cue: 'sow' });
+    out.push({ at: t.sprout[0], cue: 'sprout' }, { at: t.wipe[0], cue: 'wipe' }, { at: t.grow[0], cue: 'grow' });
   }
   if (t.canopy[1] > t.canopy[0]) out.push({ at: t.canopy[0], cue: 'bloom' }, { at: t.ripe, cue: 'fruit' });
   if (t.sweep[1] > t.sweep[0]) out.push({ at: t.sweep[0], cue: 'sweep' });

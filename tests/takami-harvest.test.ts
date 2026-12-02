@@ -1,33 +1,29 @@
 import { describe, expect, it } from 'vitest';
 import { HARVEST } from '../src/abilities/takami';
 import { kindOf } from '../src/engine/tiles';
-import { HARVEST_CUT, HARVEST_SHORT, HARVEST_STILL, type Span, harvestCues, harvestFruit, harvestRow, harvestTimes, spanT } from '../src/ui/harvestPlan';
+import { HARVEST_CUT, HARVEST_SHORT, HARVEST_STILL, type Span, harvestCues, harvestFruit, harvestRow, harvestTileLook, harvestTimes, spanT } from '../src/ui/harvestPlan';
 
 const ids = (...kinds: number[]) => kinds.map((k, i) => k * 4 + (i % 4));
 const len = (s: Span) => s[1] - s[0];
 
 describe('涉谷尧深「收获时期」的演出（harvestPlan）', () => {
-  it('时间表：桌面泛光、牌河里第一张亮一下陷进桌面、其余的一张张跟着陷、喝下去、盖上来、抽芽、树皮、枝叶长进来、树冠、手牌滑进来、摊牌、收场', () => {
+  it('时间表：桌面泛光、牌河里其余的暗下去、第一张化成光、其余的一起变白消失、盖上来、抽芽、树皮、枝叶长进来、树冠、手牌滑进来、摊牌、收场', () => {
     const t = harvestTimes(9);
     expect(t.full).toBe(true);
+    expect(t.river).toBe(9);
     expect(t.tint[0]).toBe(0);
-    // 桌面快亮好了第一张才亮，亮完接着陷
-    expect(t.glow[0]).toBeGreaterThan(t.tint[0]);
-    expect(t.glow[0]).toBeLessThan(t.tint[1]);
-    expect(t.sinks).toHaveLength(9);
-    expect(t.sinks[0][0]).toBe(t.glow[1]);
-    expect(len(t.sinks[0])).toBe(HARVEST_CUT.firstSink);
-    // 其余的在第一张陷到一大半时开始，一张接一张，隔得一样久；最后一张陷完桌面才喝下去
-    expect(t.sinks[1][0]).toBeGreaterThan(t.sinks[0][0]);
-    expect(t.sinks[1][0]).toBeLessThan(t.sinks[0][1]);
-    for (let i = 2; i < t.sinks.length; i++) {
-      expect(len(t.sinks[i])).toBe(HARVEST_CUT.sink);
-      expect(t.sinks[i][0] - t.sinks[i - 1][0]).toBeCloseTo(HARVEST_CUT.sinkGap, 6);
-    }
-    expect(t.swallow[0]).toBe(Math.max(...t.sinks.map((s) => s[1])));
-    // 全屏那一层等牌都陷下去了才盖上来，盖严以前芽还没冒
-    expect(t.cover[0]).toBeGreaterThan(t.swallow[0]);
-    expect(t.cover[1]).toBeLessThanOrEqual(t.swallow[1]);
+    // 桌面快亮好了其余的才暗下去；暗好了第一张化成光；光快收了其余的才变白
+    expect(t.dim[0]).toBeGreaterThan(t.tint[0]);
+    expect(t.dim[0]).toBeLessThan(t.tint[1]);
+    expect(len(t.dim)).toBe(HARVEST_CUT.dim);
+    expect(t.beam[0]).toBe(t.dim[1]);
+    expect(len(t.beam)).toBe(HARVEST_CUT.beam);
+    expect(t.sow[0]).toBeGreaterThan(t.beam[0] + len(t.beam) / 2);
+    expect(t.sow[0]).toBeLessThan(t.beam[1]);
+    expect(len(t.sow)).toBe(HARVEST_CUT.sow);
+    // 全屏那一层等其余的快没了才盖上来，盖严以前芽还没冒
+    expect(t.cover[0]).toBeGreaterThan(t.sow[0] + len(t.sow) * 0.8);
+    expect(t.cover[1]).toBeGreaterThan(t.sow[1]);
     expect(t.sprout[0]).toBeGreaterThan(t.cover[0]);
     expect(t.sprout[0]).toBeLessThanOrEqual(t.cover[1]);
     // 后面一个镜头接一个镜头，中间没有空档
@@ -42,25 +38,62 @@ describe('涉谷尧深「收获时期」的演出（harvestPlan）', () => {
     expect(len(t.reveal)).toBeGreaterThanOrEqual(2000);
   });
 
-  it('牌河里牌多：挤一挤，都在一秒半之内开始陷；牌多牌少整段差不到两秒半，最长不到十四秒', () => {
+  it('牌河里牌多牌少一样长，不到十三秒；只有一张没有「其余的」那一段；牌河是空的直接盖上来', () => {
     const many = harvestTimes(24);
-    expect(many.sinks).toHaveLength(24);
-    const starts = many.sinks.slice(1).map((s) => s[0]);
-    expect(starts[starts.length - 1] - starts[0]).toBeLessThanOrEqual(HARVEST_CUT.sinkSpread + 1e-6);
-    for (let i = 1; i < starts.length; i++) expect(starts[i]).toBeGreaterThan(starts[i - 1]);
-    expect(many.total).toBeLessThan(14000);
-    expect(many.total - harvestTimes(1).total).toBeLessThan(2500);
-    // 只有一张：亮一下、陷下去，陷完就喝
+    expect(many.river).toBe(24);
+    expect(many.total).toBe(harvestTimes(2).total);
+    expect(many.total).toBeLessThan(13000);
+    // 只有一张：化成光，光快收了就盖上来
     const one = harvestTimes(1);
-    expect(one.sinks).toHaveLength(1);
-    expect(one.swallow[0]).toBe(one.sinks[0][1]);
-    // 牌河是空的（第一张就被鸣走了）：桌面亮好了直接喝下去、盖上来
+    expect(len(one.beam)).toBe(HARVEST_CUT.beam);
+    expect(len(one.sow)).toBe(0);
+    expect(one.cover[0]).toBeGreaterThan(one.beam[0]);
+    expect(one.cover[0]).toBeLessThan(one.beam[1]);
+    expect(one.total).toBeLessThan(many.total);
+    // 牌河是空的（第一张就被鸣走了）：桌面亮好了直接盖上来
     const none = harvestTimes(0);
     expect(none.full).toBe(true);
-    expect(none.sinks).toHaveLength(0);
-    expect(len(none.glow)).toBe(0);
-    expect(none.swallow[0]).toBe(none.tint[1]);
+    expect(none.river).toBe(0);
+    for (const s of [none.dim, none.beam, none.sow]) expect(len(s)).toBe(0);
+    expect(none.cover[0]).toBe(none.tint[1]);
     expect(len(none.grow)).toBeGreaterThan(0);
+  });
+
+  it('牌河里的牌什么样：第一张亮着、变白、缩掉；其余的先暗下去，再一起变白，慢慢缩小、消失', () => {
+    const t = harvestTimes(8);
+    const mid = (s: Span, k: number) => s[0] + (s[1] - s[0]) * k;
+    // 开演前都是原样
+    for (const i of [0, 1, 7]) expect(harvestTileLook(t, i, 0)).toMatchObject({ dark: 0, white: 0, halo: 0, scale: 1, alpha: 1 });
+    // 暗下去以后：第一张亮着不暗，其余的暗着、还没变白
+    const dimmed = t.dim[1];
+    expect(harvestTileLook(t, 0, dimmed).dark).toBe(0);
+    expect(harvestTileLook(t, 0, dimmed).lit).toBeGreaterThan(0.4);
+    expect(harvestTileLook(t, 3, dimmed)).toMatchObject({ lit: 0, white: 0, scale: 1, alpha: 1 });
+    expect(harvestTileLook(t, 3, dimmed).dark).toBeGreaterThan(0.5);
+    // 光冲起来：第一张先变白，很快就没了；其余的这时还暗着
+    expect(harvestTileLook(t, 0, mid(t.beam, 0.14)).white).toBe(1);
+    expect(harvestTileLook(t, 0, mid(t.beam, 0.4)).alpha).toBe(0);
+    expect(harvestTileLook(t, 3, mid(t.beam, 0.4)).dark).toBeGreaterThan(0.5);
+    // 其余的一起变（每一张都一样），先变白再慢慢缩小、变淡
+    for (const k of [0.1, 0.3, 0.6, 0.9]) expect(harvestTileLook(t, 7, mid(t.sow, k))).toEqual(harvestTileLook(t, 1, mid(t.sow, k)));
+    const early = harvestTileLook(t, 2, mid(t.sow, 0.2));
+    expect(early.white).toBe(1);
+    expect(early.dark).toBe(0);
+    expect(early.alpha).toBe(1);
+    expect(early.halo).toBe(1);
+    const late = harvestTileLook(t, 2, mid(t.sow, 0.8));
+    expect(late.alpha).toBeGreaterThan(0);
+    expect(late.alpha).toBeLessThan(0.5);
+    expect(late.scale).toBeLessThan(0.7);
+    expect(harvestTileLook(t, 2, t.sow[1]).alpha).toBe(0);
+    // 越往后越小、越淡
+    let prev = harvestTileLook(t, 2, t.sow[0]);
+    for (let k = 0.05; k <= 1; k += 0.05) {
+      const now = harvestTileLook(t, 2, mid(t.sow, k));
+      expect(now.alpha).toBeLessThanOrEqual(prev.alpha);
+      expect(now.scale).toBeLessThanOrEqual(prev.scale);
+      prev = now;
+    }
   });
 
   it('从树冠起比上一版快 1.2 倍，没有转正那一段', () => {
@@ -77,8 +110,8 @@ describe('涉谷尧深「收获时期」的演出（harvestPlan）', () => {
     const full = harvestTimes(12);
     const short = harvestTimes(12, { short: true });
     expect(short.full).toBe(false);
-    expect(short.sinks).toHaveLength(0);
-    for (const s of [short.glow, short.swallow, short.sprout, short.wipe, short.grow]) expect(len(s)).toBe(0);
+    expect(short.river).toBe(0);
+    for (const s of [short.dim, short.beam, short.sow, short.sprout, short.wipe, short.grow]) expect(len(s)).toBe(0);
     expect(len(short.tint)).toBe(HARVEST_SHORT.tint);
     expect(short.cover[1]).toBe(short.tint[1]);
     expect(len(short.canopy)).toBe(HARVEST_SHORT.canopy);
@@ -94,22 +127,21 @@ describe('涉谷尧深「收获时期」的演出（harvestPlan）', () => {
   it('减少动态效果：盖上来以后只定住摊牌那一幕', () => {
     const t = harvestTimes(6, { still: true });
     expect(t.full).toBe(false);
-    expect(t.sinks).toHaveLength(0);
-    for (const s of [t.glow, t.swallow, t.sprout, t.wipe, t.grow, t.canopy, t.sweep, t.pose]) expect(len(s)).toBe(0);
+    expect(t.river).toBe(0);
+    for (const s of [t.dim, t.beam, t.sow, t.sprout, t.wipe, t.grow, t.canopy, t.sweep, t.pose]) expect(len(s)).toBe(0);
     expect(len(t.reveal)).toBe(HARVEST_STILL.reveal);
     expect(t.reveal[0]).toBeLessThan(t.cover[1]);
     expect(t.total).toBe(t.reveal[1] + HARVEST_STILL.out);
     expect(harvestCues(t).map((c) => c.cue)).toEqual(['tint', 'reveal', 'out']);
   });
 
-  it('音效跟着镜头走：第一张陷下去一下，其余的最多响六七下，后面一个镜头一下', () => {
+  it('音效跟着镜头走：第一张化成光一下，其余的变白一下，后面一个镜头一下', () => {
     const cues = harvestCues(harvestTimes(3));
-    expect(cues.map((c) => c.cue)).toEqual(['tint', 'first', 'sink', 'sink', 'swallow', 'sprout', 'wipe', 'grow', 'bloom', 'fruit', 'sweep', 'reveal', 'out']);
+    expect(cues.map((c) => c.cue)).toEqual(['tint', 'beam', 'sow', 'sprout', 'wipe', 'grow', 'bloom', 'fruit', 'sweep', 'reveal', 'out']);
     for (let i = 1; i < cues.length; i++) expect(cues[i].at).toBeGreaterThanOrEqual(cues[i - 1].at);
-    const many = harvestCues(harvestTimes(24)).filter((c) => c.cue === 'sink');
-    expect(many.length).toBeGreaterThanOrEqual(5);
-    expect(many.length).toBeLessThanOrEqual(7);
-    expect(harvestCues(harvestTimes(0)).map((c) => c.cue)).toEqual(['tint', 'swallow', 'sprout', 'wipe', 'grow', 'bloom', 'fruit', 'sweep', 'reveal', 'out']);
+    expect(harvestCues(harvestTimes(24)).map((c) => c.cue)).toEqual(cues.map((c) => c.cue));
+    expect(harvestCues(harvestTimes(1)).map((c) => c.cue)).toEqual(['tint', 'beam', 'sprout', 'wipe', 'grow', 'bloom', 'fruit', 'sweep', 'reveal', 'out']);
+    expect(harvestCues(harvestTimes(0)).map((c) => c.cue)).toEqual(['tint', 'sprout', 'wipe', 'grow', 'bloom', 'fruit', 'sweep', 'reveal', 'out']);
     expect(harvestCues(harvestTimes(3, { short: true })).map((c) => c.cue)).toEqual(['tint', 'bloom', 'fruit', 'sweep', 'reveal', 'out']);
   });
 

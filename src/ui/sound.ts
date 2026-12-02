@@ -737,11 +737,11 @@ export function playEyesOpen(k: { n: number; first: number; step: number; blink:
 }
 
 // 涉谷尧深「收获时期」（harvestCut.ts）每个镜头的一下（都是合成的）：tint 桌面泛光（一个慢慢亮起来的和弦），
-// first 牌河里第一张陷进桌面、sink 其余的一张张陷下去（往下滑的一声「咕」，带一点沙沙的碎声），swallow 桌面喝下去（一声低低的回响），
+// beam 牌河里第一张化成一道光（往上拔的一声，带一层细细的亮），sow 其余的变白、慢慢消失（一串往下的「咕」，底下一声低低的回响），
 // sprout 抽芽（往上挑的一声），wipe 粗藤迎面长过来（一阵由低到高的风），grow 枝叶从四面八方长进来（几阵沙沙的枝叶声，垫一个和弦），
 // bloom 抽穗（几声风铃似的高音），fruit 熟成绿提（一串轻轻的「啵」），
 // sweep 手牌滑进来（一阵风，几下牌碰牌的「嗒」），reveal 摊牌（一个暖暖的和弦），out 收回去
-export function playHarvest(cue: 'tint' | 'first' | 'sink' | 'swallow' | 'sprout' | 'wipe' | 'grow' | 'bloom' | 'fruit' | 'sweep' | 'reveal' | 'out'): void {
+export function playHarvest(cue: 'tint' | 'beam' | 'sow' | 'sprout' | 'wipe' | 'grow' | 'bloom' | 'fruit' | 'sweep' | 'reveal' | 'out'): void {
   const a = audio();
   if (!a) return;
   const now = a.currentTime;
@@ -749,15 +749,16 @@ export function playHarvest(cue: 'tint' | 'first' | 'sink' | 'swallow' | 'sprout
     for (const [f, vol, at] of [[523.25, 0.05, 0], [783.99, 0.04, 0.14], [1046.5, 0.028, 0.28]] as const) pad(a, f, now + at, 1.8, vol);
     return;
   }
-  if (cue === 'first' || cue === 'sink') {
-    const k = cue === 'first' ? 1 : 0.5;
-    glide(a, now + (cue === 'first' ? 0.25 : 0), 460 + Math.random() * 90, 150, 0.42, 0.16 * k);
-    noiseHit(a, now, 0.45, 0.05 * k, 'bandpass', 1900, 420, 1.3);
+  if (cue === 'beam') {
+    glide(a, now, 392, 1568, 0.7, 0.09);
+    noiseHit(a, now + 0.05, 0.9, 0.035, 'highpass', 5200, 7400, 0.7);
+    for (const [f, at] of [[1568, 0.3], [2093, 0.45], [2637, 0.6]] as const) tone(a, f, now + at, 0.9, 0.03, 'sine');
     return;
   }
-  if (cue === 'swallow') {
-    glide(a, now, 120, 62, 1.1, 0.2);
-    pad(a, 659.25, now + 0.05, 1.2, 0.03);
+  if (cue === 'sow') {
+    for (let i = 0; i < 5; i++) glide(a, now + 0.2 + i * 0.09 + Math.random() * 0.03, 520 + Math.random() * 120, 170, 0.3, 0.07);
+    glide(a, now + 0.55, 120, 62, 1.0, 0.16);
+    pad(a, 659.25, now + 0.5, 1.2, 0.025);
     return;
   }
   if (cue === 'sprout') {

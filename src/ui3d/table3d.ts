@@ -592,7 +592,7 @@ export class Table3D {
   private voidSky = 0;
   private voidFull = false;
   // 涉谷尧深的收获时期（harvestFx.ts）：桌布泛出荧光，亮成一片水色；上一局收场的牌桌上，她牌河里的牌（harvestRiver.ids）
-  // 换成能碎掉的替身，一张张陷进桌面。跟着那一层（ui/harvestCut.ts）的时间走
+  // 换成替身：其余的暗下去、第一张化成光、其余的变白消失。跟着那一层（ui/harvestCut.ts）的时间走
   private harvestTint = new HarvestTint();
   private harvestTimes: HarvestTimes | null = null;
   private harvestRiver: { ids: TileId[]; fx: HarvestSeeds } | null = null;
@@ -6123,30 +6123,25 @@ export class Table3D {
     return g.players[seat].discards.filter((d) => !d.called && this.tiles[d.tile]?.group.visible).map((d) => d.tile);
   }
 
-  // 她牌河里有几张牌要陷下去（时间表按这个算）
+  // 她牌河里有几张牌在演（时间表按这个算）
   harvestRiverCount(seat: number): number {
     return this.harvestRiverIds(seat).length;
   }
 
-  // 开演：桌布按 times 亮起来。seat 给了（上一局收场的牌桌还没收）：她牌河里的牌照 times.sinks 一张张陷进桌面
+  // 开演：桌布按 times 亮起来。seat 给了（上一局收场的牌桌还没收）：她牌河里的牌照 times 暗下去、化成光、变白消失
   harvestBegin(times: HarvestTimes, seat: number | null = null): void {
     this.harvestEnd();
     this.harvestTimes = times;
     const t0 = this.tiles[0];
-    const ids = seat === null ? [] : this.harvestRiverIds(seat).slice(0, times.sinks.length);
+    const ids = seat === null ? [] : this.harvestRiverIds(seat).slice(0, times.river);
     if (ids.length && t0) {
       const spots = ids.map((id) => {
         const tl = this.tiles[id];
         return { pos: (tl.target?.pos ?? tl.group.position).clone(), quat: (tl.target?.quat ?? tl.group.quaternion).clone(), face: this.faceGeoms[faceIndex(id)] };
       });
-      // 喝下去的那一圈光从她牌河的中间荡开
-      const origin = spots.reduce((a, p) => a.add(p.pos), new THREE.Vector3()).divideScalar(spots.length);
-      origin.y = 0;
       const body = this.bodyMat as THREE.MeshStandardMaterial | null;
       const back = this.backMat as THREE.MeshStandardMaterial | null;
-      const fx = new HarvestSeeds(
-        spots,
-        {
+      const fx = new HarvestSeeds(spots, {
           body: t0.body.geometry,
           back: t0.back.geometry,
           bodyZ: t0.body.position.z,
@@ -6156,10 +6151,10 @@ export class Table3D {
           backColor: back?.color ?? this.colors.back,
           faceMap: this.faceMat?.map ?? null,
           rough: body?.roughness ?? 0.35,
-          sink: TILE_T * 1.05,
-        },
-        origin,
-      );
+          w: TILE_W,
+          h: TILE_H,
+          thick: TILE_T,
+      });
       this.scene.add(fx.group);
       this.harvestRiver = { ids, fx };
     }
@@ -6170,20 +6165,43 @@ export class Table3D {
   harvestAt(ms: number): void {
     const t = this.harvestTimes;
     if (!t) return;
-    const { tint, pulseR, pulseA } = harvestTintAt(ms, t);
+    this.harvestTint.set(harvestTintAt(ms, t), ms / 1000);
+    this.harvestRiver?.fx.at(ms, t);
+  }
+
+  // 她牌河里第一张在画面上的框（相对牌桌容器的像素）：它化成的那道光从这里往上冲。没有时 null
+  harvestFirstBox(): { x: number; y: number; w: number; h: number } | null {
     const river = this.harvestRiver;
-    this.harvestTint.set(tint, ms / 1000, river?.fx.origin, river ? pulseR : -1, river ? pulseA : 0);
-    river?.fx.at(ms, t);
+    const tl = river && this.tiles[river.ids[0]];
+    if (!tl) return null;
+    const pos = tl.target?.pos ?? tl.group.position;
+    const quat = tl.target?.quat ?? tl.group.quaternion;
+    const cw = this.container.clientWidth;
+    const ch = this.container.clientHeight;
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      const p = new THREE.Vector3((sx * TILE_W) / 2, (sy * TILE_H) / 2, TILE_T / 2).applyQuaternion(quat).add(pos).project(this.camera);
+      const px = ((p.x + 1) / 2) * cw;
+      const py = ((1 - p.y) / 2) * ch;
+      x0 = Math.min(x0, px);
+      y0 = Math.min(y0, py);
+      x1 = Math.max(x1, px);
+      y1 = Math.max(y1, py);
+    }
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   }
 
   // 牌河里已经换成替身的那几张：画的时候不画原来的牌
   private harvestHidden(): THREE.Group[] {
     const river = this.harvestRiver;
     if (!river) return [];
-    return river.ids.filter((_, i) => river.fx.taken(i)).map((id) => this.tiles[id].group).filter((gr) => gr.visible);
+    return river.fx.taken ? river.ids.map((id) => this.tiles[id].group).filter((gr) => gr.visible) : [];
   }
 
-  // 牌桌要收了（那一层盖严以后发下一局的牌）：陷下去的牌、替身都收掉，桌布接着亮
+  // 牌桌要收了（那一层盖严以后发下一局的牌）：替身收掉，桌布接着亮
   private harvestRiverEnd(): void {
     this.harvestRiver?.fx.dispose();
     this.harvestRiver = null;

@@ -1,14 +1,14 @@
 import './harvestCut.css';
-import { type TileId, isRed, kindOf } from '../engine/tiles';
+import type { TileId } from '../engine/tiles';
 import { tileHtml } from './tile';
-import { faceSvg } from './tileArt';
-import { type Art, type Canopy, type View, buildCanopy, buildGrapes, harvestArt, lerp, paintBark, paintCanopy, paintCanopyGrow, paintGrapes, paintRipples, paintSea, paintSprout, smooth, viewOf } from './harvestArt';
-import { type HarvestCue, type HarvestTimes, type Pt, harvestCues, harvestRng, harvestRow, harvestTimes, spanT } from './harvestPlan';
+import { type Art, type Canopy, type View, buildCanopy, buildGrapes, harvestArt, lerp, paintBark, paintBeam, paintCanopy, paintCanopyGrow, paintGrapes, paintRipples, paintSea, paintSprout, smooth, viewOf } from './harvestArt';
+import { type HarvestCue, type HarvestTimes, type Pt, harvestCues, harvestRow, harvestTileLook, harvestTimes, spanT } from './harvestPlan';
 
 // 涉谷尧深「收获时期」的那一层（分镜见 harvestPlan.ts），三种视角共用：盖住整个页面，一个镜头一个镜头放。
 // 景画在一张 canvas 上（harvestArt.ts）；最后的手牌是立体的牌（DOM，和牌桌上的牌一样的牌面，CSS 3D 摆镜头）。
-// 完整的那种分两段：前一段在上一局收场的牌桌上（牌桌还没收）——桌面泛光，她牌河里的牌一张张陷进桌面
-// （3D、2.5D 是牌桌自己画的，跟着 onTime 走；2D 是这里直接动牌河里的那几张牌）；这一层盖严的那一刻叫 onCover，
+// 完整的那种分两段：前一段在上一局收场的牌桌上（牌桌还没收）——桌面泛光，她牌河里其余的牌暗下去，第一张化成一道往上的光，
+// 其余的一起变白、慢慢消失（牌：3D、2.5D 是牌桌自己画的，跟着 onTime 走，2D 是这里直接动牌河里的那几张；那道光都画在这一层上）；
+// 这一层盖严的那一刻叫 onCover，
 // 底下收桌、发下一局的牌，她的新手牌从 feed 送进来；后一段在这一层上放完，摊开手牌，再淡掉。
 // 发完牌才放的短的那种没有前一段：开头牌桌泛一下光就盖上来，手牌一开始就给。
 // 点一下：还没摊牌就直接跳到摊牌，摊着的时候再点就收场。
@@ -16,15 +16,17 @@ import { type HarvestCue, type HarvestTimes, type Pt, harvestCues, harvestRng, h
 export interface HarvestCutOpts {
   host: HTMLElement; // 牌桌（.stage3d，或者 2D 的 .stage .table）：它被换掉了就收场；2D 发光的桌布垫在它里面
   flat: boolean; // 2D 牌桌
-  // 2D，从上一局收场的牌桌演起：她牌河里的牌（sel：在 host 里找它们的选择器；tiles：各是哪一张，和找到的顺序一样），照 times.sinks 一张张陷下去
-  river?: { sel: string; tiles: TileId[] };
+  // 2D，从上一局收场的牌桌演起：她牌河里的牌（sel：在 host 里找它们的选择器，按打出的顺序），照 harvestTileLook 暗下去、变白、消失
+  river?: { sel: string };
+  // 3D、2.5D，从上一局收场的牌桌演起：她牌河里第一张在页面上的框（它化成的那道光从这里往上冲）
+  beamAt?: () => Box | null;
   hand?: { hand: TileId[]; fruit: TileId[] }; // 她的手牌、收回来的那几张；从上一局演起的那种这时还没发牌，等 onCover 里 feed
   name: string;
   times: HarvestTimes; // 用 harvestCutTimes 算（系统设了减少动态效果时是定住的那种）
   seed: number;
   handAt?: () => Pt | null; // 她手牌的中心（页面上的像素）：摊开的那一排最后收回这里
   wait?: () => number; // 还要等多少毫秒才开演（3D 牌桌的发牌动画、别人的切入）；等的时候演出停在开头
-  onTime?: (ms: number) => void; // 每一帧：演出走到第几毫秒（3D 牌桌的桌布、陷下去的牌跟着走）
+  onTime?: (ms: number) => void; // 每一帧：演出走到第几毫秒（3D 牌桌的桌布、牌河里的牌跟着走）
   onCue?: (cue: HarvestCue) => void;
   // 这一层盖严了（只叫一次；跳过、提前收场时也先叫）：在这里收桌、发下一局的牌，把她的手牌 feed 进来。
   // 没 feed（下一局要先选技能、没收获到）就不往下演，这一层直接淡掉
@@ -41,7 +43,7 @@ export interface HarvestCutCtl {
 // 系统设了“减少动态效果”：不从上一局的牌桌演起，发完牌只把摊开的手牌定住放一会儿
 export const harvestReduced = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// 这一次演出的时间表。river：她牌河里有几张要陷下去（从上一局收场的牌桌演起的那种）；short：发完牌才放的短的
+// 这一次演出的时间表。river：她牌河里有几张牌（从上一局收场的牌桌演起的那种）；short：发完牌才放的短的
 export const harvestCutTimes = (river: number, short: boolean): HarvestTimes => harvestTimes(river, { short, still: harvestReduced() });
 
 // 等牌桌：动画还剩这么久就开演；最多等这么久（牌桌一直说忙也照样开演）
@@ -49,141 +51,13 @@ const WAIT_SLACK = 250;
 const WAIT_MAX = 15000;
 
 const DEG = Math.PI / 180;
-const TAU = Math.PI * 2;
 const GAP = 1.04; // 牌挨着牌：一张牌占多宽（按牌宽算）
 
-// ---------- 2D：牌河里的牌一点点碎掉 ----------
-
-const DIS_PAD = 4; // 画碎掉的牌那张 canvas 比牌大一圈（像素，牌桌坐标）
-
-class SeedDissolve {
-  readonly canvas: HTMLCanvasElement;
-  private ctx: CanvasRenderingContext2D;
-  private src: ImageData | null = null;
-  private noise: Float32Array;
-  private out: ImageData;
-  private shown = -1;
-  private img = new Image();
-  private w: number;
-  private h: number;
-  private radius: number;
-  private edge: string;
-  private body: string;
-
-  constructor(
-    tile: HTMLElement,
-    id: TileId,
-    private scale: number, // 牌桌坐标一像素是几个画布像素
-    seed: number,
-  ) {
-    // 牌多大、什么颜色现在就量好：过一会儿它的牌身要藏起来（换成这张 canvas），那时再量就是透明的了
-    const cs = getComputedStyle(tile);
-    this.w = tile.offsetWidth;
-    this.h = tile.offsetHeight;
-    this.radius = parseFloat(cs.borderTopLeftRadius) || 3;
-    this.edge = cs.getPropertyValue('--tile-edge').trim() || '#d9ceb4';
-    this.body = cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' ? cs.backgroundColor : '#f8f4e9';
-    this.canvas = document.createElement('canvas');
-    this.canvas.className = 'hv-dis-canvas';
-    const W = (this.canvas.width = Math.max(4, Math.round((this.w + DIS_PAD * 2) * scale)));
-    const H = (this.canvas.height = Math.max(4, Math.round((this.h + DIS_PAD * 2) * scale)));
-    this.ctx = this.canvas.getContext('2d', { willReadFrequently: true })!;
-    this.out = this.ctx.createImageData(W, H);
-    // 噪声：两层值噪声，边上先碎
-    const rnd = harvestRng(seed);
-    const grid = (cell: number) => {
-      const gw = Math.ceil(W / cell) + 2;
-      const gh = Math.ceil(H / cell) + 2;
-      const v = Float32Array.from({ length: gw * gh }, () => rnd());
-      return (x: number, y: number) => {
-        const fx = x / cell;
-        const fy = y / cell;
-        const ix = Math.floor(fx);
-        const iy = Math.floor(fy);
-        const tx = fx - ix;
-        const ty = fy - iy;
-        const sx = tx * tx * (3 - 2 * tx);
-        const sy = ty * ty * (3 - 2 * ty);
-        const a = v[iy * gw + ix];
-        const b = v[iy * gw + ix + 1];
-        const c = v[(iy + 1) * gw + ix];
-        const d = v[(iy + 1) * gw + ix + 1];
-        return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
-      };
-    };
-    const n1 = grid(Math.max(3, 5 * scale));
-    const n2 = grid(Math.max(1.5, 2 * scale));
-    this.noise = new Float32Array(W * H);
-    for (let y = 0; y < H; y++) {
-      for (let x = 0; x < W; x++) {
-        const r = Math.min(1, Math.hypot((x - W / 2) / (W / 2), (y - H / 2) / (H / 2)));
-        this.noise[y * W + x] = n1(x, y) * 0.68 + n2(x, y) * 0.17 + 0.15 * (1 - r);
-      }
-    }
-    this.img.onload = () => this.paint();
-    this.img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(faceSvg(kindOf(id), isRed(id)))}`;
-    this.paint();
-  }
-
-  // 照着 2D 的牌画一张：牌身、底下一道牌边、牌面
-  private paint(): void {
-    const x = this.ctx;
-    const { w, h } = this;
-    x.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    x.save();
-    x.scale(this.scale, this.scale);
-    x.translate(DIS_PAD, DIS_PAD);
-    x.fillStyle = this.edge;
-    x.beginPath();
-    x.roundRect(0, 2, w, h, this.radius);
-    x.fill();
-    x.fillStyle = this.body;
-    x.beginPath();
-    x.roundRect(0, 0, w, h, this.radius);
-    x.fill();
-    if (this.img.complete && this.img.naturalWidth) {
-      // 牌面照 .face 的 padding（8% 6%，都按牌宽算）摆，等比放进去
-      const px = w * 0.06;
-      const py = w * 0.08;
-      const bw = w - px * 2;
-      const bh = h - py * 2;
-      const k = Math.min(bw / this.img.naturalWidth, bh / this.img.naturalHeight);
-      const dw = this.img.naturalWidth * k;
-      const dh = this.img.naturalHeight * k;
-      x.drawImage(this.img, px + (bw - dw) / 2, py + (bh - dh) / 2, dw, dh);
-    }
-    x.restore();
-    this.src = x.getImageData(0, 0, this.canvas.width, this.canvas.height);
-    const last = this.shown;
-    this.shown = -1;
-    if (last >= 0) this.draw(last / 400);
-  }
-
-  // 碎到 p（0 完整，1 全没了）：噪声比 p 小的地方没了，碎口那一圈发白光
-  draw(p: number): void {
-    const src = this.src;
-    if (!src) return;
-    const q = Math.round(p * 400);
-    if (q === this.shown) return;
-    this.shown = q;
-    const a = src.data;
-    const o = this.out.data;
-    const n = this.noise;
-    const cut = -0.02 + p * 1.07;
-    for (let i = 0, j = 0; i < n.length; i++, j += 4) {
-      const alpha = a[j + 3];
-      if (!alpha || n[i] < cut) {
-        o[j + 3] = 0;
-        continue;
-      }
-      const edge = p > 0 ? 1 - Math.min(1, (n[i] - cut) / 0.07) : 0;
-      o[j] = a[j] + (226 - a[j]) * edge;
-      o[j + 1] = a[j + 1] + (255 - a[j + 1]) * edge;
-      o[j + 2] = a[j + 2] + (242 - a[j + 2]) * edge;
-      o[j + 3] = alpha;
-    }
-    this.ctx.putImageData(this.out, 0, 0);
-  }
+interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 // ---------- 那一层 ----------
@@ -212,7 +86,7 @@ class HarvestCut {
   private el: HTMLDivElement;
   private cv: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
-  private fx: HTMLCanvasElement | null = null; // 2D：牌河上冒的光点、喝下去的那一圈光
+  private fx: HTMLCanvasElement | null = null; // 牌河里第一张化成的那道光（画在牌桌上面、全屏的景下面）
   private fxCtx: CanvasRenderingContext2D | null = null;
   private handEl: HTMLDivElement;
   private rowBox: HTMLDivElement;
@@ -228,8 +102,8 @@ class HarvestCut {
   private view: View = viewOf(1, 1);
   private dpr = 1;
   private hl: HandLay | null = null;
-  private dissolves: (SeedDissolve | undefined)[] = [];
-  private riverMid: Pt | null = null; // 她牌河的正中（页面上的像素）
+  private beamBox: Box | null = null; // 第一张在页面上的框（光开始冲的那一刻量好）
+  private baseAlpha = new WeakMap<HTMLElement, number>(); // 2D：牌河里的牌本来多透（被鸣走的是淡的）
   private start = performance.now();
   private born = this.start;
   private held: boolean; // 还在等牌桌（时间停在 0）
@@ -267,7 +141,7 @@ class HarvestCut {
     this.flash = document.createElement('div');
     this.flash.className = 'hv-flash';
     this.el.append(this.cv, this.plate, this.handEl, this.title, this.flash);
-    if (o.flat && o.river && this.t.sinks.length) {
+    if (this.t.full && this.t.river > 0 && (o.river || o.beamAt)) {
       this.fx = document.createElement('canvas');
       this.fxCtx = this.fx.getContext('2d')!;
       this.el.insertBefore(this.fx, this.cv);
@@ -433,6 +307,7 @@ class HarvestCut {
     }
     this.canopy = null;
     this.grapes = null;
+    this.beamBox = null;
     this.el.style.setProperty('--u', `${v.u}px`);
     this.layoutHand();
   }
@@ -530,7 +405,8 @@ class HarvestCut {
         // 发光的水面：涟漪、芽
         paintSea(x, v, sec, A);
         const sproutLen = t.sprout[1] - t.sprout[0];
-        paintRipples(x, v, v.w / 2 + v.u * 0.02, v.h * 0.5, spanT([t.cover[0], t.sprout[0] + sproutLen * 0.75], ms));
+        // 涟漪等这一层盖严了才荡开（牌桌上不出圆圈）
+        paintRipples(x, v, v.w / 2 + v.u * 0.02, v.h * 0.5, spanT([t.cover[1], t.sprout[0] + sproutLen * 0.85], ms));
         paintSprout(x, v, spanT(t.sprout, ms), spanT(t.wipe, ms), sec, A);
       } else if (t.full && ms < t.grow[1]) {
         // 枝叶从四面八方长进来；接上一个镜头：满屏的树皮退开
@@ -557,108 +433,69 @@ class HarvestCut {
     this.handAt(ms);
   }
 
-  // 2D，上一局收场的牌桌：她牌河里的牌，第一张亮一下，一张接一张碎掉、陷下去；冒出光点，都陷下去以后荡开一圈光。
-  // 牌桌每次重画都会把牌河换成新的元素，所以每一帧都重新找一遍，照演到哪里摆
+  // 上一局收场的牌桌：她牌河里其余的牌暗下去，第一张亮着、化成一道往上的光，其余的一起变白、慢慢消失。
+  // 2D 的牌在这里动：牌桌每次重画都会把牌河换成新的元素，所以每一帧都重新找一遍，照演到哪里摆
   private riverAt(ms: number, cover: number): void {
-    const r = this.o.river;
     const f = this.fxCtx;
-    if (!r || !this.fx || !f || this.covered) return;
+    if (!this.fx || !f || this.covered) return;
     const t = this.t;
     const v = this.view;
-    const host = this.o.host;
-    const box = host.getBoundingClientRect();
-    const k = host.offsetWidth ? box.width / host.offsetWidth : 1; // 牌桌缩放了多少
-    const els = host.querySelectorAll<HTMLElement>(r.sel);
+    const r = this.o.river;
+    const bk = spanT(t.beam, ms);
+    const beamOn = bk > 0 && bk < 1;
+    if (r) {
+      const host = this.o.host;
+      const k = host.offsetWidth ? host.getBoundingClientRect().width / host.offsetWidth : 1; // 牌桌缩放了多少
+      host.querySelectorAll<HTMLElement>(r.sel).forEach((el, i) => {
+        if (i >= t.river) return;
+        // 光从第一张原来的地方冲上去（它自己马上要缩掉）
+        if (i === 0 && beamOn && !this.beamBox) {
+          const rc = el.getBoundingClientRect();
+          if (rc.width > 0) this.beamBox = { x: rc.left, y: rc.top, w: rc.width, h: rc.height };
+        }
+        const look = harvestTileLook(t, i, ms);
+        let base = this.baseAlpha.get(el);
+        if (base === undefined) {
+          base = parseFloat(getComputedStyle(el).opacity);
+          if (!Number.isFinite(base)) base = 1;
+          this.baseAlpha.set(el, base);
+        }
+        const s = el.style;
+        s.visibility = look.alpha <= 0.002 ? 'hidden' : '';
+        s.opacity = look.alpha < 1 ? (base * look.alpha).toFixed(3) : '';
+        s.scale = look.scale < 1 ? look.scale.toFixed(3) : '';
+        const fl: string[] = [];
+        if (look.dark > 0.01) fl.push(`brightness(${(1 - 0.6 * look.dark).toFixed(3)}) saturate(${(1 - 0.4 * look.dark).toFixed(3)})`);
+        if (look.lit > 0.01) fl.push(`drop-shadow(0 0 ${(k * 7).toFixed(1)}px rgba(186, 255, 140, ${look.lit.toFixed(2)}))`);
+        if (look.halo > 0.01) fl.push(`drop-shadow(0 0 ${(k * 5).toFixed(1)}px rgba(36, 204, 214, ${(look.halo * 0.95).toFixed(2)}))`);
+        s.filter = fl.join(' ');
+        let w = el.querySelector<HTMLElement>(':scope > .hv-wt');
+        if (look.white > 0.005) {
+          if (!w) {
+            w = document.createElement('i');
+            w.className = 'hv-wt';
+            el.appendChild(w);
+          }
+          w.style.opacity = look.white.toFixed(3);
+        } else w?.remove();
+      });
+    } else if (beamOn && !this.beamBox) this.beamBox = this.o.beamAt?.() ?? null;
     this.fx.style.opacity = (1 - cover).toFixed(3);
     f.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     f.clearRect(0, 0, v.w, v.h);
-    f.save();
-    f.beginPath();
-    f.rect(box.left, box.top, box.width, box.height);
-    f.clip();
-    let sx = 0;
-    let sy = 0;
-    let n = 0;
-    els.forEach((el, i) => {
-      const sink = t.sinks[i];
-      if (!sink) return;
-      const rc = el.getBoundingClientRect();
-      const cx = rc.left + rc.width / 2;
-      const cy = rc.top + rc.height / 2;
-      sx += cx;
-      sy += cy;
-      n++;
-      const p = spanT(sink, ms);
-      const s = el.style;
-      if (p >= 1) s.visibility = 'hidden';
-      else {
-        s.visibility = '';
-        const gk = i === 0 ? smooth(spanT(t.glow, ms)) * (0.7 + 0.3 * Math.sin(ms / 55)) : 0;
-        const g = Math.max(gk * (1 - 0.6 * p), p > 0 ? 0.9 * (1 - p * 0.6) : 0);
-        s.filter = g > 0.01 ? `drop-shadow(0 0 ${(2 + g * 6).toFixed(1)}px rgba(214, 255, 240, ${(0.4 + g * 0.6).toFixed(2)})) brightness(${(1 + g * 0.18).toFixed(3)})` : '';
-        s.scale = p > 0 ? (1 - 0.14 * Math.pow(p, 1.5)).toFixed(3) : '';
-        if (p > 0) {
-          let hole = el.querySelector<HTMLElement>(':scope > .hv-hole');
-          if (!hole) {
-            hole = document.createElement('i');
-            hole.className = 'hv-hole';
-            el.insertBefore(hole, el.firstChild);
-          }
-          hole.style.opacity = (Math.sin(Math.PI * Math.min(1, p * 1.15)) * 0.95).toFixed(3);
-          hole.style.transform = `translate(-50%, -50%) scale(${(0.55 + 0.75 * p).toFixed(3)})`;
-          let d = this.dissolves[i];
-          if (!d) d = this.dissolves[i] = new SeedDissolve(el, r.tiles[i] ?? 0, k * Math.min(window.devicePixelRatio || 1, 2), this.o.seed + i * 977);
-          if (d.canvas.parentElement !== el) {
-            el.appendChild(d.canvas);
-            el.classList.add('hv-dis');
-          }
-          d.draw(p * p * (3 - 2 * p));
-        }
-      }
-      // 碎口冒上来的光点
-      const tw = Math.min(rc.width, rc.height);
-      for (let j = 0; j < 9; j++) {
-        const from = sink[0] + (sink[1] - sink[0]) * (j / 13);
-        const age = (ms - from) / 1000;
-        if (age <= 0 || age > 1.1) continue;
-        const a = Math.sin((Math.PI * age) / 1.1);
-        const rr = tw * 0.24 * (0.7 + ((j * 37) % 10) / 12);
-        const dx = (((j * 53 + i * 17) % 21) / 10 - 1) * tw * 0.5 + Math.sin(age * 4 + j) * tw * 0.18;
-        f.globalAlpha = a * 0.95;
-        f.drawImage(this.art.white, cx + dx - rr, cy - age * tw * 2.6 - rr, rr * 2, rr * 2);
-      }
-    });
-    if (n) this.riverMid = { x: sx / n, y: sy / n };
-    // 桌面喝下去：一圈光从她的牌河荡开
-    const wk = spanT(t.swallow, ms);
-    const mid = this.riverMid;
-    if (mid && wk > 0 && wk < 1) {
-      const R = k * (24 + 500 * wk);
-      const band = k * 34;
-      const g = f.createRadialGradient(mid.x, mid.y, Math.max(0, R - band), mid.x, mid.y, R + band);
-      g.addColorStop(0, 'rgba(255, 255, 255, 0)');
-      g.addColorStop(0.5, `rgba(246, 255, 250, ${(Math.sin(Math.PI * wk) * 0.9).toFixed(3)})`);
-      g.addColorStop(1, 'rgba(255, 255, 255, 0)');
-      f.globalAlpha = 1;
-      f.fillStyle = g;
-      f.beginPath();
-      f.arc(mid.x, mid.y, R + band, 0, TAU);
-      f.fill();
-    }
-    f.restore();
+    if (beamOn && this.beamBox) paintBeam(f, v, this.beamBox, bk, ms / 1000, this.art);
   }
 
   // 牌河那一段收掉：牌河里的牌放回原样（牌桌马上要重画，没重画也不留痕迹）
   private riverEnd(): void {
+    if (!this.fx) return;
     const r = this.o.river;
-    if (!r || !this.fx) return;
-    for (const el of this.o.host.querySelectorAll<HTMLElement>(r.sel)) {
-      el.style.visibility = el.style.filter = el.style.scale = '';
-      el.classList.remove('hv-dis');
-      el.querySelector(':scope > .hv-hole')?.remove();
-      el.querySelector(':scope > .hv-dis-canvas')?.remove();
+    if (r) {
+      for (const el of this.o.host.querySelectorAll<HTMLElement>(r.sel)) {
+        el.style.visibility = el.style.opacity = el.style.filter = el.style.scale = '';
+        el.querySelector(':scope > .hv-wt')?.remove();
+      }
     }
-    this.dissolves = [];
     this.fx.remove();
     this.fx = this.fxCtx = null;
   }

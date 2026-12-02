@@ -1,6 +1,6 @@
 /* 涉谷尧深「收获时期」（harvestCut.ts）：盖住整个页面的一层。底下一张 canvas 画景（水面、藤、树冠、绿提），
    最后的手牌是立体的牌（CSS 3D），再上面是大字；点一下跳过。2D 牌桌底下还垫一层发光的桌布，
-   上一局收场的牌河里的牌在牌桌上一张张陷下去 */
+   上一局收场的牌河里的牌在牌桌上暗下去、变白、消失 */
 
 .hv-cut {
   position: fixed;
@@ -239,39 +239,13 @@
   }
 }
 
-/* 上一局收场的牌河里，正在陷下去的牌：牌底下往下陷的暗涡，碎掉的地方透出来 */
-.pond .tile > .hv-hole {
+/* 2D：上一局收场的牌桌上她牌河里的牌变成白影（harvestCut.ts 每一帧摆） */
+.pond .tile > .hv-wt {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 170%;
-  height: 150%;
-  z-index: -1;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  background: #fff;
   opacity: 0;
-  border-radius: 50%;
-  pointer-events: none;
-  transform: translate(-50%, -50%) scale(0.6);
-  background: radial-gradient(ellipse, rgba(6, 44, 50, 0.92) 0%, rgba(10, 70, 78, 0.6) 40%, rgba(40, 150, 150, 0) 70%);
-}
-
-/* 开始碎了：换成 canvas 画，原来的牌身、牌面、金框都藏起来 */
-.pond .tile.hv-dis {
-  background: transparent !important;
-  box-shadow: none !important;
-  outline: none !important;
-  animation: none !important;
-  opacity: 1;
-}
-
-.pond .tile.hv-dis > .face {
-  visibility: hidden;
-}
-
-.pond .tile > .hv-dis-canvas {
-  position: absolute;
-  left: -4px;
-  top: -4px;
-  width: calc(100% + 8px);
-  height: calc(100% + 8px);
   pointer-events: none;
 }
