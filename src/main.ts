@@ -29,6 +29,8 @@ type Page = 'game' | 'lab' | 'bracket' | 'solo' | 'assets' | 'eyes';
 const pageOf = (hash: string): Page =>
   hash === '#lab' ? 'lab' : hash === '#bracket' ? 'bracket' : hash === '#solo' ? 'solo' : hash === '#assets' ? 'assets' : hash === '#eyes' ? 'eyes' : 'game';
 
+let started = false;
+
 function show(page: Page): void {
   const fresh = root.cloneNode(false) as HTMLElement;
   root.replaceWith(fresh);
@@ -49,9 +51,12 @@ function show(page: Page): void {
   else if (page === 'assets') new AssetImporter(root, () => show('game'));
   // 能力发动的睁眼特写预览（网址加 #eyes）：每个角色的眼睛，点一个放一次
   else if (page === 'eyes') new EyeGallery(root, () => show('game'));
-  else new App(root, () => show('lab'));
+  else new App(root, () => show('lab'), takamiStart && !started ? 'takami-test' : undefined);
+  started = true;
 }
 
-show(pageOf(location.hash));
+// 收获时期测试页：网址加 #takami，或者页面里写了 <meta name="saki-start" content="takami">（发布的测试页用）
+const takamiStart = location.hash === '#takami' || !!document.querySelector('meta[name="saki-start"][content="takami"]');
+show(takamiStart ? 'game' : pageOf(location.hash));
 // 手动改网址进出调试场景时，整页重新加载
 window.addEventListener('hashchange', () => location.reload());

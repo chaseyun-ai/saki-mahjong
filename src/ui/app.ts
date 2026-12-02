@@ -75,6 +75,7 @@ import { RiiTestStart, riiSetPanelHtml, riiTestPanelHtml } from './riiSetup';
 import { riichiTsumoStage } from './riiStage';
 import { RinshanTier, rinshanStage, rinshanTestPanelHtml } from './sakiStage';
 import { slamStage, slamTestPanelHtml } from './slamStage';
+import { playToHarvestEve, takamiTestBar, takamiTestPanelHtml } from './takamiTest';
 import { koromoSea } from './koromoSea';
 import { SEA_TEST_OPPONENTS, koromoSeaStage } from './waterStage';
 import { padlockArrive, playPadlock } from './riiPadlock';
@@ -311,7 +312,7 @@ export class App {
   }
   // 单人对局的规则、动画开关（matchSetup.ts）；panel 是选人页上开着的设置面板
   private settings: MatchSettings = loadSettings();
-  private panel: 'match' | 'visual' | 'rii' | 'riiTest' | 'sakiTest' | 'slamTest' | null = null;
+  private panel: 'match' | 'visual' | 'rii' | 'riiTest' | 'sakiTest' | 'slamTest' | 'takamiTest' | null = null;
   // 这一局是「白水哩 · 姬子测试」窗口开的：番缚的样子用测试那一份，对局里也能换样子、试结算
   private riiTest = false;
   // 页面主人才能换素材：视觉设置里多一行入口
@@ -403,6 +404,8 @@ export class App {
   constructor(
     root: HTMLElement,
     private openLab: () => void,
+    // 网址加 #takami（或测试页里写了 <meta name="saki-start" content="takami">）：直接打开收获时期测试的窗口
+    start?: 'takami-test',
   ) {
     this.root = root;
     this.faceFx = new FaceFx(root, () => this.settings.faceFx);
@@ -459,8 +462,11 @@ export class App {
     window.addEventListener('resize', () => this.fit());
     // 大字特效用的书法字体先下好，免得第一次立直时字还没出来
     document.fonts?.load('1em "Ma Shan Zheng"', '立直碰吃杠荣和自摸暗加宝牌聚集岭上开花一巡先见的气息').catch(() => {});
-    // 一打开先到主页（直接是部室）
-    this.renderTitle();
+    // 一打开先到主页（直接是部室）；测试页直接到选角色页，开着测试窗口
+    if (start === 'takami-test') {
+      this.renderSelect();
+      this.openPanel('takamiTest');
+    } else this.renderTitle();
     // 视觉设置里选的过场动画
     setTransitionStyle(this.settings.xfade);
     // 声音设置那页顶上点「对局」「视觉」：换回这边的面板
@@ -492,6 +498,8 @@ export class App {
     this.harvestCtl = null;
     this.harvestHold = false;
     this.harvestAwait = null;
+    this.takamiBarStop?.();
+    this.takamiBarStop = null;
     this.game = null;
     stopVoices();
     this.cutins?.clear();
@@ -654,6 +662,8 @@ export class App {
     this.root.querySelector('.sel-more-menu')?.insertAdjacentHTML('beforeend', '<button data-ui="awai-test">大星淡 · 转角暗杠测试</button>');
     // 特写测试：淡坐在对家（电脑），自己是没有能力的人、挂机，看她连招自摸时切进来的三角窗
     this.root.querySelector('.sel-more-menu')?.insertAdjacentHTML('beforeend', '<button data-ui="awai-cutin-test">大星淡 · 连招特写测试（淡坐对家）</button>');
+    // 涉谷尧深的收获时期：电脑替四家打到南三局收场，点「下一局」就演
+    this.root.querySelector('.sel-more-menu')?.insertAdjacentHTML('beforeend', '<button data-ui="takami-test">涉谷尧深 · 收获时期测试</button>');
     this.fitDesc();
     // 能换素材的人（页面主人）在视觉设置里多一行“角色素材”
     void canEditSkins().then((ok) => {
@@ -729,7 +739,7 @@ export class App {
   }
 
   // 右上角的两个设置面板
-  private openPanel(kind: 'match' | 'visual' | 'rii' | 'riiTest' | 'sakiTest' | 'slamTest'): void {
+  private openPanel(kind: 'match' | 'visual' | 'rii' | 'riiTest' | 'sakiTest' | 'slamTest' | 'takamiTest'): void {
     this.root.querySelector('details.sel-more[open]')?.removeAttribute('open');
     // 从声音那页换过来：先把声音面板关了
     if (soundPanelOpen()) closeSoundPanel();
@@ -776,7 +786,9 @@ export class App {
                 ? rinshanTestPanelHtml()
                 : this.panel === 'slamTest'
                   ? slamTestPanelHtml(this.settings)
-                  : '';
+                  : this.panel === 'takamiTest'
+                    ? takamiTestPanelHtml()
+                    : '';
     const panel = slot.querySelector<HTMLElement>('.set-panel');
     if (panel) panel.scrollTop = top;
     if (key) slot.querySelector<HTMLElement>(key)?.focus();
@@ -923,6 +935,38 @@ export class App {
     this.beginGame(players, game);
   }
 
+  // 「涉谷尧深 · 收获时期测试」：她坐 rel 那一家（0 自己、1 下家、2 对家、3 上家），别家坐三位没有能力的人、不击飞。
+  // 电脑替四家一口气打到南 3 局（东风战东 3 局）收场，牌桌停在这一局的结算上，点「下一局」就演收获时期（takamiTest.ts）
+  private startTakamiTest(rel: number): void {
+    const seat = (this.me + rel) % 4;
+    const takami = CHARACTERS.find((c) => c.id === 'takami')!;
+    const fill = ['hajime', 'tomoki', 'izumi'].map((id) => CHARACTERS.find((c) => c.id === id)!);
+    const players = [0, 1, 2, 3].map((s) => (s === seat ? takami : fill.shift()!));
+    const st = this.settings;
+    for (let tries = 0; tries < 8; tries++) {
+      const seed = Math.floor(Math.random() * 2 ** 31);
+      const game = new Game({
+        seed,
+        format: st.length === 'one' ? 'south' : st.length,
+        startScore: st.start,
+        rules: { ...rulesOf(st), tobi: false },
+        firstDealer: Math.floor(Math.random() * 4),
+        players: players.map((c, i) => ({ name: c.name, ability: i === seat ? c.ability : null, manual: i === this.me && rel === 0 })),
+      });
+      if (!playToHarvestEve(game, seat, (g, s) => chooseAction(g, s, players[s].ai))) continue;
+      this.team = null;
+      this.soloMatch = null;
+      this.auto = rel !== 0;
+      this.pendingTakamiTest = rel;
+      this.beginGame(players, game);
+      return;
+    }
+  }
+
+  private pendingTakamiTest: number | null = null;
+  // 收获时期测试开着：牌桌上方那一条的收尾
+  private takamiBarStop: (() => void) | null = null;
+
   // 试玩姬子的配牌特效：自己是姬子，每一局（东南两场、0–9 本场）都当作哩拿到了钥匙（broken：破碎的钥匙），开局就是那一局
   private startHimekoDemo(broken = false): void {
     const mine = CHARACTERS.find((c) => c.id === 'himeko')!;
@@ -991,6 +1035,16 @@ export class App {
     this.venueTod = currentTod();
     this.riiTest = this.pendingRiiTest;
     this.pendingRiiTest = false;
+    this.takamiBarStop?.();
+    this.takamiBarStop = null;
+    const takamiRel = this.pendingTakamiTest;
+    this.pendingTakamiTest = null;
+    if (takamiRel !== null) this.takamiBarStop = takamiTestBar(() =>
+        transition(() => {
+          this.teardown();
+          this.startTakamiTest(takamiRel);
+        }),
+      );
     this.quietTable = this.pendingQuiet;
     this.pendingQuiet = false;
     this.quietSelf = false;
@@ -3579,6 +3633,15 @@ export class App {
     }
     if (el.dataset.ui === 'slam-test') {
       this.openPanel('slamTest');
+      return;
+    }
+    if (el.dataset.ui === 'takami-test') {
+      this.openPanel('takamiTest');
+      return;
+    }
+    if (el.dataset.ui === 'takami-test-go') {
+      this.panel = null;
+      this.startTakamiTest(Number(el.dataset.v ?? 0));
       return;
     }
     if (el.dataset.ui === 'slam-test-go' && el.dataset.v) {

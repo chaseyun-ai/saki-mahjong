@@ -249,3 +249,40 @@
   opacity: 0;
   pointer-events: none;
 }
+
+/* 「涉谷尧深 · 收获时期测试」开的对局（takamiTest.ts）：牌桌上方中间一条，演出的时候藏起来 */
+.hv-test-bar {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 4px 3px 12px;
+  border: 1px solid rgba(190, 240, 214, 0.45);
+  border-radius: 999px;
+  background: rgba(16, 30, 26, 0.78);
+  color: #d8f5e4;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: auto;
+  transition: opacity 0.3s;
+}
+
+.hv-test-bar button {
+  border: 0;
+  border-radius: 999px;
+  padding: 4px 12px;
+  background: linear-gradient(180deg, #8fd16a, #4f9a3c);
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+body:has(.hv-cut) .hv-test-bar {
+  opacity: 0;
+  pointer-events: none;
+}
