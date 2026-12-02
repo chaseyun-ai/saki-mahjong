@@ -3,7 +3,7 @@ import { CHARACTERS } from '../src/abilities/characters';
 import { dangerKinds } from '../src/abilities/hiroe';
 import { RYUUKA, ryuukaMugoku, ryuukaPillow } from '../src/abilities/ryuuka';
 import { SERA } from '../src/abilities/sera';
-import { SUMIRE, sumireAimedAt, sumireTarget } from '../src/abilities/sumire';
+import { sumireAimedAt, sumireTarget } from '../src/abilities/sumire';
 import { teruWinValue } from '../src/abilities/teru';
 import { chooseAction } from '../src/ai/ai';
 import { Game } from '../src/engine/game';
@@ -106,8 +106,9 @@ describe('清水谷龙华', () => {
 });
 
 describe('弘世堇', () => {
-  it('每局瞄准领先的那家；电脑的堇牌山还多时不和别人打的牌', () => {
+  it('每局瞄准领先的那家；电脑的堇和牌和常人一样，别人打的也和', () => {
     let wins = 0;
+    let others = 0;
     for (let seed = 1; seed <= 12; seed++) {
       play(seed, ['sumire', 'saki', 'kuro', 'mako'], (g) =>
         g.onEvent((e) => {
@@ -121,13 +122,14 @@ describe('弘世堇', () => {
             for (const w of e.result.wins) {
               if (w.seat !== 0 || w.from === null) continue;
               wins++;
-              if (g.wall.remaining > SUMIRE.anyRon) expect(w.from).toBe(sumireTarget(g, 0));
+              if (w.from !== sumireTarget(g, 0)) others++;
             }
           }
         }),
       );
     }
     expect(wins).toBeGreaterThan(0);
+    expect(others).toBeGreaterThan(0);
   }, 120000);
 
   it('被瞄准的洋榎、照看得出她听什么，不打给她', () => {

@@ -1,0 +1,231 @@
+/* 园城寺怜：头像左上角的二巡、三巡先见点数（见 tokiEnergy.ts）。一圈 6 段绿色圆弧，剩下的亮、用掉的暗，正中写还剩几点；
+   用光了是一只灰色的眼睛加一道斜杠。一半压在头像框外面，指着它（手机上点一下）弹出说明 */
+.tk-energy {
+  position: absolute;
+  left: -9px;
+  top: -9px;
+  width: 30px;
+  height: 30px;
+  z-index: 7;
+  pointer-events: auto;
+  cursor: help;
+  outline: none;
+}
+
+.tk-energy svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* 底下垫一个深色的圆，压在头像上也看得清 */
+.tk-energy .te-bg {
+  fill: rgba(8, 22, 16, 0.82);
+  stroke: rgba(120, 255, 180, 0.28);
+  stroke-width: 0.8;
+}
+
+.tk-energy .te-ring path {
+  fill: none;
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.tk-energy .te-ring path.on {
+  stroke: #46e08e;
+  filter: drop-shadow(0 0 1.6px rgba(80, 255, 160, 0.85));
+}
+
+.tk-energy .te-ring path.off {
+  stroke: rgba(190, 220, 205, 0.2);
+}
+
+.tk-energy .te-n {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #c9ffe0;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  text-shadow: 0 0 4px rgba(60, 255, 150, 0.7);
+  pointer-events: none;
+}
+
+/* 用光了：灰色的眼睛加一道斜杠 */
+.tk-energy.out .te-bg {
+  fill: rgba(24, 26, 28, 0.85);
+  stroke: rgba(200, 200, 200, 0.25);
+}
+
+.tk-energy .te-lid {
+  fill: none;
+  stroke: #9aa1a6;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+}
+
+.tk-energy .te-iris {
+  fill: #9aa1a6;
+}
+
+.tk-energy .te-slash {
+  stroke: #c3c8cc;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+/* 说明：指着（手机上点一下）才弹出来，在圆圈右边往下开，一句一行，不在半句当中折行 */
+.tk-energy .badge-pop {
+  left: calc(100% + 6px);
+  top: 2px;
+  bottom: auto;
+  max-width: none;
+  cursor: default;
+}
+
+.tk-energy .badge-pop .bp-line {
+  white-space: nowrap;
+}
+
+.tk-energy:hover .badge-pop,
+.tk-energy:focus .badge-pop {
+  display: block;
+}
+
+/* 说明弹出来时自己的头像框垫到上面（和透华的水一样） */
+.seat-frame:has(.tk-energy:hover),
+.seat-frame:has(.tk-energy:focus),
+.net-card:has(.tk-energy:hover),
+.net-card:has(.tk-energy:focus),
+.nameplate:has(.tk-energy:hover),
+.nameplate:has(.tk-energy:focus) {
+  z-index: 20;
+}
+
+/* 3D 名牌上的圆头像小：圆圈小一号 */
+.nameplate .avatar .tk-energy {
+  left: -10px;
+  top: -10px;
+  width: 24px;
+  height: 24px;
+}
+
+.nameplate .avatar .tk-energy .te-n {
+  font-size: 10px;
+}
+
+/* 竖着的手机：头像框小，圆圈也小一号 */
+@media (max-width: 600px) {
+  .tk-energy {
+    left: -7px;
+    top: -7px;
+    width: 24px;
+    height: 24px;
+  }
+
+  .tk-energy .te-n {
+    font-size: 10px;
+  }
+}
+
+/* 看第二巡、第三巡：画面更深的绿（第一巡的滤镜在 style.css 的 .deep） */
+.stage3d.deep2 .three,
+.stage.deep2 .table {
+  filter: grayscale(1) sepia(1) hue-rotate(80deg) saturate(2.3) brightness(0.66) contrast(1.15);
+}
+
+.stage3d.deep2::after,
+.stage.deep2::after {
+  background: radial-gradient(ellipse at center, rgba(6, 60, 30, 0.18) 25%, rgba(4, 70, 36, 0.78) 100%);
+}
+
+/* 第三巡：再暗一点，画面裂开（一道道裂纹从中间往外放射，裂缝透着绿光；进第三巡时闪一下、裂纹一下子爬满） */
+.stage3d.deep3 .three,
+.stage.deep3 .table {
+  filter: grayscale(1) sepia(1) hue-rotate(80deg) saturate(2.6) brightness(0.56) contrast(1.25);
+}
+
+.stage3d .crack,
+.stage .crack {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.stage3d.deep3 .crack,
+.stage.deep3 .crack {
+  opacity: 1;
+  animation: toki-crack-flash 0.7s ease-out;
+}
+
+.crack svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.crack path {
+  fill: none;
+  stroke-linejoin: miter;
+  vector-effect: non-scaling-stroke;
+}
+
+/* 底下的暗线：裂缝 */
+.crack .ck-under {
+  stroke: rgba(0, 18, 8, 0.55);
+  stroke-width: 4;
+}
+
+/* 上面的亮线：裂缝里透出来的绿光 */
+.crack .ck-line {
+  stroke: rgba(215, 255, 230, 0.9);
+  stroke-width: 1.6;
+  filter: drop-shadow(0 0 3px rgba(60, 255, 150, 0.9));
+}
+
+/* 裂纹从中间（裂开的那一点）往外爬满 */
+.stage3d.deep3 .crack svg,
+.stage.deep3 .crack svg {
+  animation: toki-crack-grow 0.55s ease-out both;
+}
+
+@keyframes toki-crack-grow {
+  from {
+    clip-path: circle(0% at 50% 44%);
+  }
+  to {
+    clip-path: circle(100% at 50% 44%);
+  }
+}
+
+@keyframes toki-crack-flash {
+  0% {
+    background: rgba(200, 255, 225, 0.55);
+  }
+  100% {
+    background: rgba(200, 255, 225, 0);
+  }
+}
+
+/* 第二巡、第三巡的经过前面那一格（手牌上面那一条里） */
+.tk-bar .tk-round {
+  color: #7dffb5;
+  font-weight: 800;
+  padding: 0 2px 0 6px;
+  border-left: 1px solid rgba(125, 255, 181, 0.35);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage3d.deep3 .crack,
+  .stage.deep3 .crack,
+  .stage3d.deep3 .crack svg,
+  .stage.deep3 .crack svg {
+    animation: none;
+  }
+}

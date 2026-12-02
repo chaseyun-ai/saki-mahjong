@@ -270,8 +270,9 @@ export interface SkillButton {
   //   open 睁着（「右眼 N」小标签，left 是算上这一局还剩几局）、used 这一场睁过了（什么都不挂）；hands：睁开以后维持几局
   eye?: { state: 'can' | 'wait' | 'open' | 'used'; left: number; hands: number };
   // 弘世堇没有技能栏，自己头像右下角的「瞄准·某某」小标签就是按钮（src/ui/sumireAim.ts）。
-  // name：瞄着的那家（还没瞄是 null，什么都不挂）；can：第一张打出去之前，点一下换成下一家（按下去调 pressSkill）；next：点了换成谁
-  aim?: { name: string | null; can: boolean; next: string };
+  // name：瞄着的那家（还没瞄是 null，什么都不挂）；can：第一张打出去之前，点一下换成下一家（按下去调 pressSkill）；next：点了换成谁；
+  // suit：猜那家多半会打哪一类牌（0 万、1 筒、2 索、3 字牌，sumireRead）；drawn：拉满弓了没有（听牌听到目标的孤张 2、听到那一类 1，sumireDrawn）
+  aim?: { name: string | null; can: boolean; next: string; suit?: number | null; drawn?: number };
   // 龙门渊透华没有技能栏：四家点数变动多少，自己头像里的水就涨多高（src/ui/tokaWater.ts）。
   // moved：到现在为止四家点数变动了多少；max：变动多少进入治水；next：已经够了，下一局起治水；
   // on：治水中（头像里不放水，头像上挂原来的「治水」小标签，指着弹出说明，见 toka.ts 的 badgeTip）

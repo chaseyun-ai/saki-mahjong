@@ -23,11 +23,12 @@ export type SeenStep =
 
 export type CanRon = Extract<SeenStep, { kind: 'canRon' }>;
 
-// 演算到哪了：复制品 c 从第 start 个事件起发生的事，按顺序；rons 是她能荣和却没和的那几次（插在那张牌打出之后）
-export function readSteps(c: Game, start: number, seat: number, rons: CanRon[]): SeenStep[] {
+// 演算到哪了：复制品 c 从第 start 个事件起（到第 end 个事件之前，没写就到现在）发生的事，按顺序；
+// rons 是她能荣和却没和的那几次（插在那张牌打出之后）
+export function readSteps(c: Game, start: number, seat: number, rons: CanRon[], end?: number): SeenStep[] {
   const left = [...rons];
   const seen: SeenStep[] = [];
-  for (const e of c.events.slice(start)) {
+  for (const e of c.events.slice(start, end)) {
     if (e.type === 'discard') {
       // 演算到最后隐身了的桃子打的牌她看不见，不写进经过
       if (c.stealthed(e.seat, seat)) continue;
