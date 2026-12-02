@@ -7526,6 +7526,19 @@ html:root .tm-draft .tmd-go {
     bottom: calc(max(21%, var(--hand-clear, 0px)) + 66px);
   }
 }
+/* 竖着的手机：画面只有三四百宽，从 220px 开始摆会出画面（碎了以后的画笔就点不到了）。
+   贴着左边摆、缩小一点；撕开的纸上那行小字折成两行 */
+@media (orientation: portrait) and (max-width: 600px) {
+  .hud .sketch-plan {
+    left: 8px;
+    scale: 0.78;
+    transform-origin: left bottom;
+  }
+  .hud .sketch-plan.torn .sp-torn-text {
+    width: 150px;
+    white-space: normal;
+  }
+}
 .sketch-plan .sp-head {
   display: flex;
   align-items: baseline;
@@ -7565,37 +7578,124 @@ html:root .tm-draft .tmd-go {
   }
 }
 
-/* 技能栏里的三支画笔 */
-.brush-row {
-  display: flex;
-  gap: 8px;
-  margin-top: 6px;
+/* 手绘板标题那一行右边：画笔还剩几支 */
+.sketch-plan .sp-pens {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  padding-left: 6px;
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 700;
+  color: #55555f;
 }
-.brush-row .brush {
+.sketch-plan .sp-pens svg {
+  display: block;
+  width: 12px;
+  height: 16px;
+}
+
+/* 手绘板碎了以后：原来那一条变成一条撕开的纸（右边撕开、两道裂纹），写着碎了，右边一排画笔。
+   画笔是修长的药丸（上红下灰白），一支支能点（点一支重画），用掉的掰成两半、变灰 */
+.sketch-plan.torn {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 40px 7px 12px;
+  border-right: none;
+  border-radius: 12px 0 0 6px / 7px 0 0 12px;
+  clip-path: polygon(0 0, calc(100% - 14px) 0, calc(100% - 9px) 8%, calc(100% - 15px) 17%, calc(100% - 6px) 27%, calc(100% - 13px) 37%, calc(100% - 4px) 47%, calc(100% - 12px) 57%, calc(100% - 5px) 67%, calc(100% - 14px) 77%, calc(100% - 7px) 88%, calc(100% - 12px) 100%, 0 100%);
+}
+.sketch-plan.torn.fresh {
+  animation: sketch-torn-in 0.6s ease-out;
+}
+@keyframes sketch-torn-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) rotate(-3deg);
+  }
+}
+.sketch-plan .sp-crack {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(62deg, transparent 57.6%, rgba(43, 43, 51, 0.5) 58%, transparent 58.5%),
+    linear-gradient(-24deg, transparent 72%, rgba(43, 43, 51, 0.42) 72.3%, transparent 72.8%);
+}
+.sketch-plan .sp-torn-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  white-space: nowrap;
+}
+.sketch-plan .sp-torn-text b {
+  font-family: 'LXGW WenKai TC', 'Kaiti SC', KaiTi, STKaiti, serif;
+  font-size: 16px;
+  color: #2b2b33;
+}
+.sketch-plan .sp-torn-text small {
+  font-size: 12px;
+  color: #55555f;
+}
+.sketch-plan .sp-brushes {
+  display: flex;
+  gap: 6px;
+}
+.sketch-plan .brush {
   width: 30px;
   height: 40px;
   padding: 0;
   border: none;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(43, 43, 51, 0.06);
   cursor: default;
   transition: transform 0.15s, background 0.15s, filter 0.15s;
 }
-.brush-row .brush.ready {
+.sketch-plan .brush svg {
+  display: block;
+}
+.sketch-plan .brush.ready {
+  pointer-events: auto;
   cursor: pointer;
-  background: color-mix(in srgb, var(--c) 30%, transparent);
+  background: rgba(216, 70, 60, 0.16);
+  box-shadow: 0 0 0 1.5px rgba(216, 70, 60, 0.55);
   animation: brush-ready 1.4s ease-in-out infinite;
 }
-.brush-row .brush.ready:hover {
+.sketch-plan .brush.ready:hover {
   transform: translateY(-4px) rotate(-8deg);
-  filter: drop-shadow(0 0 6px var(--c));
+  background: rgba(216, 70, 60, 0.26);
+  filter: drop-shadow(0 0 4px rgba(216, 70, 60, 0.6));
 }
-.brush-row .brush.used {
+.sketch-plan .brush.used {
   opacity: 0.5;
+  background: none;
 }
 @keyframes brush-ready {
   50% {
     transform: translateY(-2px) rotate(-4deg);
+  }
+}
+/* 画笔用完了、这一局画不了了：纸淡一点 */
+.sketch-plan.torn:not(.ready) {
+  opacity: 0.8;
+}
+/* 撕开的那一条比画着的手绘板矮：待和提示让得少一点 */
+.sketch-plan.torn ~ [data-r='waits'] .waits {
+  bottom: 164px;
+}
+.hud .sketch-plan.torn ~ [data-r='waits'] .waits {
+  bottom: calc(max(21%, var(--hand-clear, 0px)) + 62px);
+}
+@media (max-height: 500px) {
+  .hud .sketch-plan.torn ~ [data-r='waits'] .waits {
+    bottom: calc(max(21%, var(--hand-clear, 0px)) + 46px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sketch-plan .brush.ready,
+  .sketch-plan.torn.fresh {
+    animation: none;
   }
 }
 
@@ -7731,12 +7831,6 @@ html:root .tm-draft .tmd-go {
   display: none;
 }
 /* ---------- 臼泽塞：镜片（src/ui/lensDrag.ts） ---------- */
-
-.lens-row {
-  display: flex;
-  gap: 10px;
-  margin: 6px 0 4px;
-}
 
 /* 一枚镜片：银边、带一点蓝的玻璃、左上角一道高光 */
 .lens,

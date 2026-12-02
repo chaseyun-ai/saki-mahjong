@@ -279,10 +279,14 @@ export interface SkillButton {
   // moved：到现在为止四家点数变动了多少；max：变动多少进入治水；next：已经够了，下一局起治水；
   // on：治水中（头像里不放水，头像上挂原来的「治水」小标签，指着弹出说明，见 toka.ts 的 badgeTip）
   water?: { moved: number; max: number; next: boolean; on: boolean };
-  // 一场比赛里几支画笔（爱丽丝）：技能栏画成一支支可以点的画笔，按下去调 pressSkill。ready 是现在能不能用
+  // 一场比赛里几支画笔（爱丽丝）：没有技能栏，手绘板碎了以后手牌上面那一条撕开的纸上画成一支支可以点的画笔（药丸形），按下去调 pressSkill。ready 是现在能不能用
   brushes?: { left: number; max: number; ready: boolean };
-  // 拖到头像上用的镜片（臼泽塞）：max 枚里还剩 left 枚，这一局盯上了 target，现在能拖到 targets 这几家头像上（拖上去调 pressSkill(g, seat, String(座位))）
+  // 拖到头像上用的镜片（臼泽塞）：没有技能栏，镜片挂在自己头像上（lensDrag.ts 的 lensHangHtml）。max 枚里还剩 left 枚，这一局盯上了 target，
+  // 现在能拖到 targets 这几家头像上（拖上去调 pressSkill(g, seat, String(座位))）
   lenses?: { max: number; left: number; target: number | null; targets: number[] };
+  // 片冈优希没有技能栏：头像上挂一个塔可饼（src/ui/yuukiTaco.ts）。state：还没吃 ready、这一局吃了 now、吃过了 used；
+  // east：这一局是东场；title、lines：指着（手机上点一下）弹出的说明。南场发牌前问吃不吃的那一句也挂在它旁边
+  taco?: { state: 'ready' | 'now' | 'used'; east: boolean; title: string; lines: string[] };
   // 涅莉的七姐妹：技能栏摆 max 面骑士盾，还剩 left 名（碎掉的画成裂开的盾）；summoned：召唤出来了（站在她背后）
   knights?: { left: number; max: number; summoned: boolean };
   // 涅莉的运势曲线（技能栏画一条小曲线）：每一局的运势、红线多高、现在是第几局（东 1 是 0）、紫峰在哪一局；

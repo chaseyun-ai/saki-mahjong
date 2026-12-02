@@ -9,7 +9,7 @@ import type { Ability, DrawRule } from './types';
 // 一局只能盯一个人。别人的能力管不到的人（宫永照这样 immune 的）盯不住，镜片不会白白用掉。
 // 换牌走控场能力的摸牌规矩（beforeAnyDraw 返回 DrawRule），所以丰音的佛灭、淡的高维领域、稳乃的深山、
 // 天使和挡掉一半，都跟别的控场能力一样算。
-// 玩家：把技能框里的镜片拖到别人头像上；电脑：有人立直时看情况用。
+// 玩家：把自己头像上挂着的镜片拖到别人头像上；电脑：有人立直时看情况用。
 export const SAE = {
   lenses: 3,
 };
@@ -120,12 +120,12 @@ export const saeAbility: Ability = {
     const targets = [0, 1, 2, 3].filter((o) => saeCanAim(g, seat, o));
     const note =
       target !== null
-        ? `这一局盯上了${g.players[target].name}：摸不到和了牌（还剩 ${left} 枚）`
+        ? `这一局盯上了${g.players[target].name}：那家摸不到和了牌`
         : left <= 0
           ? '镜片用完了'
           : inRound(g)
-            ? `还剩 ${left} 枚：把镜片拖到别人头像上，这一局那个人摸不到和了牌`
-            : `还剩 ${left} 枚，配完牌以后随时能用`;
+            ? '拖到别人头像上：这一局那个人摸不到和了牌'
+            : '配完牌以后随时能用';
     return { label: '', note, enabled: targets.length > 0, active: target !== null, lenses: { max: SAE.lenses, left, target, targets } };
   },
 
