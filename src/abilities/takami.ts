@@ -33,7 +33,7 @@ export function takamiHarvest(g: Game, seat: number): boolean {
 const harvestSlot = (g: Game, roundWind: number, roundNumber: number) => roundNumber === 3 && (g.format === 'east' || roundWind === 1);
 
 // 这一局结算完了，下一局轮到她收获，而这一局还不是收获的局（南 3 局打完；连庄再收获的不算）：
-// 界面上的演出从这一局收场的牌桌演起（见 ui/harvestCut.ts）
+// 「收获时期测试」打到这一局收场就停（见 ui/takamiTest.ts）
 export function takamiHarvestNext(g: Game, seat: number): boolean {
   const next = g.nextSlot();
   if (!next || harvestSlot(g, g.roundWind, g.roundNumber)) return false;

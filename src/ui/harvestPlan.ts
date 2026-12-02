@@ -1,120 +1,68 @@
 import { HARVEST } from '../abilities/takami';
 import { type Kind, type TileId, kindOf } from '../engine/tiles';
 
-// 涉谷尧深「收获时期」的演出，照原作动画那一段的分镜：
-//   1. 南 3 局打完的牌桌先不收：桌面泛出荧光，亮成一片发白的水色
-//   2. 她牌河里的牌：其余的暗下去，只有第一张（这一局种下的那张）亮着；第一张化成一道往上的光；
-//      其余的一起变成发白的影子，慢慢缩小、消失
-//   3. 全屏的画面盖上来（底下这时才收桌、发南 4 局的牌）：水面荡开涟漪，冒出一根卷着的芽，扭着长粗，迎面长过来，树皮占满画面
-//   4. 枝叶从屏幕四面八方长进来，长成一片树冠
-//   5. 树冠：枝上抽出花穗，鼓成一串串青果，熟成透亮的绿提
-//   6. 绿提的特写：她的手牌斜着一排滑进来（收回来的牌在最前面），停一下，直接切到摊开的一排给四家看
-//   7. 那一排收回她手里，画面淡掉，桌面褪回原色，牌局接着打
-// 这里只算时间表、收回哪几张、那一排怎么排（都是纯计算）；
-// 画在 harvestArt.ts（水面、芽、树冠、绿提）和 harvestCut.ts（那一层：手牌、跳过；第一张化成的那道光、2D 牌河里的牌也在那里）；
-// 3D、2.5D 的桌布泛光、牌河里变暗变白的牌在 ui3d/harvestFx.ts。
+// 涉谷尧深「收获时期」的演出（南 4 局发完牌放，东风战是东 4 局）：
+//   1. 一层盖上来，葡萄藤和粉色的天空已经在那里：远近几串小葡萄，远的、近的都虚着（景深），只有正中间是清楚的
+//   2. 正中间一根枝上抽芽：嫩梢垂下来，分出穗轴和一根根果梗
+//   3. 果梗梢上冒出一颗颗小小的青果，从上往下一颗接一颗鼓起来
+//   4. 青果长大、转熟：深绿 → 透亮的黄绿
+//   5. 每一颗葡萄化成一张牌：圆的果皮收成牌背的圆角方块，果肉那里亮出牌面（一颗就是她收回来的一张）
+//   6. 停一下，果梗断开，整串一齐往下掉，掉进她的手牌里；掉的时候那一层淡掉，看得到底下的牌桌
+// 这里只算时间表、收回哪几张、那串葡萄怎么排、每一颗这时候长到哪了（都是纯计算）；
+// 画在 harvestArt.ts（葡萄园的景）和 harvestCut.ts（那一层：正中间那一串、往下掉、跳过）。
 
 // 各段多少毫秒
-export const HARVEST_CUT = {
-  tint: 900, // 桌面泛出荧光
-  dim: 650, // 牌河里其余的牌暗下去，第一张亮着（桌面泛光的后一小半就开始）
-  beam: 1250, // 第一张化成一道往上的光
-  sow: 1500, // 其余的一起变白，慢慢缩小、消失（在光收尾时就开始）
-  cover: 500, // 全屏那一层盖上来（其余的快没了就开始）
-  sprout: 1400, // 涟漪、抽芽、扭着长粗
-  wipe: 420, // 粗藤迎面长过来，树皮占满画面
-  grow: 1500, // 枝叶从四面八方长进来，长成树冠
-  canopy: 1670, // 树冠：抽穗、结果、熟成绿提
-  sweep: 710, // 绿提的特写，手牌斜着一排滑进来
-  pose: 460, // 斜着停一下，然后直接切到摊开的一排
-  reveal: 2000, // 摊着给大家看
-  out: 540, // 收回手里，画面淡掉、桌面褪色
+export const HARVEST_BUNCH = {
+  open: 450, // 那一层淡进来（景已经画好了）
+  sprout: 1100, // 抽芽：嫩梢、穗轴、果梗
+  berry: 1000, // 青果一颗颗冒出来
+  ripen: 1300, // 长大、转熟
+  morph: 1000, // 化成牌
+  hold: 500, // 停一下
+  fall: 850, // 一齐往下掉
+  land: 350, // 落进手牌里，那几张亮一下再淡掉
 } as const;
 
-// 没有赶上南 3 局收场的那几种（连庄再收获一次、东风战南入、发牌前先选了技能）：发完牌直接从树冠结果演起
-export const HARVEST_SHORT = { tint: 600, canopy: 1080, sweep: 625, pose: 250, reveal: 2000, out: 500 } as const;
-
-// 系统设了“减少动态效果”：只把摊开的手牌（背后是绿提）定住放一会儿
-export const HARVEST_STILL = { reveal: 2600, out: 320 } as const;
-
-// 树冠那一段走到多少时葡萄熟（青的变成透亮的黄绿）
-export const HARVEST_RIPE = 0.7;
+// 系统设了“减少动态效果”：不长、不掉，一层淡进来，正中间直接是那一串牌，停一会儿淡掉
+export const HARVEST_STILL = { open: 300, hold: 2000, out: 400 } as const;
 
 export type Span = [number, number];
 
 export interface HarvestTimes {
-  full: boolean; // 从南 3 局收场的牌桌演起（不是短的）
-  tint: Span; // 牌桌泛光
-  river: number; // 她牌河里有几张牌在演（第一张化成光，其余的变白消失）
-  dim: Span; // 其余的暗下去，第一张亮着
-  beam: Span; // 第一张化成一道光
-  sow: Span; // 其余的变白，慢慢消失
-  cover: Span; // 全屏那一层盖上来；盖严的那一刻底下收桌、发下一局的牌
+  still: boolean;
+  open: Span;
   sprout: Span;
-  wipe: Span;
-  grow: Span;
-  canopy: Span;
-  ripe: number; // 葡萄熟的那一下
-  sweep: Span;
-  pose: Span;
-  reveal: Span;
-  out: Span; // 从这里起牌局可以接着走
+  berry: Span;
+  ripen: Span;
+  morph: Span;
+  hold: Span;
+  fall: Span;
+  out: Span; // 那一层的景淡掉
+  land: Span;
   total: number;
 }
 
-// river：她牌河里有几张牌（只有从南 3 局收场演起的那种才用得上）；short：发完牌才放的短的；
-// still：减少动态效果，盖上来以后直接定在摊开的那一幕
-export function harvestTimes(river: number, opts: { short?: boolean; still?: boolean } = {}): HarvestTimes {
-  const C = HARVEST_CUT;
-  const S = HARVEST_SHORT;
-  const full = !opts.short && !opts.still;
-  const len = full ? C : S;
-  const tint: Span = [0, len.tint];
-  if (!full) {
-    const cover: Span = [len.tint * 0.5, len.tint];
-    const start = len.tint * (2 / 3);
-    const none: Span = [start, start];
-    const base = { full, tint, river: 0, dim: none, beam: none, sow: none, cover, sprout: none, wipe: none, grow: none };
-    if (opts.still) {
-      const reveal: Span = [start, start + HARVEST_STILL.reveal];
-      const out: Span = [reveal[1], reveal[1] + HARVEST_STILL.out];
-      return { ...base, canopy: none, ripe: start, sweep: none, pose: none, reveal, out, total: out[1] };
-    }
-    const canopy: Span = [start, start + S.canopy];
-    const sweep: Span = [canopy[1], canopy[1] + S.sweep];
-    const pose: Span = [sweep[1], sweep[1] + S.pose];
-    const reveal: Span = [pose[1], pose[1] + S.reveal];
-    const out: Span = [reveal[1], reveal[1] + S.out];
-    return { ...base, canopy, ripe: canopy[0] + S.canopy * HARVEST_RIPE, sweep, pose, reveal, out, total: out[1] };
+export function harvestTimes(opts: { still?: boolean } = {}): HarvestTimes {
+  if (opts.still) {
+    const S = HARVEST_STILL;
+    const at = (t: number): Span => [t, t];
+    const hold: Span = [S.open, S.open + S.hold];
+    const out: Span = [hold[1], hold[1] + S.out];
+    return { still: true, open: [0, S.open], sprout: at(0), berry: at(0), ripen: at(0), morph: at(0), hold, fall: at(out[1]), out, land: at(out[1]), total: out[1] };
   }
-  const n = Math.max(0, Math.floor(river));
-  // 牌河里没有牌：桌面泛完光就盖上来；只有一张：没有「其余的」那一段
-  let end = tint[1];
-  let dim: Span = [end, end];
-  let beam: Span = [end, end];
-  let sow: Span = [end, end];
-  if (n > 0) {
-    const d0 = tint[1] * 0.6;
-    dim = [d0, d0 + C.dim];
-    beam = [dim[1], dim[1] + C.beam];
-    end = beam[1] - C.beam * 0.25;
-    sow = [end, end];
-    if (n > 1) {
-      const s0 = beam[0] + C.beam * 0.8;
-      sow = [s0, s0 + C.sow];
-      end = sow[1] - C.cover * 0.4;
-    }
-  }
-  const cover: Span = [end, end + C.cover];
-  const sprout: Span = [cover[1] - 100, cover[1] - 100 + C.sprout];
-  const wipe: Span = [sprout[1], sprout[1] + C.wipe];
-  const grow: Span = [wipe[1], wipe[1] + C.grow];
-  const canopy: Span = [grow[1], grow[1] + C.canopy];
-  const sweep: Span = [canopy[1], canopy[1] + C.sweep];
-  const pose: Span = [sweep[1], sweep[1] + C.pose];
-  const reveal: Span = [pose[1], pose[1] + C.reveal];
-  const out: Span = [reveal[1], reveal[1] + C.out];
-  return { full, tint, river: n, dim, beam, sow, cover, sprout, wipe, grow, canopy, ripe: canopy[0] + C.canopy * HARVEST_RIPE, sweep, pose, reveal, out, total: out[1] };
+  const B = HARVEST_BUNCH;
+  const open: Span = [0, B.open];
+  // 一段压着一段：淡进来没完就开始抽芽，果梗快长齐就冒青果……
+  const sprout: Span = [B.open * 0.45, B.open * 0.45 + B.sprout];
+  const berry: Span = [sprout[1] - B.sprout * 0.18, sprout[1] - B.sprout * 0.18 + B.berry];
+  const ripen: Span = [berry[1] - B.berry * 0.2, berry[1] - B.berry * 0.2 + B.ripen];
+  const morph: Span = [ripen[1] - B.ripen * 0.08, ripen[1] - B.ripen * 0.08 + B.morph];
+  const hold: Span = [morph[1], morph[1] + B.hold];
+  const fall: Span = [hold[1], hold[1] + B.fall];
+  // 掉到一小半，景开始淡掉；落到手牌时已经看得清牌桌
+  const out: Span = [fall[0] + B.fall * 0.2, fall[1]];
+  const land: Span = [fall[1], fall[1] + B.land];
+  return { still: false, open, sprout, berry, ripen, morph, hold, fall, out, land, total: land[1] };
 }
 
 // 走到这一段的多少（0–1）
@@ -123,51 +71,111 @@ export function spanT(s: Span, t: number): number {
   return Math.min(1, Math.max(0, (t - s[0]) / (s[1] - s[0])));
 }
 
-// 牌河里的一张牌这时候什么样（2D 的牌、3D 的替身都照这个画）
-export interface HarvestTileLook {
-  dark: number; // 暗下去多少
-  lit: number; // 第一张亮着多少（嫩绿的光）
-  white: number; // 变成白影多少
-  halo: number; // 白影外面那一圈青色的光
-  scale: number; // 缩到多大
-  alpha: number; // 还剩多少（0 就是没了）
+export type HarvestCue = 'tint' | 'sprout' | 'bloom' | 'fruit' | 'reveal' | 'sweep' | 'out';
+
+// 音效什么时候响：tint 一层淡进来（喊技能名也在这里）、sprout 抽芽、bloom 冒青果、fruit 转熟、reveal 化成牌、sweep 往下掉、out 落进手牌
+export function harvestCues(t: HarvestTimes): { at: number; cue: HarvestCue }[] {
+  if (t.still) return [{ at: 0, cue: 'tint' }, { at: t.out[0], cue: 'out' }];
+  return [
+    { at: 0, cue: 'tint' },
+    { at: t.sprout[0], cue: 'sprout' },
+    { at: t.berry[0], cue: 'bloom' },
+    { at: t.ripen[0] + (t.ripen[1] - t.ripen[0]) * 0.3, cue: 'fruit' },
+    { at: t.morph[0], cue: 'reveal' },
+    { at: t.fall[0], cue: 'sweep' },
+    { at: t.land[0], cue: 'out' },
+  ];
 }
 
-const ease = (k: number): number => {
-  const c = Math.min(1, Math.max(0, k));
-  return c * c * (3 - 2 * c);
+// ---------- 正中间那一串 ----------
+
+// 一串里每一行几颗：上面宽、往下收成一个尖（一颗就是一张牌）
+export function bunchRows(n: number): number[] {
+  if (n <= 0) return [];
+  if (n <= 2) return [n];
+  const top = Math.max(2, Math.round(Math.sqrt(2 * n)) - 1);
+  const rows: number[] = [];
+  let left = n;
+  for (let j = 0; left > 0; j++) {
+    const w = Math.max(1, Math.min(left, top - Math.floor(j / 2)));
+    rows.push(w);
+    left -= w;
+  }
+  return rows;
+}
+
+// 一张牌在串里多宽（牌高算 1）；一行里左右挨着隔多远、上下两行隔多远
+export const BUNCH_TILE_W = 0.72;
+export const BUNCH_STEP_X = 0.8;
+export const BUNCH_STEP_Y = 1.02;
+
+export interface BunchSlot {
+  x: number; // 牌的正中，单位是牌高；串顶（穗轴挂的地方）在 (0, 0)
+  y: number;
+  rot: number; // 歪一点（弧度）
+  row: number;
+  o: number; // 从上到下排第几（0–1）：上面的先冒、先熟、先变
+  delay: number; // 往下掉时各自晚一点点（0–1，很小）
+}
+
+export function bunchSlots(n: number, rnd: () => number): BunchSlot[] {
+  const rows = bunchRows(n);
+  const out: BunchSlot[] = [];
+  rows.forEach((c, j) => {
+    // 和上一行一样宽时左右错开一点，不排成方阵
+    const shift = j > 0 && rows[j - 1] === c ? (j % 2 ? 0.16 : -0.16) : 0;
+    for (let i = 0; i < c; i++) {
+      out.push({
+        x: (i - (c - 1) / 2) * BUNCH_STEP_X + shift + (rnd() - 0.5) * 0.06,
+        y: 0.62 + j * BUNCH_STEP_Y + (rnd() - 0.5) * 0.06,
+        rot: (rnd() - 0.5) * 0.14,
+        row: j,
+        o: rows.length > 1 ? (j / (rows.length - 1)) * 0.82 + rnd() * 0.18 : rnd() * 0.3,
+        delay: rnd(),
+      });
+    }
+  });
+  return out;
+}
+
+// 一颗葡萄（一张牌）这时候什么样（都是 0–1）：
+// size 多大（0 还没冒，0.4 刚冒出来的小青果，1 长足了）；ripe 熟了多少（深绿 → 透亮的黄绿）；
+// tile 化成牌化到哪了；fall 往下掉了多少
+export interface GrapeLook {
+  size: number;
+  ripe: number;
+  tile: number;
+  fall: number;
+}
+
+const ease = (x: number): number => {
+  const k = Math.min(1, Math.max(0, x));
+  return k * k * (3 - 2 * k);
 };
 
-// 牌河里第 i 张（0 是第一张）在第 ms 毫秒：第一张亮着、化成光（变白、缩掉，光画在 harvestCut.ts）；
-// 其余的先暗下去，再一起变白，慢慢缩小、消失
-export function harvestTileLook(t: HarvestTimes, i: number, ms: number): HarvestTileLook {
-  const dk = ease(spanT(t.dim, ms));
-  if (i === 0) {
-    const bk = spanT(t.beam, ms);
-    const gone = ease((bk - 0.12) / 0.2);
-    return { dark: 0, lit: dk * (0.75 + 0.25 * Math.sin(ms / 90)) * (1 - gone), white: ease(bk / 0.14), halo: 0, scale: 1 - 0.25 * gone, alpha: 1 - gone };
-  }
-  const sk = spanT(t.sow, ms);
-  const white = ease((sk - 0.04) / 0.14);
-  const fade = ease((sk - 0.4) / 0.6);
-  return { dark: 0.85 * dk * (1 - white), lit: 0, white, halo: white * (1 - fade), scale: 1 - 0.6 * ease((sk - 0.22) / 0.78), alpha: 1 - fade };
+// 冒出来的那一下稍稍鼓过头再回来
+const pop = (x: number): number => {
+  const k = Math.min(1, Math.max(0, x)) - 1;
+  return 1 + 2.2 * k * k * k + 1.2 * k * k;
+};
+
+export function grapeLook(t: HarvestTimes, s: BunchSlot, ms: number): GrapeLook {
+  if (t.still) return { size: 1, ripe: 1, tile: 1, fall: 0 };
+  const at = (sp: Span, lead: number, dur: number): number => {
+    const len = sp[1] - sp[0];
+    return (ms - (sp[0] + len * lead)) / (len * dur);
+  };
+  const bud = pop(at(t.berry, s.o * 0.55, 0.45));
+  const grow = ease(at(t.ripen, s.o * 0.25, 0.75));
+  const size = ms < t.berry[0] ? 0 : 0.4 * Math.max(0, bud) + 0.6 * grow;
+  const ripe = ease(at(t.ripen, s.o * 0.25 + 0.1, 0.65));
+  const tile = ease(at(t.morph, s.o * 0.3, 0.7));
+  const f = at(t.fall, s.delay * 0.06, 0.94);
+  const fall = Math.min(1, Math.max(0, f));
+  return { size: Math.max(0, size), ripe, tile, fall: fall * fall };
 }
 
-// 配音、音效跟着走的那几下（时间、哪一下）
-export type HarvestCue = 'tint' | 'beam' | 'sow' | 'sprout' | 'wipe' | 'grow' | 'bloom' | 'fruit' | 'sweep' | 'reveal' | 'out';
-
-export function harvestCues(t: HarvestTimes): { at: number; cue: HarvestCue }[] {
-  const out: { at: number; cue: HarvestCue }[] = [{ at: t.tint[0], cue: 'tint' }];
-  if (t.full) {
-    if (t.beam[1] > t.beam[0]) out.push({ at: t.beam[0], cue: 'beam' });
-    if (t.sow[1] > t.sow[0]) out.push({ at: t.sow[0], cue: 'sow' });
-    out.push({ at: t.sprout[0], cue: 'sprout' }, { at: t.wipe[0], cue: 'wipe' }, { at: t.grow[0], cue: 'grow' });
-  }
-  if (t.canopy[1] > t.canopy[0]) out.push({ at: t.canopy[0], cue: 'bloom' }, { at: t.ripe, cue: 'fruit' });
-  if (t.sweep[1] > t.sweep[0]) out.push({ at: t.sweep[0], cue: 'sweep' });
-  out.push({ at: t.reveal[0], cue: 'reveal' }, { at: t.out[0], cue: 'out' });
-  return out.sort((a, b) => a.at - b.at);
-}
+// ---------- 收回哪几张 ----------
 
 // 收回来的牌：她手里种下的那几种牌，每种最多种下的张数（同种最多 4 张），一共最多 HARVEST.max 张——
 // 和 takami.ts 的 beforeDeal 收的一样多（种得多的先收）。按牌排好
@@ -182,23 +190,12 @@ export function harvestFruit(hand: TileId[], seeds: Kind[]): TileId[] {
   return out.sort((a, b) => a - b);
 }
 
-// 摊开的那一排怎么排：收回来的在最前面（斜着滑进来时离镜头最近），一种牌挨在一起，收得多的那种排最前；
-// 后面是她手里其余的牌，按牌排好
-export function harvestRow(hand: TileId[], fruit: TileId[]): { id: TileId; fruit: boolean }[] {
-  const got = new Set(fruit);
-  const count = new Map<Kind, number>();
-  for (const t of fruit) count.set(kindOf(t), (count.get(kindOf(t)) ?? 0) + 1);
-  const first = hand.filter((t) => got.has(t)).sort((a, b) => count.get(kindOf(b))! - count.get(kindOf(a))! || kindOf(b) - kindOf(a) || a - b);
-  const rest = hand.filter((t) => !got.has(t)).sort((a, b) => a - b);
-  return [...first.map((id) => ({ id, fruit: true })), ...rest.map((id) => ({ id, fruit: false }))];
-}
-
 export interface Pt {
   x: number;
   y: number;
 }
 
-// 固定种子的随机数：同一局每次放都是同一片树冠
+// 固定种子的随机数：同一局每次放都是同一串
 export function harvestRng(seed: number): () => number {
   let a = seed >>> 0 || 1;
   return () => {

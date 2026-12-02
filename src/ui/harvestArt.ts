@@ -1,8 +1,8 @@
-import { HARVEST_RIPE, type Pt, harvestRng } from './harvestPlan';
+import { BUNCH_TILE_W, type Pt, harvestRng } from './harvestPlan';
 
-// 涉谷尧深「收获时期」的画（分镜见 harvestPlan.ts）：发光的水面、涟漪、扭着长粗的藤、从画面四面八方长进来的枝叶、
-// 树冠上抽穗结果、绿提的特写。全是现画的：先画好几张备用的小图（水面和树皮的纹理、叶子、葡萄），
-// 每一帧照着演到哪里拼起来。画面按「设计单位」摆：画面长的那一边是 16 个单位，原点在正中——
+// 涉谷尧深「收获时期」的画（分镜见 harvestPlan.ts）：粉色天空下的葡萄园（远近几串葡萄、叶子、老枝，远的近的都虚着），
+// 正中间一根枝上抽芽、挂出一串葡萄，一颗颗化成牌。全是现画的：先画好几张备用的小图（树皮的纹理、叶子、葡萄），
+// 景一次画好（buildVineyard），每一帧只拼正中那一串。景按「设计单位」摆：画面长的那一边是 16 个单位，原点在正中——
 // 横屏看到中间一条横的，竖屏看到中间一条竖的，中间 9×9 两边都看得到，要紧的东西都摆在那里面。
 
 export interface View {
@@ -96,15 +96,6 @@ function texture(size: number, color: (i: number) => Rgb): HTMLCanvasElement {
 }
 
 // 发光的水面：水色的底，一团团发白的云
-function seaTex(): HTMLCanvasElement {
-  const N = 256;
-  const a = fbm(N, 11, 3, 4);
-  const b = fbm(N, 29, 7, 3);
-  const lo: Rgb = [108, 233, 227];
-  const hi: Rgb = [228, 255, 251];
-  return texture(N, (i) => mix(lo, hi, smooth((a[i] * 0.72 + b[i] * 0.28 - 0.37) / 0.4)));
-}
-
 // 树皮：橄榄褐的底，深一块浅一块，上面一道道弯弯曲曲的裂纹
 function barkTex(): HTMLCanvasElement {
   const N = 512;
@@ -420,7 +411,6 @@ function sparkSprite(): HTMLCanvasElement {
 // ---------- 备用的小图 ----------
 
 export interface Art {
-  sea: HTMLCanvasElement;
   bark: HTMLCanvasElement;
   leaf: HTMLCanvasElement[]; // 芽上的小叶子（平涂，三种深浅）
   ivy: HTMLCanvasElement[]; // 树冠里一层层的小叶子（深）
@@ -443,7 +433,6 @@ export function harvestArt(): Art {
   const flat = (light: string, dark: string): HTMLCanvasElement => leafSprite({ r: 44, light, dark, vein: 'rgba(50, 108, 26, 0.55)', edge: 'rgba(46, 98, 24, 0.75)', plump: 0.06, teeth: 0, flat: true });
   const ivy = (light: string, dark: string): HTMLCanvasElement => leafSprite({ r: 44, light, dark, vein: 'rgba(160, 208, 100, 0.5)', edge: 'rgba(14, 42, 12, 0.8)', plump: 0.16, teeth: 0.035 });
   ART = {
-    sea: seaTex(),
     bark: barkTex(),
     leaf: [flat('#86c843', '#68ac32'), flat('#79bd3c', '#5c9e2d'), flat('#95d44e', '#76ba39')],
     ivy: [ivy('#559c36', '#2b6423'), ivy('#43862f', '#215020'), ivy('#6eb23e', '#3a7a28')],
@@ -473,59 +462,7 @@ function patternOf(x: Ctx, tex: HTMLCanvasElement, scale: number, ox = 0, oy = 0
   return p;
 }
 
-// ---------- 发光的水面 ----------
-
-// 水面：两层云慢慢地朝两边流，中间亮一点
-export function paintSea(x: Ctx, v: View, sec: number, A: Art, alpha = 1): void {
-  if (alpha <= 0.002) return;
-  const s = (Math.max(v.w, v.h) * 0.85) / A.sea.width;
-  x.save();
-  x.globalAlpha = alpha;
-  x.fillStyle = patternOf(x, A.sea, s, sec * 9, sec * 5);
-  x.fillRect(0, 0, v.w, v.h);
-  x.globalAlpha = alpha * 0.45;
-  x.fillStyle = patternOf(x, A.sea, s * 1.7, -sec * 14 + 300, sec * 3 + 120);
-  x.fillRect(0, 0, v.w, v.h);
-  x.globalAlpha = alpha;
-  const g = x.createRadialGradient(v.w / 2, v.h * 0.48, 0, v.w / 2, v.h * 0.48, Math.max(v.w, v.h) * 0.62);
-  g.addColorStop(0, 'rgba(255, 255, 255, 0.28)');
-  g.addColorStop(0.55, 'rgba(255, 255, 255, 0)');
-  g.addColorStop(1, 'rgba(60, 196, 196, 0.2)');
-  x.fillStyle = g;
-  x.fillRect(0, 0, v.w, v.h);
-  x.restore();
-}
-
-// 涟漪：从 (cx, cy) 一圈圈荡开的白弧
-export function paintRipples(x: Ctx, v: View, cx: number, cy: number, k: number): void {
-  if (k <= 0) return;
-  x.save();
-  x.lineCap = 'round';
-  for (let i = 0; i < 4; i++) {
-    const p = clamp01(k * 1.5 - i * 0.2);
-    if (p <= 0 || p >= 1) continue;
-    const r = v.u * (0.05 + 0.5 * p + i * 0.02);
-    x.strokeStyle = `rgba(255, 255, 255, ${(Math.sin(Math.PI * p) * 0.75).toFixed(3)})`;
-    x.lineWidth = Math.max(1.5, v.u * 0.006 * (1 - p * 0.5));
-    // 每一圈只有几段弧：像水面上断断续续的波纹
-    for (let j = 0; j < 3; j++) {
-      const a0 = i * 1.3 + j * 2.1 + p * 0.4;
-      x.beginPath();
-      x.ellipse(cx, cy, r, r * 0.86, 0, a0, a0 + 1.1 + 0.3 * j);
-      x.stroke();
-    }
-  }
-  x.restore();
-}
-
-// ---------- 抽芽，扭着长粗，迎面长过来 ----------
-
-// 藤的走向：一个越卷越紧的螺线（单位圆里），从左下冒出来，绕过顶上，到右边往里卷成一个圈
-function sproutPt(s: number): Pt {
-  const th = ((214 - 250 * s - 190 * s * s * s) * Math.PI) / 180;
-  const r = (1 - 0.48 * Math.pow(s, 1.1) - 0.28 * Math.pow(s, 5)) * (1 + 0.09 * Math.sin(s * 8 + 0.8) + 0.04 * Math.sin(s * 19 + 2));
-  return { x: Math.cos(th) * r, y: -Math.sin(th) * r };
-}
+// ---------- 枝、卷须 ----------
 
 // 沿着一串点画一条两头粗细不一样的带子（树干、枝、藤）。width(i) 是那一点多宽；返回左右两边的点
 function ribbonOf(pts: Pt[], width: (i: number) => number): { L: Pt[]; R: Pt[] } {
@@ -568,233 +505,6 @@ function curl(x: Ctx, x0: number, y0: number, angle: number, size: number, turns
     x.lineTo(px, py);
   }
   x.stroke();
-}
-
-// g：抽芽那一段走了多少；wipe：迎面长过来那一段走了多少。画在水面上（水面另外画）
-export function paintSprout(x: Ctx, v: View, g: number, wipe: number, sec: number, A: Art): void {
-  if (g <= 0) return;
-  const cx = v.w / 2 + v.u * 0.02;
-  const cy = v.h * 0.5;
-  // 整棵藤多大（螺线的半径）：先是一点点的小钩，越长越快，最后迎面扑过来
-  const grow = 0.034 + 0.46 * Math.pow(g, 2.2);
-  const R = v.u * grow * (1 + 9 * Math.pow(wipe, 1.5));
-  // 藤多粗（按半径算）：开头细细一根，后来又粗又壮
-  const thick = (0.075 + 0.25 * smooth((g - 0.3) / 0.7)) * (1 + 1.2 * wipe);
-  const front = clamp01(g / 0.2); // 最开始是从水里冒出来的
-  x.save();
-  x.translate(cx, cy);
-  x.rotate(-0.2 * wipe + 0.12 * Math.sin(g * 2.6));
-  x.scale(R, R);
-  const N = 180;
-  const upto = Math.max(3, Math.round(N * (0.34 + 0.66 * front)));
-  const pts: Pt[] = [];
-  for (let i = 0; i <= upto; i++) pts.push(sproutPt(i / N));
-  // 中段最粗，根上略细，梢上收成细细的一卷
-  const wAt = (i: number): number => {
-    const s = i / N;
-    const tip = Math.min(1, (upto - i) / 10);
-    return thick * (0.72 + 0.5 * Math.sin(Math.PI * Math.min(1, s / 0.7))) * (1 - 0.94 * smooth((s - 0.5) / 0.5)) * (0.15 + 0.85 * tip) * (1 + 0.09 * Math.sin(s * 26 + 1));
-  };
-  const px = 1 / R; // 一个像素
-  x.lineJoin = 'round';
-  x.lineCap = 'round';
-  const dark = '#30241a';
-  const rb = ribbonOf(pts, wAt);
-  // 还小的时候就是一根深褐的线，长粗了才看得出树皮
-  const barkK = smooth((thick * R - 5) / 16);
-  const paintStrand = (L: Pt[], Rr: Pt[], w: number, shadeK: number): void => {
-    tracePoly(x, L, Rr);
-    x.lineWidth = Math.min(5 * px, Math.max(2.2 * px, w * 0.1));
-    x.strokeStyle = dark;
-    x.stroke();
-    x.fillStyle = '#4b3927';
-    x.fill();
-    if (barkK > 0) {
-      x.globalAlpha = barkK;
-      x.fillStyle = patternOf(x, A.bark, 1.5 / A.bark.width);
-      x.fill();
-      if (shadeK > 0) {
-        x.fillStyle = `rgba(20, 12, 4, ${shadeK})`;
-        x.fill();
-      }
-      x.globalAlpha = 1;
-    }
-  };
-  // 绕着主藤扭的第二股：一会儿绕到后面、一会儿绕到前面
-  const twistK = smooth((g - 0.26) / 0.4);
-  const phase = (i: number): number => (i / N) * 15 + 0.9;
-  const twist: Pt[] = pts.map((p, i) => {
-    const a = pts[Math.max(0, i - 1)];
-    const b = pts[Math.min(pts.length - 1, i + 1)];
-    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    const off = Math.sin(phase(i)) * wAt(i) * 0.78 * twistK;
-    return { x: p.x - ((b.y - a.y) / len) * off, y: p.y + ((b.x - a.x) / len) * off };
-  });
-  // 一段一段画：dir 是 -1 画绕到后面的那几段，1 画绕到前面的；每段两头收尖，像是钻到主藤底下去了
-  const strands = (dir: number, shadeK: number): void => {
-    let from = -1;
-    for (let i = 0; i <= pts.length; i++) {
-      const on = i < pts.length && Math.cos(phase(i)) * dir > -0.15;
-      if (on && from < 0) from = i;
-      if (!on && from >= 0) {
-        const n = i - from;
-        if (n > 3) {
-          const seg = twist.slice(from, i);
-          const f0 = from;
-          const r2 = ribbonOf(seg, (j) => wAt(f0 + j) * 0.46 * Math.pow(Math.sin((Math.PI * (j + 0.5)) / n), 0.6));
-          paintStrand(r2.L, r2.R, thick * 0.46, shadeK);
-        }
-        from = -1;
-      }
-    }
-  };
-  if (twistK > 0) strands(-1, 0.34);
-  paintStrand(rb.L, rb.R, thick, 0);
-  if (barkK > 0) {
-    // 一侧暗一点：看得出是圆的（只画在藤自己身上）
-    x.save();
-    tracePoly(x, rb.L, rb.R);
-    x.clip();
-    x.beginPath();
-    pts.forEach((p, i) => {
-      const q = rb.R[i];
-      const bx = p.x + (q.x - p.x) * 0.6;
-      const by = p.y + (q.y - p.y) * 0.6;
-      if (i) x.lineTo(bx, by);
-      else x.moveTo(bx, by);
-    });
-    x.lineWidth = thick * 0.36;
-    x.strokeStyle = `rgba(22, 13, 5, ${0.3 * barkK})`;
-    x.stroke();
-    x.restore();
-  }
-  if (twistK > 0) strands(1, 0.12);
-  // 卷须：藤长到哪里，哪里就甩出一根，梢上卷起来
-  const shoots: [number, number, number, number, number][] = [
-    // 长在藤的哪里、朝哪边偏、多长、卷几圈、往哪边卷
-    [0.05, 2.2, 0.34, 1.3, 1],
-    [0.24, -1.5, 0.62, 1.7, -1],
-    [0.4, -1.2, 0.5, 1.5, 1],
-    [0.6, -1.4, 0.42, 1.8, -1],
-    [0.3, 1.4, 0.3, 1.4, 1],
-  ];
-  x.strokeStyle = '#3a2a1b';
-  shoots.forEach(([s, da, size, turns, dir], i) => {
-    const k = smooth((g - 0.3 - i * 0.07) / 0.34);
-    const idx = Math.round(s * N);
-    if (k <= 0 || idx >= pts.length - 1) return;
-    const p = pts[idx];
-    const q = pts[idx + 1];
-    const a = Math.atan2(q.y - p.y, q.x - p.x) + da;
-    x.lineWidth = Math.max(1.5 * px, thick * 0.11 * k);
-    curl(x, p.x, p.y, a, size * k, turns * (0.4 + 0.6 * k), dir);
-  });
-  // 迎面长过来的时候，圈里已经看得到嫩枝和叶子
-  const leafK = smooth((g - 0.8) / 0.2);
-  if (leafK > 0) {
-    const rnd = harvestRng(77);
-    for (let i = 0; i < 12; i++) {
-      const s = 0.18 + rnd() * 0.5;
-      const p = sproutPt(s);
-      const inward = 0.3 + rnd() * 0.4;
-      const lx = p.x * (1 - inward) + (rnd() - 0.5) * 0.12;
-      const ly = p.y * (1 - inward) + (rnd() - 0.5) * 0.12;
-      x.strokeStyle = '#4a3a22';
-      x.lineWidth = Math.max(1.2 * px, 0.008);
-      x.beginPath();
-      x.moveTo(p.x * 0.95, p.y * 0.95);
-      x.quadraticCurveTo((p.x + lx) / 2 + 0.03, (p.y + ly) / 2, lx, ly);
-      x.stroke();
-      drawLeaf(x, A.leaf[i % 3], lx, ly, rnd() * TAU, ((0.09 + rnd() * 0.06) * backOut(leafK)) / (1 + 2.5 * wipe));
-    }
-  }
-  x.restore();
-  // 最后树皮占满画面
-  const full = smooth((wipe - 0.4) / 0.5);
-  if (full > 0) paintBark(x, v, A, full, sec);
-}
-
-// 整个画面都是树皮（两个镜头之间）
-export function paintBark(x: Ctx, v: View, A: Art, alpha: number, sec: number): void {
-  if (alpha <= 0.002) return;
-  x.save();
-  x.globalAlpha = alpha;
-  const s = (Math.max(v.w, v.h) * 1.1) / A.bark.width;
-  x.fillStyle = patternOf(x, A.bark, s, -sec * 260, sec * 150);
-  x.fillRect(0, 0, v.w, v.h);
-  // 一道斜着的暗影扫过去
-  const g = x.createLinearGradient(0, v.h, v.w, 0);
-  g.addColorStop(0, 'rgba(20, 12, 4, 0.1)');
-  g.addColorStop(0.5, 'rgba(20, 12, 4, 0.42)');
-  g.addColorStop(1, 'rgba(20, 12, 4, 0.15)');
-  x.fillStyle = g;
-  x.fillRect(0, 0, v.w, v.h);
-  x.restore();
-}
-
-// ---------- 树冠：枝叶从四面八方长进来，抽穗结果 ----------
-
-export interface CanopyBunch {
-  x: number; // 挂在枝上的那一点（设计单位）
-  y: number;
-  len: number; // 整串多长
-  gr: number; // 一颗葡萄的半径
-  grapes: BunchGrape[];
-  at: number; // 比别的晚多少开始（0–0.2）
-  lean: number;
-}
-
-// 树冠里的东西各自什么时候长出来（都是「长进来」那一段里的 0–1）。
-// 一根枝从 pts[0] 往最后一点长：lead 之前的那一截在画面外面，一开始就在；from 开始长，长 dur 那么久
-interface CanopyBranch {
-  kind: 'branch';
-  pts: Pt[];
-  w0: number;
-  w1: number;
-  seed: number;
-  dim: number;
-  lead: number;
-  from: number;
-  dur: number;
-}
-interface CanopyLeaf {
-  kind: 'leaf';
-  sp: HTMLCanvasElement;
-  x: number;
-  y: number;
-  angle: number;
-  size: number;
-  at: number;
-}
-interface CanopyTwig {
-  kind: 'twig';
-  x0: number;
-  y0: number;
-  x1: number;
-  y1: number;
-  w: number;
-  at: number;
-}
-type CanopyItem = CanopyBranch | CanopyLeaf | CanopyTwig;
-
-// 最前面垂下来的大片葡萄叶：叶柄在哪、朝哪（0 是正下）、多长
-interface BigLeaf {
-  x: number;
-  y: number;
-  tilt: number;
-  size: number;
-  sp: HTMLCanvasElement;
-  at: number;
-}
-
-export interface Canopy {
-  bg: HTMLCanvasElement; // 天光、光斑
-  far: HTMLCanvasElement; // 最远一层糊掉的叶子
-  back: HTMLCanvasElement; // 都长齐以后的底（天光、远叶、枝、叶子）
-  front: HTMLCanvasElement; // 都长齐以后最前面的大叶子
-  items: CanopyItem[]; // 枝、细枝、叶子，按画的先后
-  bigs: BigLeaf[];
-  bunches: CanopyBunch[];
 }
 
 function bezierPts(p: [number, number][], n: number): Pt[] {
@@ -871,545 +581,397 @@ function designCanvas(v: View, dpr: number): [HTMLCanvasElement, Ctx] {
   return [c, x];
 }
 
-// 枝先快后慢地长：长进来那一段走到 k 时长到第几个点
-function branchUpto(b: CanopyBranch, k: number): number {
-  const n = b.pts.length - 1;
-  if (k >= 1) return n;
-  const u = clamp01((k - b.from) / b.dur);
-  return u <= 0 ? 0 : b.lead + (1 - (1 - u) * (1 - u)) * (n - b.lead);
+
+// ---------- 葡萄园：一层盖上来时已经铺好的景 ----------
+
+// 正中那一串挂在哪（画面上的像素，左上角是原点）：cx 串的正中，top 串顶（穗轴挂在枝上的地方），th 一张牌多高
+export interface BunchFrame {
+  cx: number;
+  top: number;
+  th: number;
 }
 
-// 枝长到第 i 个点是什么时候（branchUpto 反过来）
-function branchReach(b: CanopyBranch, i: number): number {
-  const n = b.pts.length - 1;
-  const frac = clamp01((i - b.lead) / Math.max(1, n - b.lead));
-  return b.from + b.dur * (1 - Math.sqrt(1 - frac));
-}
+const hexRgb = (h: string): Rgb => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const rgbCss = (c: Rgb, a = 1): string => `rgba(${Math.round(c[0])}, ${Math.round(c[1])}, ${Math.round(c[2])}, ${a.toFixed(3)})`;
+// 两个颜色（#rrggbb）之间
+export const mixHex = (a: string, b: string, k: number, alpha = 1): string => rgbCss(mix(hexRgb(a), hexRgb(b), clamp01(k)), alpha);
 
-// 枝、细枝、叶子：长进来那一段走到 k 时的样子（k ≥ 1 都长齐了）
-function drawCanopyItems(x: Ctx, A: Art, items: CanopyItem[], k: number): void {
-  x.lineCap = 'round';
-  for (const it of items) {
-    if (it.kind === 'branch') {
-      oldBranch(x, A, it.pts, it.w0, it.w1, it.seed, it.dim, branchUpto(it, k));
-    } else if (it.kind === 'leaf') {
-      const pop = k >= 1 ? 1 : backOut(clamp01((k - it.at) / 0.1));
-      if (pop > 0) drawLeaf(x, it.sp, it.x, it.y, it.angle, it.size * pop);
-    } else {
-      const f = k >= 1 ? 1 : smooth((k - it.at) / 0.08);
-      if (f <= 0) continue;
-      // 一小段弯的细枝，长到 f
-      const cx = (it.x0 + it.x1) / 2 + 0.3;
-      const cy = (it.y0 + it.y1) / 2 - 0.2;
-      const ax = lerp(it.x0, cx, f);
-      const ay = lerp(it.y0, cy, f);
-      x.strokeStyle = '#3a2a1a';
-      x.lineWidth = it.w;
-      x.beginPath();
-      x.moveTo(it.x0, it.y0);
-      x.quadraticCurveTo(ax, ay, lerp(ax, lerp(cx, it.x1, f), f), lerp(ay, lerp(cy, it.y1, f), f));
-      x.stroke();
-    }
-  }
-}
-
-// 最前面的大叶子：从叶柄那里展开；px 是一个设计单位多少设备像素（影子按它算）
-function drawCanopyBigs(x: Ctx, bigs: BigLeaf[], k: number, px: number): void {
-  for (const b of bigs) {
-    const pop = k >= 1 ? 1 : backOut(clamp01((k - b.at) / 0.16));
-    if (pop <= 0) continue;
-    x.strokeStyle = '#5e8a2c';
-    x.lineWidth = 0.1;
-    x.lineCap = 'round';
-    x.beginPath();
-    x.moveTo(b.x, b.y + 0.1);
-    x.quadraticCurveTo(b.x + 0.3, b.y - 0.6, b.x + 0.1, b.y - 1.4);
-    x.stroke();
-    x.save();
-    x.shadowColor = 'rgba(20, 40, 10, 0.5)';
-    x.shadowBlur = px * 0.2;
-    x.shadowOffsetY = px * 0.09;
-    drawLeaf(x, b.sp, b.x, b.y, Math.PI / 2 + b.tilt + (1 - pop) * 0.4 * Math.sign(b.tilt || 1), b.size * pop);
-    x.restore();
-  }
-}
-
-export function buildCanopy(v: View, dpr: number, A: Art, seed: number): Canopy {
-  const rnd = harvestRng(seed ^ 0x2c1b);
-  // 画面半宽、半高（设计单位）：枝从画面边上长进来
-  const X = v.w / v.d / 2;
-  const Y = v.h / v.d / 2;
-  const [bg, x] = designCanvas(v, dpr);
-  // 底：粉色的天光，底下偏橘
-  const sky = x.createLinearGradient(0, -8, 0, 8);
-  sky.addColorStop(0, '#dfb0ea');
-  sky.addColorStop(0.42, '#f2a4cc');
-  sky.addColorStop(0.75, '#f093ac');
-  sky.addColorStop(1, '#ee989e');
-  x.fillStyle = sky;
-  x.fillRect(-9, -9, 18, 18);
-  // 漏下来的光斑
-  for (let i = 0; i < 22; i++) {
-    const r = 0.5 + rnd() * 1.2;
-    const px = (rnd() - 0.5) * 17;
-    const py = (rnd() - 0.5) * 17;
-    const sp = rnd() < 0.5 ? A.glow : A.white;
-    x.globalAlpha = 0.2 + rnd() * 0.3;
-    x.drawImage(sp, px - r, py - r, r * 2, r * 2);
-  }
-  x.globalAlpha = 1;
-  // 最远一层叶子：糊的、暗的
-  const [far, fx] = designCanvas(v, dpr);
-  if (canBlur(fx)) fx.filter = `blur(${(v.d * dpr * 0.045).toFixed(1)}px)`;
-  for (let i = 0; i < 80; i++) {
-    const px = (rnd() - 0.5) * 18;
-    const band = [-6.6, -3.9, -1.0, 2.2, 4.8, 7.0][i % 6];
-    const py = band + (rnd() - 0.5) * 2.2;
-    fx.globalAlpha = 0.8;
-    drawLeaf(fx, A.ivy[1], px, py, rnd() * TAU, 1.0 + rnd() * 0.9);
-  }
-  fx.filter = 'none';
-
-  const items: CanopyItem[] = [];
-  // rev：从最后一点往回长；tall：竖着的（从画面上边、下边长进来），不然是横着的（从左边、右边）
-  const branch = (ctrl: [number, number][], n: number, w0: number, w1: number, sd: number, dim: number, from: number, dur: number, rev = false, tall = false): CanopyBranch => {
-    const pts = bezierPts(ctrl, n);
-    if (rev) pts.reverse();
-    let lead = 0;
-    while (lead < n - 2 && (tall ? Math.abs(pts[lead + 1].y) > Y + 0.4 : Math.abs(pts[lead + 1].x) > X + 0.4)) lead++;
-    return { kind: 'branch', pts, w0, w1, seed: sd, dim, lead, from, dur };
-  };
-  // 后面两根斜着的粗干：一根从上边长下来，一根从下边长上去
-  items.push(branch([[3.6, -9], [5.2, -4], [7.2, 0.5], [9.6, 5]], 30, 1.5, 1.7, 4, 0.3, 0, 0.45, false, true));
-  items.push(branch([[-9.6, -6], [-7.6, -2], [-7.0, 2], [-8.8, 8.5]], 30, 1.4, 1.5, 9, 0.3, 0.06, 0.45, true, true));
-  // 横着的老枝，各有各的斜法：最上、上、最下、下、中间最粗的那根；左边、右边轮着长进来
-  const limbs: CanopyBranch[] = [
-    branch([[-9, -5.0], [-3, -6.6], [3, -5.2], [9, -6.9]], 40, 0.7, 0.6, 2, 0.14, 0.05, 0.5, true),
-    branch([[-9, -1.5], [-4, -3.0], [2, -1.7], [9, -3.3]], 40, 0.86, 0.72, 5, 0.14, 0.12, 0.5, true),
-    branch([[-9, 5.4], [-2, 6.9], [4, 5.8], [9, 7.3]], 40, 0.8, 0.7, 7, 0.14, 0.2, 0.5),
-    branch([[-9, 4.6], [-3, 2.9], [3, 4.3], [9, 2.6]], 40, 0.72, 0.64, 3, 0, 0.16, 0.5, true),
-    branch([[-9, -0.3], [-3, 1.9], [3, 0.1], [9, 2.2]], 40, 1.16, 0.96, 1, 0, 0, 0.5),
-  ];
-  // 两根斜着搭在老枝之间的：不是一格一格的架子
-  items.push(branch([[-1.7, 1.3], [-0.7, -0.2], [-1.1, -1.3], [0.3, -2.3]], 24, 0.52, 0.44, 11, 0.12, 0.5, 0.22));
-  items.push(branch([[3.0, 0.6], [4.5, 1.7], [4.3, 2.9], [5.9, 3.8]], 24, 0.48, 0.4, 13, 0.12, 0.56, 0.22));
-  // 枝之间挂着的小叶子（中间一层）：枝长过去以后一片片冒出来
-  const scatter = (count: number, sprites: HTMLCanvasElement[], size: number): void => {
-    for (let i = 0; i < count; i++) {
-      const limb = limbs[i % limbs.length];
-      const idx = Math.floor(rnd() * limb.pts.length);
-      const at = limb.pts[idx];
-      const below = rnd() < 0.7 ? 1 : -1;
-      items.push({
-        kind: 'leaf',
-        sp: sprites[Math.floor(rnd() * sprites.length)],
-        x: at.x + (rnd() - 0.5) * 0.6,
-        y: at.y + below * (0.1 + rnd() * 0.4),
-        angle: Math.PI / 2 + (below < 0 ? Math.PI : 0) + (rnd() - 0.5) * 1.6,
-        size: size * (0.7 + rnd() * 0.6),
-        at: branchReach(limb, idx) + 0.03 + rnd() * 0.1,
-      });
-    }
-  };
-  scatter(36, [A.ivy[1], A.ivy[0]], 1.05);
-  items.push(...limbs);
-  // 从枝上伸出来的细枝，梢上一片叶子
-  for (let i = 0; i < 18; i++) {
-    const limb = limbs[i % limbs.length];
-    const idx = 4 + Math.floor(rnd() * (limb.pts.length - 8));
-    const at = limb.pts[idx];
-    const dir = rnd() < 0.5 ? -1 : 1;
-    const ex = at.x + (rnd() - 0.5) * 2.4;
-    const ey = at.y + dir * (0.7 + rnd() * 1.1);
-    const t0 = branchReach(limb, idx) + 0.04;
-    items.push({ kind: 'twig', x0: at.x, y0: at.y, x1: ex, y1: ey, w: 0.07 + rnd() * 0.06, at: t0 });
-    items.push({ kind: 'leaf', sp: A.ivy[i % 3], x: ex, y: ey, angle: Math.PI / 2 + (rnd() - 0.5) * 1.6, size: 0.85 + rnd() * 0.5, at: t0 + 0.07 });
-  }
-  scatter(22, A.ivy, 0.95);
-
-  // 葡萄串挂在哪：上面那根枝挂三串，中间那根挂三串（竖屏看得到中间三串）
-  const hang = (limb: number, px: number): Pt => {
-    let best = limbs[limb].pts[0];
-    for (const q of limbs[limb].pts) if (Math.abs(q.x - px) < Math.abs(best.x - px)) best = q;
-    return { x: best.x, y: best.y + 0.25 };
-  };
-  const spots: [number, number, number, number][] = [
-    // 哪根枝、挂在 x、多长、最宽半宽几颗
-    [1, -5.8, 3.1, 2.3],
-    [1, -0.9, 2.8, 2.1],
-    [1, 4.6, 3.2, 2.5],
-    [4, -2.7, 2.9, 2.3],
-    [4, 2.2, 3.2, 2.5],
-    [4, 6.6, 2.8, 2.1],
-  ];
-  const bunches: CanopyBunch[] = spots.map(([limb, px, len, half], i) => {
-    const at = hang(limb, px);
-    const gr = 0.15;
-    const rows = Math.max(6, Math.round((len * 0.88) / (gr * 1.7 * 0.84)));
-    return { x: at.x, y: at.y, len, gr, grapes: packBunch(rnd, half, rows), at: ((i * 5) % 6) * 0.035, lean: (rnd() - 0.5) * 0.14 };
-  });
-
-  // 最前面：从上面垂下来的两大片葡萄叶（竖屏时上下还各有几片），枝长得差不多了才展开
-  const bigs: BigLeaf[] = (
-    [
-      [-3.7, -5.2, 0.1, 4.2, 0],
-      [3.0, -5.1, -0.12, 3.7, 1],
-      [8.3, -6.2, 0.34, 2.6, 0],
-      [-8.6, -6.0, -0.3, 2.4, 1],
-      [0.1, -9.4, 0.05, 3.4, 1],
-      [-5.6, 8.9, Math.PI + 0.3, 2.9, 0],
-      [4.8, 9.2, Math.PI - 0.25, 3.0, 1],
-    ] as const
-  ).map(([px, py, tilt, size, which], i) => ({ x: px, y: py, tilt, size, sp: A.vine[which], at: 0.46 + ((i * 3) % 7) * 0.05 }));
-
-  // 都长齐以后的样子先画好：结果那一段每帧只贴两张图
-  const [back, b] = designCanvas(v, dpr);
-  b.save();
-  b.setTransform(1, 0, 0, 1, 0, 0);
-  b.drawImage(bg, 0, 0);
-  b.drawImage(far, 0, 0);
-  b.restore();
-  drawCanopyItems(b, A, items, 1);
-  const [front, f] = designCanvas(v, dpr);
-  drawCanopyBigs(f, bigs, 1, v.d * dpr);
-  return { bg, far, back, front, items, bigs, bunches };
-}
-
-// 一串：先抽出一根带小叶的穗，再从上到下鼓出一颗颗青果，熟的时候变成透亮的黄绿
-function paintBunch(x: Ctx, b: CanopyBunch, k: number, sec: number, A: Art): void {
-  const kk = clamp01((k - b.at) / 0.8);
-  if (kk <= 0) return;
-  const stem = smooth(kk / 0.34);
-  const swell = clamp01((kk - 0.26) / 0.44);
-  const ripe = smooth((k - HARVEST_RIPE - b.at * 0.4) / 0.12);
-  x.save();
-  x.translate(b.x, b.y);
-  x.rotate(b.lean + Math.sin(sec * 1.4 + b.x) * 0.025 * swell);
-  // 穗：一根梗，两边一对对小叶（果子鼓起来以后收掉）
-  const L = b.len * stem;
-  x.strokeStyle = '#5b8f34';
-  x.lineCap = 'round';
-  x.lineWidth = 0.07;
-  x.beginPath();
-  x.moveTo(0, 0);
-  x.quadraticCurveTo(0.12 * stem, L * 0.5, 0, L);
-  x.stroke();
-  const leafA = 1 - smooth((swell - 0.25) / 0.5);
-  if (leafA > 0) {
-    x.fillStyle = '#6dab3c';
-    x.globalAlpha = leafA;
-    for (let s = 0.25; s < L; s += 0.27) {
-      const pop = backOut(clamp01((L - s) / 0.5));
-      for (const side of [1, -1]) {
-        x.save();
-        x.translate(0.06, s);
-        x.rotate(side * 0.95 + 0.25 * side * Math.sin(s * 3));
-        x.beginPath();
-        x.ellipse(side * 0.2 * pop, 0, 0.2 * pop, 0.075 * pop, 0, 0, TAU);
-        x.fill();
-        x.restore();
-      }
-    }
-    x.globalAlpha = 1;
-  }
-  if (swell > 0) {
-    const gr = b.gr;
-    for (const g of b.grapes) {
-      const gk = clamp01((swell - g.o * 0.62) / 0.38);
-      if (gk <= 0) continue;
-      const r = g.r * gr * backOut(gk);
-      const gx = g.x * gr;
-      const gy = g.y * gr;
-      if (ripe < 1) {
-        x.globalAlpha = 1;
-        x.drawImage(A.grapeG, gx - r, gy - r, r * 2, r * 2);
-      }
-      if (ripe > 0) {
-        x.globalAlpha = ripe;
-        x.drawImage(g.deep ? A.grapeD : A.grapeY, gx - r, gy - r, r * 2, r * 2);
-      }
-    }
-    x.globalAlpha = 1;
-    // 熟的那一下亮一亮，熟了以后一直透着一点光
-    const flash = Math.sin(Math.PI * clamp01((k - HARVEST_RIPE - b.at * 0.4) / 0.2));
-    const lit = Math.max(flash * 0.9, ripe * (0.22 + 0.08 * Math.sin(sec * 3 + b.x)));
-    if (lit > 0.01) {
-      x.globalCompositeOperation = 'lighter';
-      x.globalAlpha = lit;
-      const rr = b.len * 0.75;
-      x.drawImage(A.glow, -rr, b.len * 0.5 - rr, rr * 2, rr * 2);
-      x.globalCompositeOperation = 'source-over';
-      x.globalAlpha = 1;
-    }
-  }
-  x.restore();
-}
-
-// 枝叶从四面八方长进来（k：这一段走了多少），长成 paintCanopy 一开始的样子
-export function paintCanopyGrow(x: Ctx, v: View, k: number, c: Canopy, A: Art, dpr: number): void {
-  const z = 1.02;
-  x.save();
-  x.translate(v.w / 2, v.h / 2);
-  x.scale(z, z);
-  x.drawImage(c.bg, -v.w / 2, -v.h / 2, v.w, v.h);
-  x.globalAlpha = smooth(k / 0.55);
-  x.drawImage(c.far, -v.w / 2, -v.h / 2, v.w, v.h);
-  x.globalAlpha = 1;
-  x.scale(v.d, v.d);
-  drawCanopyItems(x, A, c.items, Math.min(k, 0.9999));
-  drawCanopyBigs(x, c.bigs, Math.min(k, 0.9999), v.d * dpr * z);
-  x.restore();
-}
-
-// 树冠：抽穗、结果、熟成绿提（k：这一段走了多少）
-export function paintCanopy(x: Ctx, v: View, k: number, sec: number, c: Canopy, A: Art): void {
-  const z = 1.02 + 0.07 * k; // 镜头慢慢推近
-  x.save();
-  x.translate(v.w / 2, v.h / 2);
-  x.scale(z, z);
-  x.drawImage(c.back, -v.w / 2, -v.h / 2, v.w, v.h);
-  x.save();
-  x.scale(v.d, v.d);
-  for (const b of c.bunches) paintBunch(x, b, k, sec, A);
-  x.restore();
-  x.drawImage(c.front, -v.w / 2, -v.h / 2, v.w, v.h);
-  x.restore();
-}
-
-// ---------- 绿提的特写 ----------
-
-export function buildGrapes(v: View, dpr: number, A: Art, seed: number): HTMLCanvasElement {
-  const rnd = harvestRng(seed ^ 0x77a1);
+// 整幅景：天空、远处虚着的葡萄、中间一层、正中那根老枝（清楚的）、最前面虚着的大叶子。f：正中那一串挂在哪
+export function buildVineyard(v: View, dpr: number, A: Art, seed: number, f: BunchFrame): HTMLCanvasElement {
+  const rnd = harvestRng(seed ^ 0x51c3);
   const [c, x] = designCanvas(v, dpr);
-  // 底：紫里透粉
-  const bg = x.createLinearGradient(-8, -8, 8, 8);
-  bg.addColorStop(0, '#a583cb');
-  bg.addColorStop(0.4, '#cba4de');
-  bg.addColorStop(0.7, '#dcb6e4');
-  bg.addColorStop(1, '#b08ad0');
-  x.fillStyle = bg;
-  x.fillRect(-9, -9, 18, 18);
-  // 后面虚掉的枝干、光斑
-  if (canBlur(x)) x.filter = `blur(${(v.d * dpr * 0.1).toFixed(1)}px)`;
-  x.lineCap = 'round';
-  const far: [number, number, number, number, number][] = [
-    [-2, -9, 3.5, 9, 1.2],
-    [3, -9, 6.5, 9, 0.9],
-    [-9, 2, 9, -3.5, 0.8],
-    [-7, -9, -4.5, 9, 0.7],
-    [8, -9, 5, 9, 0.6],
-    [-9, 7, 9, 4, 0.7],
-  ];
-  for (const [x0, y0, x1, y1, w] of far) {
-    x.strokeStyle = 'rgba(104, 66, 122, 0.6)';
-    x.lineWidth = w;
-    x.beginPath();
-    x.moveTo(x0, y0);
-    x.quadraticCurveTo((x0 + x1) / 2 + 1.2, (y0 + y1) / 2, x1, y1);
-    x.stroke();
+  const hw = v.w / 2 / v.d;
+  const hh = v.h / 2 / v.d;
+  // 串顶在设计坐标里的位置
+  const H = { x: (f.cx - v.w / 2) / v.d, y: (f.top - v.h / 2) / v.d };
+  const thU = f.th / v.d;
+  const blur = (px: number): void => {
+    if (canBlur(x)) x.filter = px > 0 ? `blur(${(px * v.d * dpr).toFixed(1)}px)` : 'none';
+  };
+
+  // 天空：上面淡粉，往下粉里透一点紫；串背后亮一团暖光
+  const sky = x.createLinearGradient(0, -hh, 0, hh);
+  sky.addColorStop(0, '#fbd8e5');
+  sky.addColorStop(0.45, '#f5bdd5');
+  sky.addColorStop(1, '#e6a8d6');
+  x.fillStyle = sky;
+  x.fillRect(-hw - 1, -hh - 1, hw * 2 + 2, hh * 2 + 2);
+  const sun = x.createRadialGradient(H.x, H.y + thU * 1.8, 0, H.x, H.y + thU * 1.8, 7.5);
+  sun.addColorStop(0, 'rgba(255, 246, 232, 0.85)');
+  sun.addColorStop(0.45, 'rgba(255, 236, 236, 0.35)');
+  sun.addColorStop(1, 'rgba(255, 236, 236, 0)');
+  x.fillStyle = sun;
+  x.fillRect(-hw - 1, -hh - 1, hw * 2 + 2, hh * 2 + 2);
+
+  // 很远的光斑
+  blur(0.12);
+  for (let i = 0; i < 18; i++) {
+    const r = 0.5 + rnd() * 1.3;
+    x.globalAlpha = 0.12 + rnd() * 0.22;
+    x.drawImage(A.white, (rnd() - 0.5) * hw * 2 - r, (rnd() - 0.5) * hh * 2 - r, r * 2, r * 2);
   }
-  for (let i = 0; i < 12; i++) {
-    const r = 0.8 + rnd() * 1.5;
-    x.globalAlpha = 0.14 + rnd() * 0.2;
-    x.drawImage(A.white, (rnd() - 0.5) * 17 - r, (rnd() - 0.5) * 17 - r, r * 2, r * 2);
-  }
-  x.filter = 'none';
   x.globalAlpha = 1;
 
-  // 一串：串顶在 (px, py)，整串 size 那么长
-  const bunch = (px: number, py: number, size: number, which: number, tilt: number): void => {
+  const bunch = (px: number, py: number, size: number, which: number, tilt: number, glow = 0.3): void => {
     const sp = A.bunch[which % A.bunch.length];
     const w = (size * sp.width) / sp.height;
     x.save();
     x.translate(px, py);
     x.rotate(tilt);
-    // 背后透出来的一圈光
-    x.globalAlpha = 0.34;
-    x.drawImage(A.glow, -size * 0.7, -size * 0.2, size * 1.4, size * 1.4);
-    x.globalAlpha = 1;
-    x.shadowColor = 'rgba(70, 40, 100, 0.35)';
-    x.shadowBlur = v.d * dpr * 0.16;
-    x.shadowOffsetY = v.d * dpr * 0.06;
+    if (glow > 0) {
+      x.globalAlpha = glow;
+      x.drawImage(A.glow, -size * 0.7, -size * 0.15, size * 1.4, size * 1.4);
+      x.globalAlpha = 1;
+    }
     x.drawImage(sp, -w / 2, 0, w, size);
     x.restore();
   };
-  const leaf = (px: number, py: number, tilt: number, size: number, which: number): void => {
-    x.save();
-    x.shadowColor = 'rgba(40, 24, 70, 0.45)';
-    x.shadowBlur = v.d * dpr * 0.2;
-    x.shadowOffsetY = v.d * dpr * 0.07;
-    drawLeaf(x, A.vine[which], px, py, Math.PI / 2 + tilt, size);
-    x.restore();
-  };
-  const stem = (x0: number, y0: number, x1: number, y1: number): void => {
-    x.strokeStyle = '#6a8a3a';
-    x.lineWidth = 0.08;
+  const leaf = (px: number, py: number, angle: number, size: number, sp: HTMLCanvasElement): void => drawLeaf(x, sp, px, py, angle, size);
+  const vine = (pts: [number, number][], w: number, color: string): void => {
+    x.strokeStyle = color;
+    x.lineWidth = w;
+    x.lineCap = 'round';
     x.beginPath();
-    x.moveTo(x0, y0);
-    x.quadraticCurveTo((x0 + x1) / 2 + 0.4, (y0 + y1) / 2, x1, y1);
+    x.moveTo(pts[0][0], pts[0][1]);
+    x.bezierCurveTo(pts[1][0], pts[1][1], pts[2][0], pts[2][1], pts[3][0], pts[3][1]);
     x.stroke();
   };
-  // 竖屏时上面、下面才看得到的几串
-  bunch(-2.4, -9.2, 3.6, 1, 0.1);
-  bunch(3.4, -8.8, 3.2, 0, -0.08);
-  bunch(6.8, 5.2, 3.6, 1, 0.1);
-  bunch(-3.2, 5.6, 3.8, 0, -0.06);
-  bunch(2.0, 6.0, 3.4, 2, 0.05);
-  // 远一点的几串
-  bunch(-5.6, -6.2, 3.8, 2, 0.06);
-  bunch(5.6, -5.6, 3.4, 1, -0.05);
-  // 左上横过来的一根老枝，右上还有一根
-  oldBranch(x, A, bezierPts([[-9.5, -2.3], [-5.5, -3.3], [-2.5, -4.4], [0.6, -6.6]], 30), 0.95, 0.6, 6);
-  oldBranch(x, A, bezierPts([[2.5, -9], [3.6, -5.8], [5.6, -3.9], [9.5, -3.2]], 30), 0.6, 0.5, 11, 0.2);
-  stem(-1.4, -5.0, -0.9, -4.4);
-  stem(1.0, -6.2, 1.3, -3.4);
-  stem(5.6, -3.9, 6.6, -1.6);
-  stem(-6.2, -3.0, -6.4, 0.6);
-  // 中间一层：叶子和葡萄串一层压一层
-  leaf(7.2, -5.9, 0.2, 2.8, 1);
-  bunch(-0.9, -4.6, 3.9, 0, 0.04);
-  bunch(1.3, -3.4, 3.3, 1, -0.1);
-  leaf(0.5, -4.2, 0.35, 2.2, 0);
-  bunch(6.8, -1.6, 4.4, 2, 0.06);
-  bunch(-6.6, 0.6, 5.0, 2, 0.05);
-  leaf(3.5, -2.4, -0.3, 2.5, 1);
-  bunch(-2.6, 1.0, 4.2, 1, 0.03);
-  bunch(1.7, 1.4, 4.0, 0, -0.05);
-  bunch(5.0, 2.2, 3.8, 1, 0.08);
-  leaf(-0.5, 0.2, 0.6, 2.0, 1);
-  leaf(4.3, 0.4, -0.5, 2.1, 0);
-  // 最前面：左边一大片叶子
-  stem(-4.6, -3.6, -5.0, -3.0);
-  leaf(-5.0, -3.0, 0.14, 5.3, 0);
-  leaf(-7.9, 5.0, -0.5, 3.2, 1);
-  leaf(8.0, 5.8, 0.6, 3.0, 0);
-  // 整幅罩一层很淡的暖光
-  x.globalCompositeOperation = 'lighter';
-  const lg = x.createRadialGradient(-1, -1, 0, 0, 0, 10);
-  lg.addColorStop(0, 'rgba(255, 244, 190, 0.07)');
-  lg.addColorStop(1, 'rgba(255, 244, 190, 0)');
-  x.fillStyle = lg;
-  x.fillRect(-9, -9, 18, 18);
-  x.globalCompositeOperation = 'source-over';
+  // 离正中那一串远一点的地方（远处的小串别挡在它背后）
+  const aside = (): [number, number] => {
+    for (let i = 0; i < 20; i++) {
+      const px = (rnd() - 0.5) * (hw * 2 + 1);
+      const py = -hh - 0.6 + rnd() * (hh * 2 - 1);
+      if (Math.abs(px - H.x) > 2.6 + thU || py > H.y + thU * 5) return [px, py];
+    }
+    return [H.x + (rnd() < 0.5 ? -1 : 1) * (3 + thU), -hh];
+  };
+  const haze = (a: number): void => {
+    x.filter = 'none';
+    x.fillStyle = `rgba(246, 200, 222, ${a})`;
+    x.fillRect(-hw - 1, -hh - 1, hw * 2 + 2, hh * 2 + 2);
+  };
+
+  // 远处：细细的藤、一串串小葡萄、几片小叶子，糊得最厉害，蒙一层粉
+  blur(0.1);
+  vine([[-hw - 1, -hh * 0.55], [-hw * 0.3, -hh * 0.2], [hw * 0.3, -hh * 0.75], [hw + 1, -hh * 0.4]], 0.18, 'rgba(110, 72, 92, 0.7)');
+  vine([[-hw - 1, hh * 0.35], [-hw * 0.2, hh * 0.1], [hw * 0.4, hh * 0.55], [hw + 1, hh * 0.2]], 0.14, 'rgba(110, 72, 92, 0.6)');
+  for (let i = 0; i < 9; i++) {
+    const [px, py] = aside();
+    leaf(px + 0.3, py - 0.1, Math.PI * (0.2 + rnd() * 0.6), 0.9 + rnd() * 0.6, A.ivy[i % A.ivy.length]);
+  }
+  for (let i = 0; i < 10; i++) {
+    const [px, py] = aside();
+    bunch(px, py, 1.3 + rnd() * 0.9, i, (rnd() - 0.5) * 0.2, 0.2);
+  }
+  // 下半截远处那根藤上挂着的一排小串
+  for (let i = 0; i < 7; i++) {
+    const px = -hw + ((i + 0.5) / 7) * hw * 2 + (rnd() - 0.5) * 0.8;
+    if (Math.abs(px - H.x) < 1.6 + thU) continue;
+    const py = hh * (0.18 + 0.3 * Math.sin((px / hw) * 1.4 + 0.6) * 0.5) + (rnd() - 0.5) * 0.4;
+    bunch(px, py, 1.1 + rnd() * 0.7, i + 1, (rnd() - 0.5) * 0.2, 0.2);
+  }
+  haze(0.4);
+
+  // 中间一层：两边几串大一点的、几片叶子，糊得轻一点
+  blur(0.045);
+  const side = Math.max(2.8 + thU * 1.6, Math.min(hw - 0.6, 5.2));
+  const mids: [number, number, number, number][] = [
+    [-side, -hh * 0.35, 2.8, 0],
+    [side + 0.3, -hh * 0.15, 2.5, 1],
+    [-side - 1.4, hh * 0.25, 2.3, 2],
+    [side + 1.6, hh * 0.3, 2.6, 0],
+  ];
+  for (const [px, py, size, which] of mids) {
+    leaf(px + 0.5, py - 0.2, -Math.PI * (0.25 + rnd() * 0.5), 1.6 + rnd() * 0.5, A.vine[which % 2]);
+    bunch(px, py, size, which, (rnd() - 0.5) * 0.16);
+  }
+  haze(0.12);
+
+  // 正中那根老枝：清楚的，从左边横过来，正好从串顶上面过
+  blur(0);
+  const pts = bezierPts(
+    [
+      [-hw - 1.5, H.y - 1.6],
+      [-hw * 0.4, H.y - 0.3],
+      [hw * 0.35, H.y + 0.2],
+      [hw + 1.5, H.y - 1.4],
+    ],
+    40,
+  );
+  let near = 0;
+  pts.forEach((p, i) => {
+    if (Math.abs(p.x - H.x) < Math.abs(pts[near].x - H.x)) near = i;
+  });
+  const lift = H.y - pts[near].y - 0.12;
+  for (const p of pts) p.y += lift;
+  x.save();
+  x.shadowColor = 'rgba(70, 30, 60, 0.35)';
+  x.shadowBlur = v.d * dpr * 0.18;
+  x.shadowOffsetY = v.d * dpr * 0.08;
+  oldBranch(x, A, pts, 0.5, 0.36, 7);
+  x.restore();
+  // 枝上几片叶子往上翻着，不挡串；一根卷须
+  const at = (dx: number): Pt => {
+    let best = pts[0];
+    for (const p of pts) if (Math.abs(p.x - (H.x + dx)) < Math.abs(best.x - (H.x + dx))) best = p;
+    return best;
+  };
+  x.save();
+  x.shadowColor = 'rgba(60, 24, 60, 0.35)';
+  x.shadowBlur = v.d * dpr * 0.14;
+  x.shadowOffsetY = v.d * dpr * 0.05;
+  for (const [dx, ang, size, which] of [
+    [-2.1 - thU * 0.4, -Math.PI * 0.78, 2.0, 0],
+    [2.0 + thU * 0.4, -Math.PI * 0.2, 1.8, 1],
+    [-3.6 - thU * 0.4, -Math.PI * 0.6, 1.5, 1],
+  ] as const) {
+    const p = at(dx);
+    leaf(p.x, p.y - 0.15, ang, size, A.vine[which]);
+  }
+  x.restore();
+  x.strokeStyle = '#7d9b3c';
+  x.lineWidth = 0.045;
+  const tp = at(1.1);
+  curl(x, tp.x, tp.y + 0.1, Math.PI * 0.35, 0.9, 1.6, -1);
+
+  // 同一根枝上左右挂着的几串小一点的，比正中那串远一点、稍稍虚着
+  blur(0.03);
+  for (const [dx, size, which, tilt] of [
+    [-3.3 - thU * 0.9, 2.3, 1, 0.05],
+    [3.2 + thU * 0.9, 2.0, 0, -0.06],
+    [-5.4 - thU * 0.9, 1.7, 2, 0.08],
+    [5.3 + thU * 0.9, 2.4, 1, -0.04],
+  ] as const) {
+    const p = at(dx);
+    x.strokeStyle = '#6f8f36';
+    x.lineWidth = 0.06;
+    x.beginPath();
+    x.moveTo(p.x, p.y);
+    x.lineTo(p.x + 0.05, p.y + 0.35);
+    x.stroke();
+    bunch(p.x + 0.05, p.y + 0.3, size, which, tilt, 0.25);
+  }
+  // 最前面：几片大叶子、一串大葡萄，糊得最厉害（景深）
+  blur(0.16);
+  x.save();
+  x.globalAlpha = 0.96;
+  leaf(-hw + 0.4, hh + 0.6, -Math.PI * 0.32, 4.4, A.vine[0]);
+  leaf(hw - 0.2, -hh - 0.8, Math.PI * 0.72, 3.8, A.vine[1]);
+  bunch(hw - 0.6, hh - 2.6, 4.6, 2, -0.12, 0.15);
+  leaf(hw + 0.6, hh + 0.2, -Math.PI * 0.75, 3.6, A.vine[0]);
+  x.restore();
+  blur(0);
   return c;
 }
 
-const GLINTS: [number, number][] = [
-  [-6.4, 2.6],
-  [-0.9, -2.9],
-  [1.9, 3.2],
-  [5.2, 3.8],
-  [6.9, 0.2],
-  [1.4, -2.0],
-  [-2.5, 2.8],
-  [-6.9, 4.2],
-  [5.7, -3.9],
-  [-5.5, -4.6],
-];
-
-// k：从切到这一幕起走了多少（0–1，慢慢推近）；dim：手牌摊开时背后压暗一点
-export function paintGrapes(x: Ctx, v: View, k: number, sec: number, layer: HTMLCanvasElement, A: Art, dim = 0): void {
-  const z = 1.1 - 0.07 * smooth(k);
+// 景上飘着的光点（每一帧画）：慢慢往上飘，一闪一闪
+export function paintMotes(x: Ctx, v: View, sec: number, A: Art, alpha: number): void {
+  if (alpha <= 0.01) return;
   x.save();
-  x.translate(v.w / 2 + v.d * 0.25 * (1 - smooth(k)), v.h / 2);
-  x.scale(z, z);
-  x.drawImage(layer, -v.w / 2, -v.h / 2, v.w, v.h);
-  // 葡萄上一闪一闪的
   x.globalCompositeOperation = 'lighter';
-  GLINTS.forEach(([gx, gy], i) => {
-    const tw = Math.sin(sec * 2.3 + i * 1.9);
-    if (tw <= 0.2) return;
-    const r = v.d * 0.32 * tw;
-    x.globalAlpha = (tw - 0.2) * 0.9;
-    x.drawImage(A.spark, gx * v.d - r, gy * v.d - r, r * 2, r * 2);
-  });
-  x.restore();
-  if (dim > 0.002) {
-    x.save();
-    x.fillStyle = `rgba(30, 18, 52, ${(dim * 0.46).toFixed(3)})`;
-    x.fillRect(0, 0, v.w, v.h);
-    x.restore();
+  for (let i = 0; i < 22; i++) {
+    const fx = ((i * 0.618 + 0.13) % 1) * v.w + Math.sin(sec * 0.6 + i * 1.7) * v.d * 0.4;
+    const fy = v.h - (((sec * (0.03 + (i % 5) * 0.008) + i * 0.377) % 1) * (v.h + v.d) - v.d * 0.5);
+    const tw = 0.5 + 0.5 * Math.sin(sec * 2.1 + i * 2.3);
+    const r = v.d * (0.08 + (i % 4) * 0.035) * (0.6 + tw * 0.6);
+    x.globalAlpha = alpha * (0.25 + tw * 0.5);
+    x.drawImage(A.spark, fx - r, fy - r, r * 2, r * 2);
   }
+  x.restore();
 }
 
-// 牌河里第一张化成的那道光：从牌那里（box：牌在页面上的框）往上散开的几道白光，k 是这一段走了多少
-export function paintBeam(x: Ctx, v: View, box: { x: number; y: number; w: number; h: number }, k: number, sec: number, A: Art): void {
-  if (k <= 0 || k >= 1) return;
-  const cx = box.x + box.w / 2;
-  const base = box.y + box.h * 0.92;
-  const up = smooth(k / 0.2); // 光往上冲
-  const thin = smooth((k - 0.48) / 0.4); // 后半段收窄
-  const fade = (1 - smooth((k - 0.68) / 0.32)) * smooth(k / 0.06); // 刚冒头的那一两帧还没冲起来，先不亮
-  const top = base - (base + v.h * 0.15) * up;
-  const fan = lerp(5, 1, thin); // 上面比脚下宽几倍
-  const bw = box.w * lerp(1.1, 0.55, thin);
-  // 整道光往左偏一点；牌贴着画面左边（竖屏）就往右偏，不然光散到画面外面去了
-  const lean = box.w * up * (cx < v.w * 0.2 ? 0.9 : -0.25);
+// ---------- 正中那一串 ----------
+
+// 串上一颗的位置（牌高为单位，串顶在 (0, 0)）和它从上到下排第几
+export interface ShootSlot {
+  x: number;
+  y: number;
+  o: number;
+}
+
+// 嫩梢、穗轴、果梗、卷须、一片小叶子（画面像素；top 串顶，th 牌高）。
+// k：抽芽那一段走了多少；snap：果梗断开了多少（往下掉的时候）
+export function paintShoot(x: Ctx, top: Pt, th: number, slots: ShootSlot[], k: number, snap: number, A: Art, alpha: number): void {
+  if (k <= 0 || alpha <= 0.01 || !slots.length) return;
+  const last = Math.max(...slots.map((s) => s.y));
+  const len = Math.max(0.5, last - 0.35);
+  const sway = (y: number): number => Math.sin(y * 1.3 + 0.4) * 0.09;
+  const grow = smooth(k / 0.55);
   x.save();
-  // 底下垫一片淡淡的青：亮的水面上衬得出白光
-  const body = (alpha: string, wide: number): void => {
-    const g = x.createLinearGradient(0, base, 0, top);
-    g.addColorStop(0, alpha);
-    g.addColorStop(1, 'rgba(255, 255, 255, 0)');
-    x.fillStyle = g;
+  x.globalAlpha = alpha;
+  x.translate(top.x, top.y);
+  x.lineCap = 'round';
+  x.lineJoin = 'round';
+  // 芽：枝下先鼓出一个小苞
+  const bud = smooth(k / 0.12) * (1 - smooth((k - 0.2) / 0.3));
+  if (bud > 0.01) {
+    x.fillStyle = '#9cc94e';
     x.beginPath();
-    x.moveTo(cx - (bw / 2) * wide, base);
-    x.lineTo(cx + (bw / 2) * wide, base);
-    x.lineTo(cx + lean + (bw / 2) * fan * wide, top);
-    x.lineTo(cx + lean - (bw / 2) * fan * wide, top);
-    x.closePath();
+    x.ellipse(0, th * 0.06, th * 0.07 * bud, th * 0.1 * bud, 0, 0, TAU);
     x.fill();
-  };
-  body(`rgba(40, 176, 186, ${(0.3 * fade).toFixed(3)})`, 1.16);
-  body(`rgba(255, 255, 255, ${(0.5 * fade).toFixed(3)})`, 1);
-  // 光脚下一团白：牌化掉的地方
-  const r = box.w * (1.7 + 0.4 * Math.sin(sec * 9)) * (1 - 0.4 * thin);
-  x.globalAlpha = fade;
-  x.drawImage(A.white, cx - r, base - box.h * 0.45 - r, r * 2, r * 2);
-  // 一道道光：下面窄、上面散开
-  const n = 11;
-  for (let i = 0; i < n; i++) {
-    const f = i / (n - 1) - 0.5;
-    const wob = Math.sin(sec * 5 + i * 1.9) * 0.04;
-    const x0 = cx + f * bw;
-    const x1 = cx + lean + (f + wob) * bw * fan;
-    const w0 = (bw / n) * 0.7;
-    const w1 = w0 * fan * (0.55 + 0.6 * Math.abs(Math.sin(i * 2.3)));
-    const a = fade * (0.6 + 0.4 * Math.abs(Math.sin(i * 1.7 + sec * 3)));
-    // 最右边那两道带一点绿
-    const tint = i >= n - 2 ? '176, 255, 140' : '255, 255, 255';
-    const g = x.createLinearGradient(0, base, 0, top);
-    g.addColorStop(0, `rgba(${tint}, ${a})`);
-    g.addColorStop(0.6, `rgba(${tint}, ${a * 0.7})`);
-    g.addColorStop(1, `rgba(${tint}, 0)`);
-    x.globalAlpha = 1;
-    x.fillStyle = g;
-    x.beginPath();
-    x.moveTo(x0 - w0 / 2, base);
-    x.lineTo(x0 + w0 / 2, base);
-    x.lineTo(x1 + w1 / 2, top);
-    x.lineTo(x1 - w1 / 2, top);
-    x.closePath();
+  }
+  // 穗轴：从串顶往下长，上粗下细
+  if (grow > 0.01) {
+    const n = 18;
+    const pts: Pt[] = [];
+    for (let i = 0; i <= n; i++) {
+      const y = (i / n) * len * grow;
+      pts.push({ x: sway(y) * th, y: y * th });
+    }
+    const rb = ribbonOf(pts, (i) => th * lerp(0.085, 0.035, i / n));
+    tracePoly(x, rb.L, rb.R);
+    x.fillStyle = '#7aa63a';
     x.fill();
-    // 光的边上压一道青：看得出一道一道
-    const e = x.createLinearGradient(0, base, 0, top);
-    e.addColorStop(0, `rgba(30, 160, 170, ${a * 0.5})`);
-    e.addColorStop(1, 'rgba(30, 160, 170, 0)');
-    x.strokeStyle = e;
-    x.lineWidth = 1.2;
-    x.beginPath();
-    x.moveTo(x0 - w0 / 2, base);
-    x.lineTo(x1 - w1 / 2, top);
+    x.lineWidth = th * 0.012;
+    x.strokeStyle = 'rgba(46, 80, 20, 0.7)';
     x.stroke();
   }
-  // 往上飘的光点
-  for (let i = 0; i < 16; i++) {
-    const ph = (sec * (0.5 + (i % 5) * 0.12) + i * 0.37) % 1;
-    const px = cx + lean * ph + (((i * 53) % 17) / 17 - 0.5) * bw * lerp(1, fan, ph);
-    const py = base - ph * (base - top) * 0.8;
-    const pr = box.w * 0.14 * (1 - ph * 0.5);
-    x.globalAlpha = fade * up * Math.sin(Math.PI * ph);
-    x.drawImage(A.white, px - pr, py - pr, pr * 2, pr * 2);
+  // 果梗：从穗轴上分出去，接到每一颗的顶上
+  const cut = 1 - smooth(snap / 0.35);
+  if (cut > 0.01) {
+    x.strokeStyle = '#86ad44';
+    for (const s of slots) {
+      const g = smooth((k - 0.35 - s.o * 0.35) / 0.3);
+      if (g <= 0.01) continue;
+      const sy = Math.max(0.15, Math.min(len, s.y - 0.55));
+      const from = { x: sway(sy) * th, y: sy * th };
+      const to = { x: s.x * th, y: (s.y - 0.4) * th };
+      x.globalAlpha = alpha * cut;
+      x.lineWidth = th * 0.03;
+      x.beginPath();
+      x.moveTo(from.x, from.y);
+      x.quadraticCurveTo(lerp(from.x, to.x, 0.7), from.y, lerp(from.x, to.x, g), lerp(from.y, to.y, g));
+      x.stroke();
+    }
+    x.globalAlpha = alpha;
+  }
+  // 卷须、一片小叶子
+  const tg = smooth((k - 0.15) / 0.6);
+  if (tg > 0.01) {
+    x.strokeStyle = '#8db446';
+    x.lineWidth = th * 0.02;
+    curl(x, th * 0.04, th * 0.18, -0.15, th * 0.9 * tg, 1.8 * tg, 1);
+    drawLeaf(x, A.vine[1], -th * 0.03, th * 0.1, Math.PI * 0.85, th * 0.7 * tg);
+  }
+  x.restore();
+}
+
+// 一颗葡萄（化成牌之前、之间、之后）。画在 (cx, cy)，th 牌高；look 见 harvestPlan 的 GrapeLook；
+// face：这张牌的牌面（还没载好时 null）；tileFace、tileEdge：牌面、牌边的颜色
+export function paintFruit(
+  x: Ctx,
+  cx: number,
+  cy: number,
+  th: number,
+  look: { size: number; ripe: number; tile: number; rot: number },
+  face: CanvasImageSource | null,
+  tileFace: string,
+  A: Art,
+  alpha = 1,
+): void {
+  const { size, ripe, tile: k } = look;
+  if (size <= 0.01 || alpha <= 0.01) return;
+  const r = th * 0.47 * size;
+  const tw = th * BUNCH_TILE_W;
+  const w = lerp(r * 1.9, tw, k);
+  const h = lerp(r * 2.06, th, k);
+  const corner = lerp(Math.min(w, h) / 2, th * 0.09, smooth(k));
+  const core = mixHex('#d6eba0', '#fbfde2', ripe);
+  const body = mixHex('#74a93c', '#d8ec88', ripe);
+  const rim = mixHex('#3a681d', '#98b440', ripe);
+  x.save();
+  x.globalAlpha = alpha;
+  x.translate(cx, cy);
+  x.rotate(look.rot * k);
+  // 化的时候透出一团光
+  const flare = Math.sin(Math.PI * clamp01(k)) * 0.55;
+  if (flare > 0.02) {
+    x.globalAlpha = alpha * flare;
+    x.drawImage(A.white, -th * 0.9, -th * 0.9, th * 1.8, th * 1.8);
+    x.globalAlpha = alpha;
+  }
+  x.shadowColor = 'rgba(80, 30, 70, 0.32)';
+  x.shadowBlur = th * 0.12;
+  x.shadowOffsetY = th * 0.05;
+  // 牌背：果皮收成的那一块（化成牌时从底下露出一道厚度）
+  const d = th * 0.08 * smooth(k);
+  if (d > 0.3) {
+    x.fillStyle = mixHex('#8db53e', '#6f962c', 0.5);
+    x.beginPath();
+    x.roundRect(-w / 2, -h / 2 + d, w, h, corner);
+    x.fill();
+  }
+  // 果皮
+  const g = x.createRadialGradient(-w * 0.16, -h * 0.2, 1, 0, 0, Math.max(w, h) * 0.62);
+  g.addColorStop(0, core);
+  g.addColorStop(0.5, body);
+  g.addColorStop(1, rim);
+  x.fillStyle = g;
+  x.beginPath();
+  x.roundRect(-w / 2, -h / 2, w, h, corner);
+  x.fill();
+  x.shadowColor = 'transparent';
+  // 果肉那里亮出牌面：一块从中间往外撑开的象牙色
+  const fk = smooth((k - 0.08) / 0.7);
+  if (fk > 0.01) {
+    const fw = w * lerp(0.25, 1, fk);
+    const fh = h * lerp(0.25, 1, fk);
+    x.fillStyle = mixHex('#f6f7c4', tileFace, fk, Math.min(1, fk * 1.6));
+    x.beginPath();
+    x.roundRect(-fw / 2, -fh / 2, fw, fh, Math.min(fw, fh) * lerp(0.5, 0.13, fk));
+    x.fill();
+  }
+  const ik = smooth((k - 0.45) / 0.5);
+  if (face && ik > 0.01) {
+    x.globalAlpha = alpha * ik;
+    x.drawImage(face, -w / 2 + w * 0.07, -h / 2 + h * 0.08, w * 0.86, h * 0.84);
+    x.globalAlpha = alpha;
+  }
+  // 果皮上的高光、细细一道边；化成牌以后是牌上的一层光泽
+  if (k < 0.98) {
+    x.globalAlpha = alpha * (1 - k);
+    x.lineWidth = Math.max(1, th * 0.018);
+    x.strokeStyle = mixHex('#2f5a16', '#8c8a2a', ripe, 0.7);
+    x.beginPath();
+    x.roundRect(-w / 2, -h / 2, w, h, corner);
+    x.stroke();
+    x.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    x.beginPath();
+    x.ellipse(-w * 0.2, -h * 0.24, w * 0.12, h * 0.07, -0.6, 0, TAU);
+    x.fill();
+    x.globalAlpha = alpha;
+  }
+  if (k > 0.02) {
+    const gl = x.createLinearGradient(0, -h / 2, 0, h / 2);
+    gl.addColorStop(0, `rgba(255, 255, 255, ${(0.3 * k).toFixed(3)})`);
+    gl.addColorStop(0.4, 'rgba(255, 255, 255, 0)');
+    x.fillStyle = gl;
+    x.beginPath();
+    x.roundRect(-w / 2, -h / 2, w, h, corner);
+    x.fill();
+    x.lineWidth = Math.max(1, th * 0.012);
+    x.strokeStyle = `rgba(70, 60, 40, ${(0.25 * k).toFixed(3)})`;
+    x.stroke();
   }
   x.restore();
 }
