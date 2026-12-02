@@ -1,0 +1,245 @@
+/* 片冈优希：自己头像右上角的塔可饼（见 yuukiTaco.ts）。一半压在头像框外面，指着（手机上点一下）弹出说明 */
+.yt-chip {
+  --tz: max(30px, calc(var(--pw, 100px) * 0.42));
+  position: absolute;
+  z-index: 8;
+  right: calc(var(--tz) * -0.3);
+  top: calc(var(--tz) * -0.26);
+  width: var(--tz);
+  height: var(--tz);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1.5px solid #f2c45a;
+  background: radial-gradient(circle at 50% 40%, #3b2a12, #1a1208);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.55);
+  color: #f6ecd6;
+  font-size: 12px;
+  font-weight: 400;
+  text-shadow: none;
+  pointer-events: auto;
+  cursor: help;
+  outline: none;
+}
+
+.yt-chip .yt-ico {
+  display: block;
+  width: 82%;
+  height: 56%;
+  margin-top: 6%;
+}
+
+/* 被弘世堇瞄上了：右上角让给箭靶，塔可饼往下挪 */
+.portrait:has(.sm-mark) .yt-chip {
+  top: calc(var(--tz) * 0.62);
+}
+
+/* 吃完了：包装纸，框也灰了 */
+.yt-chip.used {
+  border-color: #8b9096;
+  background: radial-gradient(circle at 50% 40%, #2c2f33, #15171a);
+}
+
+/* 这一局吃了：蓝光，旁边一缕东风，底下写「这一局」 */
+.yt-chip.now {
+  border-color: #8fd3ff;
+  box-shadow: 0 0 0 3px rgba(143, 211, 255, 0.4), 0 0 18px rgba(143, 211, 255, 0.9);
+}
+
+.yt-chip .yt-wind {
+  position: absolute;
+  left: -38%;
+  top: 62%;
+  width: 66%;
+  height: 40%;
+  rotate: -12deg;
+  color: #8fd3ff;
+  filter: drop-shadow(0 0 3px rgba(143, 211, 255, 0.9));
+  animation: yt-wind 2.2s ease-in-out infinite;
+}
+
+@keyframes yt-wind {
+  50% {
+    translate: -3px 1px;
+    opacity: 0.7;
+  }
+}
+
+.yt-chip .yt-tag {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 2px);
+  translate: -50% 0;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #8fd3ff;
+  color: #0e2336;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+/* 说明：往右边开（头像框右上角，右边是牌桌） */
+.yt-chip .badge-pop {
+  left: calc(100% + 8px);
+  top: -4px;
+  bottom: auto;
+}
+
+.yt-chip:hover .badge-pop,
+.yt-chip:focus .badge-pop {
+  display: block;
+}
+
+/* 南场发牌前：塔可饼一跳一跳，旁边冒一句问吃不吃（问的时候不弹说明） */
+.yt-chip.ask {
+  animation: yt-hop 1.1s ease-in-out infinite;
+  box-shadow: 0 0 0 3px rgba(255, 205, 90, 0.35), 0 0 16px rgba(255, 205, 90, 0.8);
+  cursor: default;
+}
+
+.yt-chip.ask .badge-pop {
+  display: none;
+}
+
+@keyframes yt-hop {
+  50% {
+    translate: 0 -4px;
+  }
+}
+
+.yt-ask {
+  position: absolute;
+  z-index: 30;
+  left: calc(100% + 14px);
+  top: -6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: max-content;
+  max-width: 300px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid #f2c45a;
+  background: rgba(26, 18, 8, 0.96);
+  color: #f6ecd6;
+  font-size: 12.5px;
+  line-height: 1.55;
+  text-align: left;
+  white-space: normal;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  cursor: default;
+}
+
+/* 指向塔可饼的小尖角 */
+.yt-ask::before {
+  content: '';
+  position: absolute;
+  left: -7px;
+  top: 16px;
+  width: 12px;
+  height: 12px;
+  rotate: 45deg;
+  background: rgba(26, 18, 8, 0.96);
+  border-left: 1px solid #f2c45a;
+  border-bottom: 1px solid #f2c45a;
+}
+
+.yt-ask b {
+  font-size: 14px;
+  color: #ffe3a0;
+}
+
+.yt-ask .yt-btns {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.yt-ask button {
+  padding: 5px 14px;
+  border: none;
+  border-radius: 999px;
+  background: #4a3a22;
+  color: #f6ecd6;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.yt-ask button:hover {
+  background: #5d4a2c;
+}
+
+.yt-ask button.go {
+  background: linear-gradient(180deg, #f6c453, #c98a1d);
+  color: #2b1d06;
+}
+
+.yt-ask button.go:hover {
+  filter: brightness(1.08);
+}
+
+/* 说明、问的那一句弹出来时自己的头像框垫到上面 */
+.seat-frame:has(.yt-chip:hover),
+.seat-frame:has(.yt-chip:focus),
+.seat-frame:has(.yt-chip.ask) {
+  z-index: 20;
+}
+
+/* 3D：挂在名牌左上角（头像那一圈上）；「这一局」写在右边，不压住名字 */
+.nameplate .yt-chip {
+  --tz: 32px;
+  right: auto;
+  left: 18px;
+  top: -20px;
+}
+
+.nameplate .yt-chip .badge-pop,
+.nameplate .yt-ask {
+  left: calc(100% + 8px);
+  top: auto;
+  bottom: 0;
+}
+
+.nameplate .yt-chip .yt-tag {
+  left: calc(100% + 4px);
+  top: 50%;
+  translate: 0 -50%;
+}
+
+.nameplate .yt-ask::before {
+  top: auto;
+  bottom: 12px;
+}
+
+/* 竖着的手机：右边只剩一两百宽，说明和问的那一句窄一点，按钮小一点 */
+@media (orientation: portrait) and (max-width: 600px) {
+  .seat-frame .yt-chip .badge-pop,
+  .seat-frame .yt-ask {
+    max-width: calc(100vw - 190px);
+  }
+
+  .seat-frame .yt-ask {
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+
+  .seat-frame .yt-ask b {
+    font-size: 13px;
+  }
+
+  .seat-frame .yt-ask button {
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yt-chip.ask,
+  .yt-chip .yt-wind {
+    animation: none;
+  }
+}

@@ -1,6 +1,7 @@
-// 臼泽塞的镜片：技能框里的几枚镜片可以拖。拖出技能框就变成狙击镜（准星 + 四周变暗），
+// 臼泽塞的镜片：自己头像上挂着的几枚镜片可以拖。拖出那一列就变成狙击镜（准星 + 四周变暗），
 // 停在能盯的人的头像上准星变红，松手就盯住那个人。头像元素带 data-seat（2D、3D 的名牌，2.5D 的头像框）。
 // 牌桌每次重画会换掉 HUD 的内容，所以拖着的那枚镜片挂在 document.body 上，不跟着重画。
+import './lensHang.css';
 
 export interface LensSlots {
   max: number;
@@ -18,21 +19,23 @@ const reticle = (cls: string) =>
 // 头像上的标记：这一局被镜片盯上了
 export const lensMarkHtml = (by: string) => `<span class="lens-mark" title="被${by}的镜片盯上：这一局摸不到和了牌">${reticle('lm-svg')}</span>`;
 
-// 技能框里的镜片：还剩的亮着，用过的碎了；能拖的那几枚带 ready
-export function lensSlotsHtml(l: LensSlots, note: string, dragging: boolean): string {
+// 自己头像上挂着的镜片（塞没有技能栏）：还剩的亮着，用过的碎了；能拖的那几枚带 ready，拖走的那一枚留个虚线的位子。
+// 2.5D、2D 竖着挂在头像框右边，3D 横着排在名牌上面。指着（手机上点一下）弹出说明
+export function lensHangHtml(l: LensSlots, note: string, dragging: boolean): string {
   const ready = l.targets.length > 0;
   let lifted = false;
   const slots = Array.from({ length: l.max }, (_, i) => {
     const spent = i >= l.left;
     let cls = spent ? 'spent' : ready ? 'ready' : 'idle';
-    // 拖着的那一枚（最后一枚还在的）从框里拿走
+    // 拖着的那一枚（最后一枚还在的）拿走
     if (!spent && ready && dragging && !lifted && i === l.left - 1) {
       cls += ' lifted';
       lifted = true;
     }
-    return `<span class="lens ${cls}" ${!spent && ready ? 'data-lens="1" title="拖到别人头像上：这一局那个人摸不到和了牌"' : ''}><i class="lens-glint"></i>${spent ? '<i class="lens-crack"></i>' : ''}</span>`;
+    return `<span class="lens ${cls}" ${!spent && ready ? 'data-lens="1"' : ''}><i class="lens-glint"></i>${spent ? '<i class="lens-crack"></i>' : ''}</span>`;
   }).join('');
-  return `<div class="lens-row">${slots}</div><div class="fs-note skill-state">${note}</div>`;
+  const head = l.left > 0 ? `镜片还剩 ${l.left} 枚` : '镜片用完了';
+  return `<div class="lens-hang${ready ? ' ready' : ''}${dragging ? ' dragging' : ''}" tabindex="0" aria-label="${head}">${slots}<span class="lh-pop"><b>${head}</b>${note}</span></div>`;
 }
 
 interface DragOpts {
@@ -55,12 +58,15 @@ const seatAt = (x: number, y: number): HTMLElement | null => {
   return null;
 };
 
+// 镜片挂在哪：自己头像上那一列
+const BOX = '.lens-hang';
+
 export function initLensDrag(root: HTMLElement, opts: DragOpts): void {
   root.addEventListener('pointerdown', (e) => {
     const src = (e.target as HTMLElement).closest<HTMLElement>('[data-lens]');
     if (!src || e.button > 0) return;
     e.preventDefault();
-    const box = src.closest<HTMLElement>('.foresight.skill') ?? src;
+    const box = src.closest<HTMLElement>(BOX) ?? src;
     const ghost = document.createElement('div');
     ghost.className = 'lens-drag';
     ghost.innerHTML = `<span class="ld-glass"><i class="lens-glint"></i></span>${reticle('ld-reticle')}<span class="ld-label"></span>`;
@@ -68,14 +74,20 @@ export function initLensDrag(root: HTMLElement, opts: DragOpts): void {
     const label = ghost.querySelector<HTMLElement>('.ld-label')!;
     let hover: HTMLElement | null = null;
     let seat: number | null = null;
+    // 拖出过那一列没有：没拖出去就松手算点了一下（手机上没法指着），弹出说明
+    let wentOut = false;
     const move = (x: number, y: number) => {
       ghost.style.left = `${x}px`;
       ghost.style.top = `${y}px`;
-      // 离开技能框就变成狙击镜（框会重画，每次重新找）
-      const r = (document.querySelector<HTMLElement>('.foresight.skill') ?? box).getBoundingClientRect();
+      // 离开头像上那一列镜片就变成狙击镜（会重画，每次重新找）
+      const home = document.querySelector<HTMLElement>(BOX) ?? box;
+      const r = home.getBoundingClientRect();
       const out = x < r.left || x > r.right || y < r.top || y > r.bottom;
       ghost.classList.toggle('scope', out);
-      const hit = out ? seatAt(x, y) : null;
+      if (out) wentOut = true;
+      // 自己的头像（镜片挂在上面）不算：停在上面什么都不写
+      const at = out ? seatAt(x, y) : null;
+      const hit = at && !at.contains(home) ? at : null;
       const s = hit ? Number(hit.dataset.seat) : null;
       seat = s !== null && opts.canDrop(s) ? s : null;
       if (hover !== hit) {
@@ -101,16 +113,18 @@ export function initLensDrag(root: HTMLElement, opts: DragOpts): void {
         opts.onDrop(s);
         return;
       }
-      // 没盯上：镜片飞回框里
+      // 没盯上：镜片飞回头像上
       const back = document.querySelector<HTMLElement>('.lens.lifted') ?? src;
       const r = back.getBoundingClientRect();
       ghost.classList.remove('scope', 'locked');
       ghost.classList.add('return');
       ghost.style.left = `${r.left + r.width / 2}px`;
       ghost.style.top = `${r.top + r.height / 2}px`;
+      const tap = !cancel && !wentOut;
       setTimeout(() => {
         ghost.remove();
         opts.onLift(false);
+        if (tap) document.querySelector<HTMLElement>(BOX)?.focus();
       }, 260);
     };
     const onMove = (ev: PointerEvent) => move(ev.clientX, ev.clientY);

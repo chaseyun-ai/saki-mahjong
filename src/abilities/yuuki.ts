@@ -135,11 +135,24 @@ export const yuukiAbility: Ability = {
     gameStateOf(g, seat).tacoWant = picked.includes('taco');
   },
 
+  // 玩家的优希没有技能栏：头像上挂一个塔可饼（src/ui/yuukiTaco.ts），指着弹出 title 和 lines
   skill(g, seat) {
     const gs = gameStateOf(g, seat);
     const on = yuukiActive(g, seat);
-    const note = stateOf(g, seat).taco ? '吃了塔可饼，这一局恢复东场的状态' : on ? '东场：东风之神' : gs.tacoUsed ? '南场没劲，塔可饼吃过了' : '南场没劲，发牌前可以吃塔可饼';
-    return { label: '', note, enabled: false, active: on };
+    const east = g.roundWind === 0;
+    const now = !!stateOf(g, seat).taco;
+    const note = now ? '吃了塔可饼，这一局恢复东场的状态' : on ? '东场：东风之神' : gs.tacoUsed ? '南场没劲，塔可饼吃过了' : '南场没劲，发牌前可以吃塔可饼';
+    const dealer = seat === g.dealer;
+    const strong = dealer ? '坐庄：配牌大多一向听，有机会双立直，别人对她的影响减半' : '配牌少一两向听、摸牌常是进张';
+    const southLine = '南场没劲：有用的牌偶尔被换走';
+    const taco = now
+      ? { state: 'now' as const, title: '吃了塔可饼', lines: ['这一局恢复东场的状态', strong] }
+      : gs.tacoUsed
+        ? { state: 'used' as const, title: '塔可饼吃过了', lines: [southLine] }
+        : east
+          ? { state: 'ready' as const, title: '东风之神', lines: [dealer ? `东场${strong}` : `东场：${strong}`, '塔可饼还没吃：南场发牌前吃一个，那一局恢复东场的状态（一场一次）'] }
+          : { state: 'ready' as const, title: '塔可饼还没吃', lines: [southLine, '发牌前吃一个，那一局恢复东场的状态（一场一次）'] };
+    return { label: '', note, enabled: false, active: on, taco: { ...taco, east } };
   },
 
   badge(g, seat) {

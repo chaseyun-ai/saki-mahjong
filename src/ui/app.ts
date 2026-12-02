@@ -18,6 +18,7 @@ import { awaiCornerKan, awaiDomainOn, awaiFields, awaiKanUra, awaiKanUraHit, awa
 import { sakiKanKinds, sakiKanTiles, sakiRinshan, sakiSeesThrough, sakiSenseSeenBy } from '../abilities/saki';
 import { mihokoEyeOpen } from '../abilities/mihoko';
 import { mihokoEyeHtml } from './mihokoEye';
+import { yuukiTacoHtml } from './yuukiTaco';
 import { sumireAimHtml } from './sumireAim';
 import { playSumireArrow, sumireMarkHtml } from './sumireMark';
 import { sumireDrawn, sumireRead, sumireTarget } from '../abilities/sumire';
@@ -50,7 +51,7 @@ import { takamiVineHtml } from './takamiVine';
 import { shizunoHaloHtml } from './shizunoHalo';
 import { toyoneFudaHtml } from './toyoneFuda';
 import { Lily2D } from './lily2d';
-import { AISLINN_DROP, aislinnDrawsLeft, aislinnPlan, aislinnSketch } from '../abilities/aislinn';
+import { AISLINN, AISLINN_DROP, aislinnBroken, aislinnBrushes, aislinnCanBrush, aislinnDrawsLeft, aislinnPlan, aislinnSketch } from '../abilities/aislinn';
 import { satohaBlade, satohaCut, satohaDistance, satohaRenchanDealer, satohaScouts, satohaSheathed } from '../abilities/satoha';
 import { bladeHtml, iaiSlash, zanFx, IAI_DRAWN, IAI_PUSH_MS, IAI_SLASH_ALL_MS, IAI_WINDUP_MS, IAI_ZAN_ALL_MS } from './iai';
 import { huiyuAlts, huiyuBar, huiyuCard, huiyuCards, huiyuMissedRon, huiyuReady, huiyuWinGb } from '../abilities/huiyu';
@@ -79,7 +80,7 @@ import { PlockEnd, PlockPlace, plockHtml } from './riiPlock';
 import { SkyKey } from './skyKey';
 import { keyTag } from './keyArt';
 import { saeCanAim, saeAim, snipedBy } from '../abilities/sae';
-import { initLensDrag, lensMarkHtml, lensSlotsHtml, playLensShot } from './lensDrag';
+import { initLensDrag, lensHangHtml, lensMarkHtml, playLensShot } from './lensDrag';
 import type { PreDealOption, SkillButton } from '../abilities/types';
 import { chooseAction } from '../ai/ai';
 import { dealerStops } from '../ai/dealerStop';
@@ -2816,10 +2817,7 @@ export class App {
       this.sketchPlanKey = '';
       return `<div class="sketch-plan glitch">${this.sketchGlitchInner()}</div>`;
     }
-    if (!this.sketchShown()) {
-      this.sketchPlanKey = '';
-      return '';
-    }
+    if (!this.sketchShown()) return this.sketchTornHtml();
     const plan = aislinnPlan(g, this.me)!;
     const tiles = [...plan.final.slice(0, -1)].sort((a, b) => a - b).map((t) => tileHtml(t, { size: 'pond', sketch: true })).join('');
     const left = aislinnDrawsLeft(plan);
@@ -2830,7 +2828,35 @@ export class App {
     const key = `${plan.final.join(',')}|${plan.win}`;
     const fresh = key !== this.sketchPlanKey;
     this.sketchPlanKey = key;
-    return `<div class="sketch-plan${fresh ? ' fresh' : ''}"><div class="sp-head" title="${plan.yaku.join('、')}"><b>手绘板</b><span>${when} · ${han}</span></div><div class="sp-tiles">${tiles}${melds}<span class="sp-win">${tileHtml(plan.win, { size: 'pond', sketch: true })}</span></div></div>`;
+    // 标题那一行右边：画笔还剩几支（碎了以后点它们重画，见 sketchTornHtml）
+    const left2 = aislinnBrushes(g, this.me);
+    const pens = `<em class="sp-pens" title="画笔还剩 ${left2} 支：手绘板碎了以后用一支再画一次">${brushSvg(left2 <= 0)}×${left2}</em>`;
+    return `<div class="sketch-plan${fresh ? ' fresh' : ''}"><div class="sp-head" title="${plan.yaku.join('、')}"><b>手绘板</b><span>${when} · ${han}</span>${pens}</div><div class="sp-tiles">${tiles}${melds}<span class="sp-win">${tileHtml(plan.win, { size: 'pond', sketch: true })}</span></div></div>`;
+  }
+
+  // 手绘板碎了（掉线了）以后：手牌上面原来那一条变成一条撕开的纸，写着碎了，右边一排画笔。
+  // 还在的画笔亮着、能用时一支支点得了（点一支重画），用掉的是掰成两半的灰药丸。爱丽丝没有技能栏，画笔都在这里
+  private sketchTornHtml(): string {
+    const g = this.game!;
+    const why = this.vision || this.chars[this.me]?.id !== 'aislinn' || (g.phase !== 'turn' && g.phase !== 'calls') || g.isSealed(this.me) ? null : aislinnBroken(g, this.me);
+    if (!why) {
+      this.sketchPlanKey = '';
+      return '';
+    }
+    const left = aislinnBrushes(g, this.me);
+    const ready = aislinnCanBrush(g, this.me);
+    const title = why === 'dropped' ? '手绘板掉线了' : '手绘板碎了';
+    const sub = ready ? '点一支画笔，照现在的手牌和牌山再画一次' : left <= 0 ? '画笔用完了' : '这一局画不了了';
+    const pens = Array.from({ length: AISLINN.brushes }, (_, i) => {
+      const live = i < left;
+      const can = live && ready;
+      const tip = live ? (can ? '用这支画笔再画一次手绘板' : '画笔') : '用掉了';
+      return `<button class="brush${live ? '' : ' used'}${can ? ' ready' : ''}" data-ui="skill" title="${tip}" aria-label="${tip}" ${can ? '' : 'disabled'}>${brushSvg(!live)}</button>`;
+    }).join('');
+    // 刚碎的那一下纸飘下来，之后重画不再动
+    const fresh = this.sketchPlanKey !== 'torn';
+    this.sketchPlanKey = 'torn';
+    return `<div class="sketch-plan torn${fresh ? ' fresh' : ''}${ready ? ' ready' : ''}"><i class="sp-crack" aria-hidden="true"></i><div class="sp-torn-text"><b>${title}</b><small>${sub}</small></div><div class="sp-brushes">${pens}</div></div>`;
   }
 
   // ---------- 辻垣内智叶的居合 ----------
@@ -3614,6 +3640,8 @@ export class App {
       return;
     }
     if (el.dataset.ui === 'pd-go') {
+      // 优希头像旁边的「不吃，发牌」「吃一个！」：按钮上写着这一局选了什么
+      if (el.dataset.pdPick !== undefined) this.pdPicks = new Set(el.dataset.pdPick ? [el.dataset.pdPick] : []);
       this.finishPredeal();
       return;
     }
@@ -4113,7 +4141,7 @@ export class App {
     const src = power || powered ? powerPortraitUrl(c.id) || eyePortraitUrl(c.id, c.color) : portraitUrl(c.id, this.faceOf(s));
     return `
       <div class="seat-frame ${POS[s]} ${active} ${g.seesRiichi(s, this.me) ? 'riichi' : ''}${power ? ' power' : ''}" data-seat="${s}" style="--c:${c.color}">
-        <div class="portrait"><span class="face">${c.name.slice(-1)}</span><img src="${src}" alt="" onerror="this.remove()" />${this.faceFx.html(String(s), c.id, src)}${this.waterHtml(s)}${this.tokiEnergyHtml(s)}${this.sumireMark(s)}${this.badgeHtml(s)}${this.bulbHtml(s)}${this.fjHtml(s)}${this.mgHtml(s)}${this.distHtml(s)}${this.mirrorHtml(s)}${this.lensMark(s)}${this.riiLockHtml(s, 'seat')}</div>
+        <div class="portrait"><span class="face">${c.name.slice(-1)}</span><img src="${src}" alt="" onerror="this.remove()" />${this.faceFx.html(String(s), c.id, src)}${this.waterHtml(s)}${this.tokiEnergyHtml(s)}${this.sumireMark(s)}${this.badgeHtml(s)}${this.bulbHtml(s)}${this.fjHtml(s)}${this.mgHtml(s)}${this.distHtml(s)}${this.mirrorHtml(s)}${this.lensMark(s)}${this.lensHang(s)}${this.riiLockHtml(s, 'seat')}</div>
         ${this.towerHtml(s)}
         <div class="seat-info">${c.name}</div>${this.teamPlateHtml(s)}${s === this.me ? this.bladeBarHtml() : ''}
       </div>`;
@@ -4139,7 +4167,8 @@ export class App {
   }
 
   // 没有技能栏的人挂在自己头像上的按钮：美穗子的右眼（「睁开右眼」、睁着时的「右眼 N」，见 mihokoEye.ts）、
-  // 堇的「瞄准·某某」（第一张打出去之前点一下换一家，见 sumireAim.ts）、透华治水时的「治水」（见 tokaWater.ts）。
+  // 堇的「瞄准·某某」（第一张打出去之前点一下换一家，见 sumireAim.ts）、透华治水时的「治水」（见 tokaWater.ts）、
+  // 优希的塔可饼（右上角，见 yuukiTaco.ts）。
   // 别人看到的还是原来的小标签
   private ownTagHtml(s: number, raised = false): string {
     const b = s === this.me ? this.chars[s].ability?.skill?.(this.game!, s) : null;
@@ -4147,7 +4176,17 @@ export class App {
     if (b?.aim) return sumireAimHtml(b.aim, raised);
     // 透华治水的时候：原来的「治水」小标签，自己的这一个说明不折行，弹出来时垫到别家头像上面（tokaWater.ts）
     if (b?.water?.on) return tokaOnTagHtml(raised);
+    // 片冈优希：头像右上角的塔可饼；南场发牌前旁边问吃不吃（yuukiTaco.ts）
+    if (b?.taco) return yuukiTacoHtml(b.taco, this.tacoAsk() ? { round: `${'东南西北'[this.game!.roundWind]}${'一二三四'[this.game!.roundNumber]}局` } : null);
     return '';
+  }
+
+  // 玩家的优希南场发牌前（牌桌已经建好）：不弹发牌前的面板，在头像上的塔可饼旁边问一句吃不吃
+  private tacoAsk(): boolean {
+    const g = this.game!;
+    if (g.phase !== 'predeal' || !this.tableBuilt || this.pillow || this.chars[this.me]?.id !== 'yuuki') return false;
+    const opts = this.chars[this.me].ability?.preDeal?.(g, this.me) ?? [];
+    return opts.length > 0 && opts.every((o) => o.id === 'taco');
   }
 
   // 被弘世堇瞄准的那家：头像右上角的小箭靶（谁都看得到瞄的是谁）；玩家操作的堇还看得到猜的那一类牌、拉满弓了没有（sumireMark.ts）
@@ -4343,6 +4382,14 @@ export class App {
   }
 
   private lensDragging = false;
+
+  // 臼泽塞自己头像上挂着的镜片（lensDrag.ts）：2.5D、2D 竖着挂在头像框右边，3D 横着排在名牌上面；被封印、演算中不挂
+  private lensHang(s: number): string {
+    const g = this.game!;
+    if (s !== this.me || this.vision || this.chars[s]?.id !== 'sae' || g.isSealed(s)) return '';
+    const b = this.chars[s].ability?.skill?.(g, s);
+    return b?.lenses ? lensHangHtml(b.lenses, b.note, this.lensDragging) : '';
+  }
 
   private initLens(): void {
     initLensDrag(this.root, {
@@ -5233,7 +5280,7 @@ export class App {
         </div>`
             : ''
         }
-        ${withPlate && !this.netView ? `<div class="nameplate mine" data-seat="${this.me}"><div class="avatar">${c.name.slice(-1)}${this.waterHtml(this.me)}${this.tokiEnergyHtml(this.me)}${this.sumireMark(this.me)}${this.fjHtml(this.me)}${this.mgHtml(this.me)}${this.riiLockHtml(this.me, 'plate')}</div><div class="pname">${this.seatLabel(this.me)}</div>${g.isSealed(this.me) ? '' : this.ownTagHtml(this.me)}${this.bladeBarHtml()}</div>` : ''}
+        ${withPlate && !this.netView ? `<div class="nameplate mine" data-seat="${this.me}"><div class="avatar">${c.name.slice(-1)}${this.waterHtml(this.me)}${this.tokiEnergyHtml(this.me)}${this.sumireMark(this.me)}${this.fjHtml(this.me)}${this.mgHtml(this.me)}${this.riiLockHtml(this.me, 'plate')}</div><div class="pname">${this.seatLabel(this.me)}</div>${g.isSealed(this.me) ? '' : this.ownTagHtml(this.me)}${this.lensHang(this.me)}${this.bladeBarHtml()}</div>` : ''}
       </div>`;
   }
 
@@ -5333,22 +5380,16 @@ export class App {
     // 福路美穗子、弘世堇：没有技能栏，按钮挂在自己头像右下角（badgeHtml、mihokoEye.ts、sumireAim.ts）
     // 龙门渊透华：没有技能栏，水涨在自己头像里（waterHtml、tokaWater.ts）；治水时头像上挂「治水」
     // 真屋由晖子：没有技能栏，左手是轮到她打牌时立直那一排里的 𐤄（heActs）；换了左手头像上挂「左手」
-    if (b.eye || b.aim || b.water || b.glyph === 'he') return '';
+    // 爱丽丝：没有技能栏，画笔在手牌上面的手绘板那一条里（sketchPlanHtml；碎了以后是撕开的纸，sketchTornHtml）
+    // 臼泽塞：没有技能栏，镜片挂在自己头像上（lensHang），照旧拖到别人头像上
+    // 片冈优希：没有技能栏，塔可饼挂在自己头像右上角（ownTagHtml、yuukiTaco.ts），南场发牌前在旁边问吃不吃
+    if (b.eye || b.aim || b.water || b.glyph === 'he' || b.brushes || b.lenses || b.taco) return '';
     const meter = b.meter
       ? `<span class="stamina energy" title="${b.meter.label ?? '能量'}"><i style="width:${(b.meter.value / b.meter.max) * 100}%"></i></span><span class="st-num">${b.meter.value}</span>`
       : '';
     // 有按钮的技能（pressSkill）画按钮；发牌前选的技能（淡、霞）只显示状态
     // 要选对象的（爽的瘟神威）一个对象一个按钮
-    // 爱丽丝的画笔：一支支画出来，没用的亮着、能用时可以点，用掉的变成断掉的灰笔
-    const body = b.brushes
-      ? `<div class="fs-note skill-state">${b.note}</div><div class="brush-row">${Array.from({ length: b.brushes.max }, (_, i) => {
-          const live = i < b.brushes!.left;
-          const can = live && b.brushes!.ready;
-          return `<button class="brush${live ? '' : ' used'}${can ? ' ready' : ''}" data-ui="skill" title="${live ? (can ? '用这支画笔再画一次手绘板' : '画笔') : '用掉了'}" ${can ? '' : 'disabled'}>${brushSvg(!live)}</button>`;
-        }).join('')}</div>`
-      : b.lenses
-      ? lensSlotsHtml(b.lenses, b.note, this.lensDragging)
-      : b.choices
+    const body = b.choices
       ? `<div class="fs-note skill-state">${b.note}</div><div class="skill-choices${b.choices.length > 4 ? ' many' : ''}">${b.choices
           .map((c) => `<button class="deep-btn" data-ui="skill" data-choice="${c.id}" ${c.enabled ? '' : 'disabled'}>${c.label}</button>`)
           .join('')}</div>`
@@ -5373,6 +5414,8 @@ export class App {
     const opts = (post ? ab?.postDeal?.(g, this.me) : ab?.preDeal?.(g, this.me)) ?? [];
     if (opts.some((o) => o.stepper)) return this.stepperHtml(opts);
     if (!post && opts.some((o) => o.id === 'curve')) return this.curveHtml();
+    // 片冈优希：问吃不吃塔可饼的那一句挂在头像上（ownTagHtml），这里不弹
+    if (this.tacoAsk()) return '';
     // 郝慧宇：选番种的滚轮放在番种栏的位置（gbBarHtml），这里不弹
     if (post && this.gbWheelOn() && opts.length) return '';
     if (!this.pdPicks) this.pdPicks = new Set(opts.filter((o) => o.picked).map((o) => o.id));
@@ -6258,11 +6301,18 @@ function actionLabel(a: Action): string {
   }
 }
 
-// 技能栏里的一支画笔（爱丽丝）：木杆、金属箍、笔头蘸着颜料；用掉的笔断成两截、颜色变灰
+// 爱丽丝的一支画笔：修长的药丸，上半红、下半偏灰的白；用掉的掰成两半、颜色变灰
 function brushSvg(broken: boolean): string {
+  const top = (y: number) => `M14.5 ${y}V8.5a5.5 5.5 0 0 1 11 0V${y}Z`;
+  const bottom = (y: number) => `M14.5 ${y}V41.5a5.5 5.5 0 0 0 11 0V${y}Z`;
+  const line = 'stroke="rgba(40,32,32,.5)" stroke-width="0.8"';
   const body = broken
-    ? '<g transform="rotate(-8 20 34)"><rect x="17.5" y="30" width="5" height="17" rx="2" fill="#7a7a80"/></g><g transform="rotate(14 20 20)"><rect x="17.5" y="11" width="5" height="16" rx="1.5" fill="#8a8a90"/><rect x="16.8" y="8" width="6.4" height="4" fill="#a0a0a6"/><path d="M17 8 Q20 -1 23 8 Z" fill="#9a9aa0"/></g>'
-    : '<rect x="17.5" y="20" width="5" height="27" rx="2" fill="#c98a4a" stroke="#7a4e22" stroke-width="0.8"/><rect x="16.8" y="14" width="6.4" height="7" rx="1" fill="#d8dbe2" stroke="#7d828c" stroke-width="0.7"/><path d="M17 14 Q20 1 23 14 Z" fill="#2b2b33"/><path d="M18.6 13 Q20 5 21.4 13 Z" fill="var(--paint, #d8463c)"/>';
+    ? `<g transform="translate(-2.5 -1.5) rotate(-18 20 25)"><path d="${top(24)}" fill="#9c9ca2" ${line}/></g>` +
+      `<g transform="translate(2.5 2) rotate(14 20 26)"><path d="${bottom(26)}" fill="#c8c8cc" ${line}/></g>`
+    : `<path d="${top(25)}" fill="#d8463c"/><path d="${bottom(25)}" fill="#dedcd6"/>` +
+      '<rect x="22.3" y="8" width="2.2" height="34" rx="1.1" fill="#000" opacity=".1"/>' +
+      '<rect x="16.6" y="7" width="2" height="15" rx="1" fill="#fff" opacity=".45"/><rect x="16.6" y="28" width="2" height="12" rx="1" fill="#fff" opacity=".8"/>' +
+      `<path d="M14.5 25H25.5" stroke="rgba(40,32,32,.3)" stroke-width="0.8"/><rect x="14.5" y="3" width="11" height="44" rx="5.5" fill="none" ${line}/>`;
   return `<svg viewBox="0 0 40 50" width="100%" height="100%" aria-hidden="true">${body}</svg>`;
 }
 

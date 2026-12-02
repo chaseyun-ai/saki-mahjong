@@ -1,0 +1,104 @@
+/* 臼泽塞：自己头像上挂着的镜片（见 lensDrag.ts 的 lensHangHtml）。
+   2.5D、2D 竖着挂在头像框右边（右上角留给堇的箭靶），一半压在框外；3D 横着排在名牌上面。
+   还剩的亮着、能拖的一明一暗，用过的碎了。指着（手机上点一下）弹出说明，拖着的时候不弹 */
+.lens-hang {
+  --lz: max(18px, calc(var(--pw, 100px) * 0.26));
+  position: absolute;
+  z-index: 8;
+  right: calc(var(--lz) * -0.62);
+  top: calc(var(--pw, 100px) * 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--lz) * 0.2);
+  pointer-events: auto;
+  outline: none;
+  font-size: 12px;
+  font-weight: 400;
+  text-shadow: none;
+}
+
+.lens-hang .lens {
+  width: var(--lz);
+  height: var(--lz);
+  border-width: max(2px, calc(var(--lz) * 0.09));
+}
+
+.lens-hang .lens:not(.ready) {
+  cursor: help;
+}
+
+.lens-hang .lens.idle {
+  opacity: 0.75;
+}
+
+/* 2D 竖着的手机：头像框只有 62px 宽 */
+@media (max-height: 500px), (max-width: 600px) {
+  .stage .lens-hang {
+    --lz: 17px;
+    top: 14px;
+  }
+}
+
+/* 3D：名牌上面横着一排 */
+.nameplate .lens-hang {
+  --lz: 26px;
+  right: auto;
+  top: auto;
+  left: 6px;
+  bottom: calc(100% + 6px);
+  flex-direction: row;
+  gap: 6px;
+}
+
+.lens-hang .lh-pop {
+  display: none;
+  position: absolute;
+  left: calc(100% + 8px);
+  top: 0;
+  width: max-content;
+  max-width: 236px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid #9fb6e6;
+  background: rgba(12, 18, 32, 0.96);
+  color: #e8eef7;
+  line-height: 1.5;
+  text-align: left;
+  white-space: normal;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+.lens-hang .lh-pop b {
+  display: block;
+  margin-bottom: 3px;
+  color: #d6e4ff;
+  font-size: 13px;
+}
+
+.nameplate .lens-hang .lh-pop {
+  top: auto;
+  bottom: 0;
+}
+
+.lens-hang:hover .lh-pop,
+.lens-hang:focus .lh-pop {
+  display: block;
+}
+
+.lens-hang.dragging .lh-pop {
+  display: none;
+}
+
+/* 竖着的手机：右边只剩一两百宽 */
+@media (orientation: portrait) and (max-width: 600px) {
+  .seat-frame .lens-hang .lh-pop {
+    max-width: calc(100vw - 190px);
+  }
+}
+
+/* 说明弹出来时自己的头像框垫到上面，不压在别的东西底下 */
+.seat-frame:has(.lens-hang:hover),
+.seat-frame:has(.lens-hang:focus) {
+  z-index: 20;
+}

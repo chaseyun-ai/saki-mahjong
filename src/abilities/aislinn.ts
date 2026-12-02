@@ -68,6 +68,12 @@ export function aislinnSketch(g: Game, seat: number): boolean {
   return (g.phase === 'turn' || g.phase === 'calls') && aislinnPlan(g, seat) !== null;
 }
 
+// 这一局的手绘板碎了没有：碎了是 'broken'，掉线（画上要摸的牌被花田煌换掉）是 'dropped'，没碎、没画过是 null
+export function aislinnBroken(g: Game, seat: number): 'broken' | 'dropped' | null {
+  const st = roundOf(g, seat);
+  return st.broken ? (st.dropped ? 'dropped' : 'broken') : null;
+}
+
 // 手绘板碎了，还能不能用画笔再画一次
 export function aislinnCanBrush(g: Game, seat: number): boolean {
   const st = roundOf(g, seat);
