@@ -719,6 +719,23 @@ function glide(a: AudioContext, at: number, f0: number, f1: number, dur: number,
   osc.stop(at + dur + 0.05);
 }
 
+// 石户霞的百目睁开（kasumiEyes.ts）：底下一声慢慢起来的低音，上面一只眼睛一声很轻的铃，从近到远一只只响，
+// 全睁开时落一个空空的和音。k：一共 n 只，第一只 first 秒开始睁、每只晚 step 秒、一只睁 blink 秒（kasumiEyes.ts 的 KS_CUE）；
+// delay 晚多久开始（电脑请神时那一页先淡进来），vol 音量
+export function playEyesOpen(k: { n: number; first: number; step: number; blink: number }, delay = 0, vol = 1): void {
+  const a = audio();
+  if (!a) return;
+  const now = a.currentTime + delay;
+  const n = k.n;
+  const end = k.first + k.step * (n - 1) + k.blink;
+  pad(a, 98, now, end + 1.1, 0.085 * vol);
+  pad(a, 146.8, now + 0.08, end + 0.9, 0.05 * vol);
+  // 神乐铃似的一串：五声音阶往上走，后面的轻一些
+  const scale = [1174.7, 1318.5, 1568, 1760, 2093, 2349.3, 2637];
+  for (let i = 0; i < n; i++) tone(a, scale[i % scale.length] * (i >= scale.length ? 2 : 1), now + k.first + k.step * i, 0.42, (0.026 - i * 0.0008) * vol, 'sine');
+  for (const f of [392, 587.3, 784]) pad(a, f, now + end - 0.1, 1.2, 0.03 * vol);
+}
+
 // 都轻轻的：tint 桌布染绿（一层慢慢起来的亮音），first / sink 种子溶进桌面（往下沉的一声「咕」，第一张重一些），
 // swallow 桌面喝下去（低低的一声回响），sprout 抽芽（往上挑的一声），grow 长大（一阵沙沙的枝叶声），
 // bloom 开花（几声风铃似的高音），fruit 结果（一串轻轻的「啵」），pick 摘下来（几下清脆的「嗒」），reveal 摊牌（一个暖暖的和弦），out 收回去
