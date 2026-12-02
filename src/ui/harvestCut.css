@@ -1,5 +1,6 @@
-/* 涉谷尧深「收获时期」（harvestCut.ts）：盖住整个页面的一层。底下一张 canvas 画景（水面、藤、树、树冠、绿提），
-   种子那一排和最后的手牌是立体的牌（CSS 3D），再上面是字幕和大字；点一下跳过。2D 牌桌底下还垫一层发光的桌布 */
+/* 涉谷尧深「收获时期」（harvestCut.ts）：盖住整个页面的一层。底下一张 canvas 画景（水面、藤、树冠、绿提），
+   最后的手牌是立体的牌（CSS 3D），再上面是大字；点一下跳过。2D 牌桌底下还垫一层发光的桌布，
+   上一局收场的牌河里的牌在牌桌上一张张陷下去 */
 
 .hv-cut {
   position: fixed;
@@ -10,7 +11,20 @@
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* 景：盖上来以前是透明的，看得到底下的牌桌 */
+.hv-cut .hv-scene {
   opacity: 0;
+}
+
+/* 换镜头的那一下闪一下白（盖在手牌上面） */
+.hv-cut .hv-flash {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  background: #fffff6;
 }
 
 /* 开始收场：点得到牌桌了 */
@@ -29,7 +43,6 @@
 
 /* ---------- 立体的牌 ---------- */
 
-.hv-cut .hv-seeds,
 .hv-cut .hv-hand {
   position: absolute;
   inset: 0;
@@ -38,7 +51,6 @@
   pointer-events: none;
 }
 
-.hv-cut .hv-world,
 .hv-cut .hv-rowbox {
   position: absolute;
   left: 0;
@@ -126,56 +138,6 @@
   left: 100%;
 }
 
-/* ---------- 种子那一排 ---------- */
-
-/* 暗下去：牌面、侧面罩一层深青 */
-.hv-cut .hv-seeds .hv-blk > .f::after,
-.hv-cut .hv-seeds .hv-blk > .b::after,
-.hv-cut .hv-seeds .hv-blk > .l::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: #0a3a40;
-  opacity: var(--dk, 0);
-}
-
-.hv-cut .hv-seeds .hv-blk > .b::after,
-.hv-cut .hv-seeds .hv-blk > .l::after {
-  opacity: calc(var(--dk, 0) * 0.3);
-}
-
-/* 变白：整张牌成了一块发白的影子，外面一圈青色的光晕 */
-.hv-cut .hv-seeds .hv-blk > .f > .w {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: #fff;
-  opacity: var(--wt, 0);
-}
-
-.hv-cut .hv-seeds .hv-blk > .f {
-  box-shadow:
-    0 0 calc(var(--bw) * 0.3) calc(var(--bw) * 0.09) rgba(36, 204, 214, var(--halo, 0)),
-    0 0 calc(var(--bw) * 0.5) calc(var(--bw) * 0.04) rgba(186, 255, 140, var(--lit, 0));
-}
-
-/* 第一张亮着：牌面泛一层嫩绿 */
-.hv-cut .hv-seeds .hv-blk.first > .f::after {
-  background: linear-gradient(160deg, rgba(232, 255, 190, 0.9), rgba(160, 240, 120, 0.8));
-  opacity: calc(var(--lit, 0) * 0.5);
-}
-
-/* 那几张暗下去的牌背后一片深青的影子，上沿虚掉 */
-.hv-cut .hv-seeds .hv-shade {
-  position: absolute;
-  left: 0;
-  top: 0;
-  opacity: 0;
-  background: linear-gradient(180deg, rgba(6, 70, 78, 0) 0, rgba(6, 70, 78, 0.55) 34%, rgba(4, 52, 58, 0.9) 60%, rgba(4, 52, 58, 0.9) 92%, rgba(4, 52, 58, 0) 100%);
-  filter: blur(calc(var(--bw) * 0.09));
-}
-
 /* ---------- 最后的手牌 ---------- */
 
 /* 收回来的牌：像一颗绿提，罩着一层透亮的黄绿，周围一圈嫩绿的光 */
@@ -248,26 +210,6 @@
   text-shadow: 0 1px 3px rgba(40, 20, 60, 0.9);
 }
 
-/* 字幕：原作里的两句旁白 */
-.hv-cut .hv-cap {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 9%;
-  opacity: 0;
-  text-align: center;
-  pointer-events: none;
-  font: 600 clamp(15px, calc(var(--u) * 0.04), 32px) / 1.3 'Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', serif;
-  letter-spacing: 0.12em;
-  color: #fff;
-  text-shadow:
-    -1.5px 0 0 #2d3a34,
-    1.5px 0 0 #2d3a34,
-    0 -1.5px 0 #2d3a34,
-    0 1.5px 0 #2d3a34,
-    0 0 8px rgba(20, 40, 36, 0.6);
-}
-
 /* ---------- 2D 牌桌 ---------- */
 
 /* 发光的桌布：垫在牌桌最底下，牌、牌河、头像都在它上面 */
@@ -295,4 +237,41 @@
   to {
     transform: translate(6%, -4%) rotate(8deg);
   }
+}
+
+/* 上一局收场的牌河里，正在陷下去的牌：牌底下往下陷的暗涡，碎掉的地方透出来 */
+.pond .tile > .hv-hole {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 170%;
+  height: 150%;
+  z-index: -1;
+  opacity: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  transform: translate(-50%, -50%) scale(0.6);
+  background: radial-gradient(ellipse, rgba(6, 44, 50, 0.92) 0%, rgba(10, 70, 78, 0.6) 40%, rgba(40, 150, 150, 0) 70%);
+}
+
+/* 开始碎了：换成 canvas 画，原来的牌身、牌面、金框都藏起来 */
+.pond .tile.hv-dis {
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+  animation: none !important;
+  opacity: 1;
+}
+
+.pond .tile.hv-dis > .face {
+  visibility: hidden;
+}
+
+.pond .tile > .hv-dis-canvas {
+  position: absolute;
+  left: -4px;
+  top: -4px;
+  width: calc(100% + 8px);
+  height: calc(100% + 8px);
+  pointer-events: none;
 }

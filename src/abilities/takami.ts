@@ -27,8 +27,17 @@ export function takamiSeeds(g: Game, seat: number): Kind[] {
 
 // 这一局是不是收获的局（南 4 局；东风战是东 4 局，南入的话南 4 局再收一次；连庄也算；种过牌）。发牌前看的是马上要开的那一局，这时 roundWind、roundNumber 已经是它的
 export function takamiHarvest(g: Game, seat: number): boolean {
-  const last = g.roundNumber === 3 && (g.format === 'east' || g.roundWind === 1);
-  return last && takamiSeeds(g, seat).length > 0;
+  return harvestSlot(g, g.roundWind, g.roundNumber) && takamiSeeds(g, seat).length > 0;
+}
+
+const harvestSlot = (g: Game, roundWind: number, roundNumber: number) => roundNumber === 3 && (g.format === 'east' || roundWind === 1);
+
+// 这一局结算完了，下一局轮到她收获，而这一局还不是收获的局（南 3 局打完；连庄再收获的不算）：
+// 界面上的演出从这一局收场的牌桌演起（见 ui/harvestCut.ts）
+export function takamiHarvestNext(g: Game, seat: number): boolean {
+  const next = g.nextSlot();
+  if (!next || harvestSlot(g, g.roundWind, g.roundNumber)) return false;
+  return harvestSlot(g, next.roundWind, next.roundNumber) && takamiSeeds(g, seat).length > 0 && !g.isSealed(seat, g.round + 1);
 }
 
 // 种下的牌按种类数：{白: 3, 中: 1}

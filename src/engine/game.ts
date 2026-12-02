@@ -1460,6 +1460,14 @@ export class Game {
     return this.verdict()?.end === false;
   }
 
+  // 结算完了：下一局是哪一局（场风、第几局；连庄就还是这一局）。这场打完了是 null（庄家宣布到此结束不在这里算）
+  nextSlot(): { roundWind: number; roundNumber: number } | null {
+    const v = this.verdict();
+    if (!v || v.end) return null;
+    if (v.renchan) return { roundWind: this.roundWind, roundNumber: this.roundNumber };
+    return this.roundNumber === 3 ? { roundWind: this.roundWind + 1, roundNumber: 0 } : { roundWind: this.roundWind, roundNumber: this.roundNumber + 1 };
+  }
+
   // 结算画面之后调用：进入下一局或结束对局。stop：庄家宣布到此结束（只在 mayStop() 时算数，别的时候不管）
   nextRound(stop = false): void {
     const v = this.verdict();

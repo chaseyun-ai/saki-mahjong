@@ -5,9 +5,9 @@ import { akoDistance, akoSense } from '../abilities/ako';
 import { HIROKO_NOTES } from '../abilities/hiroko';
 import { TERU, TERU_TIERS, TERU_TOP, teruDanger, teruLadder, teruMirrorDue, teruMirrored, teruNote, teruPoints, teruTwister, teruWallCounts, teruWinValue } from '../abilities/teru';
 import { playMirrorCut } from './mirrorCut';
-import { harvestCutTimes, playHarvestCut } from './harvestCut';
+import { type HarvestCutCtl, harvestCutTimes, harvestReduced, playHarvestCut } from './harvestCut';
 import { harvestFruit } from './harvestPlan';
-import { takamiSeeds } from '../abilities/takami';
+import { takamiHarvestNext, takamiSeeds } from '../abilities/takami';
 import { tornado2d } from './tornado2d';
 import { flapPages } from '../ui3d/flapBoard';
 import { DARK, FLICK, FLICKER } from '../ui3d/lamp';
@@ -488,9 +488,10 @@ export class App {
     this.closeFlow();
     this.mirrorStop?.();
     this.mirrorStop = null;
-    this.harvestStop?.();
-    this.harvestStop = null;
+    this.harvestCtl?.stop();
+    this.harvestCtl = null;
     this.harvestHold = false;
+    this.harvestAwait = null;
     this.game = null;
     stopVoices();
     this.cutins?.clear();
@@ -1508,6 +1509,8 @@ export class App {
     if (!g || g.phase !== 'roundEnd') return;
     // 照魔镜正在放：放完它自己会接着走
     if (this.mirrorStop) return;
+    // 尧深的收获时期正在这一局收场的牌桌上放：它盖严了自己会发下一局的牌
+    if (this.harvestHold) return;
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
     this.closeFlow();
@@ -1540,6 +1543,12 @@ export class App {
 
   // 进下一局或终局（stop：庄家宣布到此结束，见 Game.nextRound）
   private nextRound(stop: boolean): void {
+    // 下一局尧深头一回收获：这一局收场的牌桌先不收，她牌河里的牌在这张桌上陷下去，全屏的演出盖严了再发下一局的牌
+    if (this.harvestOpen(stop)) return;
+    this.dealNext(stop);
+  }
+
+  private dealNext(stop: boolean): void {
     const g = this.game!;
     g.nextRound(stop);
     // 下一局发牌前要选技能（爽的五色云等）：引擎已经把上一局的牌收走了，桌上的倒牌、锁链这些也收掉，停在空牌桌上选
@@ -1696,7 +1705,8 @@ export class App {
       }
       // 照的照魔镜：演出在两局之间已经放过了（见 advance 里的 mirrorCut），这里不再出字
       if (e.ability === 'teru' && e.text === '照魔镜') return;
-      // 尧深的收获时期：最后一局发完牌放一段全屏的演出（桌面泛光、种下的牌沉下去、长成大树结出绿提、摊开她的手牌给大家看）
+      // 尧深的收获时期：全屏的演出（上一局收场的牌桌上她牌河里的牌陷下去、抽芽、长成树冠结出绿提、摊开她的手牌给大家看）。
+      // 从上一局演起的那种这时已经盖严了，把她的手牌送进去；别的时候发完牌放短的
       if (e.ability === 'takami' && e.text === '收获时期' && this.harvestCut(e.seat)) return;
       // 龙华膝枕的路线被打乱了：只出一行小字
       if (e.ability === 'ryuuka' && e.text === '膝枕的路线乱了') {
@@ -2916,55 +2926,101 @@ export class App {
 
   // ---------- 涉谷尧深的收获时期 ----------
 
-  // 正在放的收获时期（harvestCut.ts）：收掉它的函数；harvestHold 时牌局停着（step 不往下走）。
-  // harvestSeen 记着哪一场已经完整放过一次：连庄（东风战南入）再收获时放短的，直接从树冠结果演起
-  private harvestStop: (() => void) | null = null;
+  // 正在放的收获时期（harvestCut.ts）的把手；harvestHold 时牌局停着（step 不往下走）。
+  // harvestSeen 记着哪一场已经完整放过一次：连庄（东风战南入）再收获时放短的，直接从树冠结果演起。
+  // harvestAwait：全屏那一层刚盖严、正在底下发下一局的牌——等「收获时期」这一下把她（这个座位）的手牌送进去
+  private harvestCtl: HarvestCutCtl | null = null;
   private harvestHold = false;
   private harvestSeen = '';
+  private harvestAwait: number | null = null;
 
-  // 最后一局发完牌：照原作动画的分镜放一段全屏的演出（harvestCut.ts）——桌面泛出荧光，种下的牌排成一排，第一张化成一道光，
-  // 其余的变白沉下去，抽芽、长成大树、结出绿提，她的手牌斜着一排滑进来，摊开给四家看（她自己也看），再收回她手里。
-  // 3D、2.5D 先等发牌动画走完，别人的切入也先放完（演出停在开头等它们）；放的时候牌局停着，点一下跳到摊牌。放了返回 true
+  // 演出放在哪：3D、2.5D 是 .stage3d，2D 是 .stage .table
+  private harvestHost(): HTMLElement | null {
+    return this.root.querySelector<HTMLElement>(this.table3d ? '.stage3d' : '.stage .table');
+  }
+
+  // 结算看完了、要进下一局：下一局尧深头一回收获，就照原作动画的分镜从这一局收场的牌桌演起（harvestCut.ts）——
+  // 牌桌先不收，桌面泛出荧光，她牌河里的第一张陷进桌面，其余的一张张跟着陷下去；全屏的画面盖严了才发下一局的牌（dealNext），
+  // 接着抽芽、枝叶长成树冠、结出绿提，她的新手牌斜着一排滑进来，摊开给四家看（她自己也看），再收回她手里。
+  // 放的时候牌局停着，点一下跳到摊牌。演了返回 true（下一局的牌由演出来发）
+  private harvestOpen(stop: boolean): boolean {
+    const g = this.game!;
+    if (this.vision || this.harvestCtl || harvestReduced() || (stop && g.mayStop())) return false;
+    const seat = [0, 1, 2, 3].find((s) => g.abilities[s]?.id === 'takami' && takamiHarvestNext(g, s));
+    const host = this.harvestHost();
+    if (seat === undefined || !host) return false;
+    const key = `${g.seed}-${seat}`;
+    if (this.harvestSeen === key) return false;
+    this.harvestSeen = key;
+    // 结算收掉，牌桌照这一局收场的样子留着
+    this.render();
+    const t3 = this.table3d;
+    // 2D：她牌河里的牌（被鸣走的也还淡淡地留在牌河里，一起陷下去）
+    const sel = `.pond.${POS[seat]} > .tile`;
+    const tiles = g.players[seat].discards.map((d) => d.tile);
+    const river = t3 ? t3.harvestRiverCount(seat) : host.querySelectorAll(sel).length;
+    const times = harvestCutTimes(river, false);
+    t3?.harvestBegin(times, seat);
+    this.harvestHold = true;
+    this.harvestPlay(g, seat, host, times, {
+      river: t3 ? undefined : { sel, tiles },
+      onCover: () => {
+        if (this.game !== g) return;
+        // 发下一局的牌；「收获时期」这一下（harvestCut）把她的手牌送进去
+        this.harvestAwait = seat;
+        this.dealNext(stop);
+        this.harvestAwait = null;
+      },
+    });
+    return true;
+  }
+
+  // 最后一局发完牌，「收获时期」这一下：从上一局演起的那种正盖着，把她的手牌送进去接着演；
+  // 没赶上的（连庄再收获、东风战南入、发牌前先选了技能、系统设了减少动态效果）放短的——牌桌泛一下光，全屏的画面盖上来，
+  // 从树冠结果演起，摊开手牌。3D、2.5D 先等发牌动画走完，别人的切入也先放完（演出停在开头等它们）。放了返回 true
   private harvestCut(seat: number): boolean {
     const g = this.game!;
     if (this.vision) return false;
-    const seeds = takamiSeeds(g, seat);
     const hand = [...g.players[seat].hand].sort((a, b) => a - b);
-    const fruit = harvestFruit(hand, seeds);
-    const t3 = this.table3d;
-    const stage = this.root.querySelector<HTMLElement>('.stage3d');
-    const host = t3 ? stage : this.root.querySelector<HTMLElement>('.stage .table');
+    const fruit = harvestFruit(hand, takamiSeeds(g, seat));
+    const host = this.harvestHost();
     if (!fruit.length || !host) return false;
-    const key = `${g.seed}-${seat}`;
-    const short = this.harvestSeen === key;
-    this.harvestSeen = key;
-    const planted = short ? [] : seeds;
-    const times = harvestCutTimes(planted.length, short);
-    t3?.harvestBegin(times);
-    this.harvestStop?.();
+    if (this.harvestAwait === seat && this.harvestCtl) {
+      this.harvestAwait = null;
+      this.harvestCtl.feed(hand, fruit);
+      return true;
+    }
+    this.harvestSeen = `${g.seed}-${seat}`;
+    const times = harvestCutTimes(0, true);
+    this.harvestCtl?.stop();
+    this.table3d?.harvestBegin(times);
     this.harvestHold = true;
-    this.harvestStop = playHarvestCut({
+    this.harvestPlay(g, seat, host, times, { hand: { hand, fruit } });
+    return true;
+  }
+
+  private harvestPlay(g: Game, seat: number, host: HTMLElement, times: ReturnType<typeof harvestCutTimes>, more: Pick<Parameters<typeof playHarvestCut>[0], 'river' | 'hand' | 'onCover'>): void {
+    const t3 = this.table3d;
+    const ctl = playHarvestCut({
       host,
       flat: !t3,
-      seeds: planted,
-      fruit,
-      hand,
       name: this.chars[seat].name,
       times,
-      seed: (g.seed ^ (g.round * 7919)) >>> 0,
+      seed: (g.seed ^ ((g.round + (more.hand ? 0 : 1)) * 7919)) >>> 0,
+      ...more,
       // 她手牌的中心，页面上的像素（那一排最后收回这里）
       handAt: () => {
         if (t3) {
           const p = this.table3d === t3 ? t3.handScreenPos(seat) : null;
-          const r = stage?.getBoundingClientRect();
-          return p && r ? { x: r.left + p.x, y: r.top + p.y } : null;
+          const r = host.getBoundingClientRect();
+          return p ? { x: r.left + p.x, y: r.top + p.y } : null;
         }
         const r = this.handRect(seat);
         return r ? { x: r.x + r.w / 2, y: r.y + r.h / 2 } : null;
       },
       // 先等发牌动画（3D、2.5D）、别人的切入和睁眼特写放完（同一下发动的，比如庄家咲摸牌时的杠的气息）
       wait: () => Math.max(t3 && this.table3d === t3 ? t3.busyMs() : 0, this.cutins?.busy || this.eyeShots?.seats().length ? 600 : 0),
-      onTime: (ms) => t3?.harvestAt(ms),
+      onTime: (ms) => this.table3d === t3 && t3?.harvestAt(ms),
       onCue: (cue) => {
         // 真的开演时才喊技能名
         if (cue === 'tint') playChime(this.sayAbility(seat, '收获时期') ? VOICED_CUE : 1);
@@ -2975,11 +3031,11 @@ export class App {
         if (this.game === g) this.step();
       },
       onEnd: () => {
-        this.harvestStop = null;
+        if (this.harvestCtl === ctl) this.harvestCtl = null;
         if (this.table3d === t3) t3?.harvestEnd();
       },
     });
-    return true;
+    this.harvestCtl = ctl;
   }
 
   // 照的旋风自摸是不是这一手（自摸 12000 点以上）：是就给风多大（0–1，点数越大越大），不是 null
