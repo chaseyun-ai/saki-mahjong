@@ -5,8 +5,8 @@ import { akoDistance, akoSense } from '../abilities/ako';
 import { HIROKO_NOTES } from '../abilities/hiroko';
 import { TERU, TERU_TIERS, TERU_TOP, teruDanger, teruLadder, teruMirrorDue, teruMirrored, teruNote, teruPoints, teruTwister, teruWallCounts, teruWinValue } from '../abilities/teru';
 import { playMirrorCut } from './mirrorCut';
-import { playHarvestCut } from './harvestCut';
-import { harvestFruit, harvestTimes } from './harvestPlan';
+import { harvestCutTimes, playHarvestCut } from './harvestCut';
+import { harvestFruit } from './harvestPlan';
 import { takamiSeeds } from '../abilities/takami';
 import { tornado2d } from './tornado2d';
 import { flapPages } from '../ui3d/flapBoard';
@@ -1696,7 +1696,7 @@ export class App {
       }
       // 照的照魔镜：演出在两局之间已经放过了（见 advance 里的 mirrorCut），这里不再出字
       if (e.ability === 'teru' && e.text === '照魔镜') return;
-      // 尧深的收获时期：最后一局发完牌放一段演出（桌布变绿、种下的牌溶进桌面、葡萄藤结出收回来的牌、摊开她的手牌给大家看）
+      // 尧深的收获时期：最后一局发完牌放一段全屏的演出（桌面泛光、种下的牌沉下去、长成大树结出绿提、摊开她的手牌给大家看）
       if (e.ability === 'takami' && e.text === '收获时期' && this.harvestCut(e.seat)) return;
       // 龙华膝枕的路线被打乱了：只出一行小字
       if (e.ability === 'ryuuka' && e.text === '膝枕的路线乱了') {
@@ -2917,13 +2917,13 @@ export class App {
   // ---------- 涉谷尧深的收获时期 ----------
 
   // 正在放的收获时期（harvestCut.ts）：收掉它的函数；harvestHold 时牌局停着（step 不往下走）。
-  // harvestSeen 记着哪一场已经完整放过一次：连庄（东风战南入）再收获时放短的，不再溶一遍种子
+  // harvestSeen 记着哪一场已经完整放过一次：连庄（东风战南入）再收获时放短的，直接从树冠结果演起
   private harvestStop: (() => void) | null = null;
   private harvestHold = false;
   private harvestSeen = '';
 
-  // 最后一局发完牌：桌布染成荧绿，牌河里浮出种下的牌、一张张溶进桌面，葡萄藤抽芽、长大、开花、结出绿提，
-  // 收回来的牌挂在葡萄串里，摘下来和她其余的手牌摊成一排给四家看（她自己也看），再收回她手里。
+  // 最后一局发完牌：照原作动画的分镜放一段全屏的演出（harvestCut.ts）——桌面泛出荧光，种下的牌排成一排，第一张化成一道光，
+  // 其余的变白沉下去，抽芽、长成大树、结出绿提，她的手牌斜着一排滑进来，摊开给四家看（她自己也看），再收回她手里。
   // 3D、2.5D 先等发牌动画走完，别人的切入也先放完（演出停在开头等它们）；放的时候牌局停着，点一下跳到摊牌。放了返回 true
   private harvestCut(seat: number): boolean {
     const g = this.game!;
@@ -2931,31 +2931,37 @@ export class App {
     const seeds = takamiSeeds(g, seat);
     const hand = [...g.players[seat].hand].sort((a, b) => a - b);
     const fruit = harvestFruit(hand, seeds);
-    const host = this.table3d ? this.root.querySelector<HTMLElement>('.stage3d') : this.root.querySelector<HTMLElement>('.stage .table');
+    const t3 = this.table3d;
+    const stage = this.root.querySelector<HTMLElement>('.stage3d');
+    const host = t3 ? stage : this.root.querySelector<HTMLElement>('.stage .table');
     if (!fruit.length || !host) return false;
     const key = `${g.seed}-${seat}`;
     const short = this.harvestSeen === key;
     this.harvestSeen = key;
     const planted = short ? [] : seeds;
-    const times = harvestTimes(planted.length, { lead: this.table3d ? 500 : 700, short });
-    const t3 = this.table3d;
-    t3?.harvestBegin(seat, planted, times);
+    const times = harvestCutTimes(planted.length, short);
+    t3?.harvestBegin(times);
     this.harvestStop?.();
     this.harvestHold = true;
-    const c = this.chars[seat];
     this.harvestStop = playHarvestCut({
       host,
       flat: !t3,
-      pos: POS[(seat - this.me + 4) % 4],
       seeds: planted,
       fruit,
       hand,
-      name: c.name,
-      color: c.color,
+      name: this.chars[seat].name,
       times,
       seed: (g.seed ^ (g.round * 7919)) >>> 0,
-      root: t3 ? () => t3.pondScreenPos(seat) : undefined,
-      handAt: t3 ? () => t3.handScreenPos(seat) : undefined,
+      // 她手牌的中心，页面上的像素（那一排最后收回这里）
+      handAt: () => {
+        if (t3) {
+          const p = this.table3d === t3 ? t3.handScreenPos(seat) : null;
+          const r = stage?.getBoundingClientRect();
+          return p && r ? { x: r.left + p.x, y: r.top + p.y } : null;
+        }
+        const r = this.handRect(seat);
+        return r ? { x: r.x + r.w / 2, y: r.y + r.h / 2 } : null;
+      },
       // 先等发牌动画（3D、2.5D）、别人的切入和睁眼特写放完（同一下发动的，比如庄家咲摸牌时的杠的气息）
       wait: () => Math.max(t3 && this.table3d === t3 ? t3.busyMs() : 0, this.cutins?.busy || this.eyeShots?.seats().length ? 600 : 0),
       onTime: (ms) => t3?.harvestAt(ms),

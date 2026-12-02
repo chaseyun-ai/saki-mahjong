@@ -1,157 +1,283 @@
-/* 涉谷尧深「收获时期」（harvestCut.ts）：葡萄藤、挂在葡萄串里的牌、摊开的那一排；2D 还有染绿的桌布、牌河里溶掉的种子 */
+/* 涉谷尧深「收获时期」（harvestCut.ts）：盖住整个页面的一层。底下一张 canvas 画景（水面、藤、树、树冠、绿提），
+   种子那一排和最后的手牌是立体的牌（CSS 3D），再上面是字幕和大字；点一下跳过。2D 牌桌底下还垫一层发光的桌布 */
 
 .hv-cut {
-  position: absolute;
+  position: fixed;
   inset: 0;
-  z-index: 30;
-  pointer-events: none;
+  z-index: 9991;
   overflow: hidden;
-}
-
-/* 罩一层暗绿：藤、葡萄在荧绿的桌面上看得清，四周暗一点 */
-.hv-cut .hv-dim {
-  position: absolute;
-  inset: 0;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
   opacity: 0;
-  background: radial-gradient(ellipse at 50% 40%, rgba(8, 34, 14, 0.26) 0%, rgba(5, 24, 10, 0.5) 62%, rgba(2, 12, 5, 0.72) 100%);
 }
 
-/* 种子溶掉的时候：她牌河四周暗一点 */
-.hv-cut .hv-spot {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  background: radial-gradient(
-    circle at var(--sx, 50%) var(--sy, 50%),
-    rgba(4, 24, 8, 0) 0,
-    rgba(4, 24, 8, 0) calc(var(--sr, 200px) * 0.5),
-    rgba(4, 24, 8, 0.4) var(--sr, 200px),
-    rgba(3, 16, 6, 0.55) 100%
-  );
+/* 开始收场：点得到牌桌了 */
+.hv-cut.done {
+  pointer-events: none;
 }
 
-.hv-cut .hv-vine {
+.hv-cut canvas {
   position: absolute;
   left: 0;
   top: 0;
-}
-
-.hv-cut .hv-tiles {
-  position: absolute;
-  inset: 0;
-}
-
-/* 牌按摊开时的大小画，挂在葡萄串里时缩小（transform 在 harvestCut.ts 里每一帧写） */
-.hv-cut .hv-tile {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: var(--rw);
-  height: var(--rh);
-  opacity: 0;
-  transform-origin: 50% 50%;
-  will-change: transform, opacity;
-}
-
-.hv-cut .hv-tile .tile {
   width: 100%;
   height: 100%;
+  pointer-events: none;
+}
+
+/* ---------- 立体的牌 ---------- */
+
+.hv-cut .hv-seeds,
+.hv-cut .hv-hand {
+  position: absolute;
+  inset: 0;
+  perspective: var(--hv-p, 900px);
+  perspective-origin: 50% 50%;
+  pointer-events: none;
+}
+
+.hv-cut .hv-world,
+.hv-cut .hv-rowbox {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  transform-style: preserve-3d;
+  transform-origin: 0 0;
+}
+
+/* 一张牌：牌面（.f）朝前，离底（.k）一个牌厚；四周四个侧面，靠牌面的一截是牌身的颜色，靠底的一截是牌背的颜色 */
+.hv-cut .hv-blk {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--bw);
+  height: var(--bh);
+  transform-style: preserve-3d;
+  --side: linear-gradient(var(--tile-face) 0, var(--tile-face) 62%, var(--tile-back) 62%, var(--tile-back) 100%);
+  --side-x: linear-gradient(90deg, var(--tile-face) 0, var(--tile-face) 62%, var(--tile-back) 62%, var(--tile-back) 100%);
+}
+
+.hv-cut .hv-blk > * {
+  position: absolute;
+  display: block;
+}
+
+.hv-cut .hv-blk > .f {
+  inset: 0;
+  transform: translateZ(var(--bd));
+  border-radius: var(--br, 7%);
+}
+
+.hv-cut .hv-blk > .f > .tile {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  box-shadow: none;
   transition: none;
-  box-shadow:
-    0 3px 0 var(--tile-edge),
-    0 5px 10px rgba(0, 0, 0, 0.45);
 }
 
-/* 收回来的牌：像一颗绿提，罩着一层透亮的黄绿，周围一圈嫩绿的光 */
-.hv-cut .hv-tile.fruit .tile {
-  box-shadow:
-    0 3px 0 #b9d488,
-    0 0 calc(var(--rw) * 0.5) rgba(196, 255, 120, calc(var(--glow, 0.5) * 0.95)),
-    0 5px 10px rgba(0, 0, 0, 0.35);
+.hv-cut .hv-blk > .k {
+  inset: 0;
+  border-radius: var(--br, 7%);
+  background: var(--tile-back);
 }
 
-.hv-cut .hv-tile.fruit .tile::after {
+.hv-cut .hv-blk > .t,
+.hv-cut .hv-blk > .b {
+  left: 0;
+  width: 100%;
+  height: var(--bd);
+  transform-origin: 50% 0;
+  transform: translateZ(var(--bd)) rotateX(-90deg);
+  background: var(--side);
+}
+
+.hv-cut .hv-blk > .t {
+  top: 0;
+  filter: brightness(1.04);
+}
+
+.hv-cut .hv-blk > .b {
+  top: 100%;
+  filter: brightness(0.94);
+}
+
+.hv-cut .hv-blk > .l,
+.hv-cut .hv-blk > .r {
+  top: 0;
+  width: var(--bd);
+  height: 100%;
+  transform-origin: 0 50%;
+  transform: translateZ(var(--bd)) rotateY(90deg);
+  background: var(--side-x);
+  filter: brightness(0.86);
+}
+
+.hv-cut .hv-blk > .l {
+  left: 0;
+}
+
+.hv-cut .hv-blk > .r {
+  left: 100%;
+}
+
+/* ---------- 种子那一排 ---------- */
+
+/* 暗下去：牌面、侧面罩一层深青 */
+.hv-cut .hv-seeds .hv-blk > .f::after,
+.hv-cut .hv-seeds .hv-blk > .b::after,
+.hv-cut .hv-seeds .hv-blk > .l::after {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  pointer-events: none;
+  background: #0a3a40;
+  opacity: var(--dk, 0);
+}
+
+.hv-cut .hv-seeds .hv-blk > .b::after,
+.hv-cut .hv-seeds .hv-blk > .l::after {
+  opacity: calc(var(--dk, 0) * 0.3);
+}
+
+/* 变白：整张牌成了一块发白的影子，外面一圈青色的光晕 */
+.hv-cut .hv-seeds .hv-blk > .f > .w {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #fff;
+  opacity: var(--wt, 0);
+}
+
+.hv-cut .hv-seeds .hv-blk > .f {
+  box-shadow:
+    0 0 calc(var(--bw) * 0.3) calc(var(--bw) * 0.09) rgba(36, 204, 214, var(--halo, 0)),
+    0 0 calc(var(--bw) * 0.5) calc(var(--bw) * 0.04) rgba(186, 255, 140, var(--lit, 0));
+}
+
+/* 第一张亮着：牌面泛一层嫩绿 */
+.hv-cut .hv-seeds .hv-blk.first > .f::after {
+  background: linear-gradient(160deg, rgba(232, 255, 190, 0.9), rgba(160, 240, 120, 0.8));
+  opacity: calc(var(--lit, 0) * 0.5);
+}
+
+/* 那几张暗下去的牌背后一片深青的影子，上沿虚掉 */
+.hv-cut .hv-seeds .hv-shade {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  background: linear-gradient(180deg, rgba(6, 70, 78, 0) 0, rgba(6, 70, 78, 0.55) 34%, rgba(4, 52, 58, 0.9) 60%, rgba(4, 52, 58, 0.9) 92%, rgba(4, 52, 58, 0) 100%);
+  filter: blur(calc(var(--bw) * 0.09));
+}
+
+/* ---------- 最后的手牌 ---------- */
+
+/* 收回来的牌：像一颗绿提，罩着一层透亮的黄绿，周围一圈嫩绿的光 */
+.hv-cut .hv-hand .hv-blk.fruit > .f {
+  box-shadow: 0 0 calc(var(--bw) * 0.5) rgba(214, 255, 130, calc(var(--glow, 0.5) * 0.95));
+}
+
+.hv-cut .hv-hand .hv-blk.fruit > .f::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
   opacity: var(--skin, 0.3);
   background:
     radial-gradient(ellipse at 28% 18%, rgba(255, 255, 255, 0.8) 0, rgba(255, 255, 255, 0) 30%),
-    linear-gradient(165deg, rgba(226, 250, 156, 0.55), rgba(128, 192, 66, 0.66));
+    linear-gradient(165deg, rgba(240, 252, 160, 0.5), rgba(150, 204, 70, 0.6));
 }
 
-/* 摊开的那一排垫着的底板、上面的大字 */
+/* 摊开以后垫在那一排底下的一条暗影：牌面看得清 */
 .hv-cut .hv-plate {
   position: absolute;
   opacity: 0;
-  border-radius: 14px;
-  background: linear-gradient(180deg, rgba(20, 56, 24, 0.86), rgba(8, 30, 12, 0.9));
-  border: 1px solid rgba(206, 240, 140, 0.55);
+  border-radius: 16px;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(34, 22, 58, 0.5), rgba(24, 14, 44, 0.62));
+  border: 1px solid rgba(232, 250, 170, 0.5);
   box-shadow:
-    0 0 0 4px rgba(120, 180, 70, 0.16),
-    0 0 44px rgba(170, 240, 100, 0.32);
+    0 0 0 4px rgba(214, 240, 130, 0.12),
+    0 0 44px rgba(226, 250, 150, 0.3);
 }
+
+/* ---------- 字 ---------- */
 
 .hv-cut .hv-title {
   position: absolute;
   opacity: 0;
   text-align: center;
   white-space: nowrap;
+  pointer-events: none;
   transform: translate(-50%, -100%);
   transform-origin: 50% 100%;
-  padding-bottom: calc(var(--u) * 0.014);
+  padding-bottom: calc(var(--u) * 0.016);
 }
 
 .hv-cut .hv-title small {
   display: block;
-  font: 600 calc(var(--u) * 0.019) / 1.3 Georgia, 'Times New Roman', serif;
+  font: 600 max(10px, calc(var(--u) * 0.019)) / 1.3 Georgia, 'Times New Roman', serif;
   letter-spacing: 0.34em;
-  color: #e8f8c2;
-  opacity: 0.85;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+  color: #f4fbd0;
+  opacity: 0.9;
+  text-shadow: 0 1px 4px rgba(40, 20, 60, 0.8);
 }
 
 .hv-cut .hv-title b {
   display: block;
-  font: 400 calc(var(--u) * 0.078) / 1.08 'Ma Shan Zheng', 'STKaiti', 'KaiTi', serif;
-  color: #f0fcca;
+  font: 400 max(36px, calc(var(--u) * 0.08)) / 1.08 'Ma Shan Zheng', 'STKaiti', 'KaiTi', serif;
+  color: #fbffd8;
   text-shadow:
-    0 0 18px rgba(170, 240, 90, 0.85),
-    0 2px 0 #2c5a1c,
-    0 4px 14px rgba(0, 0, 0, 0.65);
+    0 0 18px rgba(190, 240, 90, 0.9),
+    0 2px 0 #3d6a1c,
+    0 4px 14px rgba(40, 20, 60, 0.7);
 }
 
 .hv-cut .hv-title span {
   display: block;
   margin-top: calc(var(--u) * 0.004);
-  font-size: calc(var(--u) * 0.021);
+  font-size: max(12px, calc(var(--u) * 0.022));
   letter-spacing: 0.08em;
-  color: #e2f2bc;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+  color: #f2f8d2;
+  text-shadow: 0 1px 3px rgba(40, 20, 60, 0.9);
 }
 
-/* 演出的时候点哪里都是跳过：盖住整个画面（看不见） */
-.hv-catch {
-  position: fixed;
-  inset: 0;
-  z-index: 9990;
-  cursor: pointer;
-  background: transparent;
-  touch-action: none;
+/* 字幕：原作里的两句旁白 */
+.hv-cut .hv-cap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 9%;
+  opacity: 0;
+  text-align: center;
+  pointer-events: none;
+  font: 600 clamp(15px, calc(var(--u) * 0.04), 32px) / 1.3 'Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', serif;
+  letter-spacing: 0.12em;
+  color: #fff;
+  text-shadow:
+    -1.5px 0 0 #2d3a34,
+    1.5px 0 0 #2d3a34,
+    0 -1.5px 0 #2d3a34,
+    0 1.5px 0 #2d3a34,
+    0 0 8px rgba(20, 40, 36, 0.6);
 }
 
 /* ---------- 2D 牌桌 ---------- */
 
-/* 染绿的桌布：垫在牌桌最底下，牌、牌河、头像都在它上面 */
+/* 发光的桌布：垫在牌桌最底下，牌、牌河、头像都在它上面 */
 .hv-felt {
   position: absolute;
   inset: 0;
   opacity: 0;
   pointer-events: none;
   overflow: hidden;
-  background: radial-gradient(ellipse at 50% 47%, #dcffa4 0%, #9cf06c 36%, #52c45b 76%, #2f9446 100%);
+  background: radial-gradient(ellipse at 50% 47%, #e4fffb 0%, #a2f2ec 38%, #6ce9e3 78%, #4ccfcf 100%);
 }
 
 /* 桌面上慢慢流动的一层光 */
@@ -160,8 +286,8 @@
   position: absolute;
   inset: -20%;
   background:
-    radial-gradient(circle at 32% 30%, rgba(255, 255, 222, 0.24), transparent 38%),
-    radial-gradient(circle at 70% 66%, rgba(255, 255, 222, 0.18), transparent 44%);
+    radial-gradient(circle at 32% 30%, rgba(255, 255, 255, 0.5), transparent 38%),
+    radial-gradient(circle at 70% 66%, rgba(255, 255, 255, 0.4), transparent 44%);
   animation: hv-drift 7s ease-in-out infinite alternate;
 }
 
@@ -169,58 +295,4 @@
   to {
     transform: translate(6%, -4%) rotate(8deg);
   }
-}
-
-/* 喝下去的那一圈光：从她的牌河荡开 */
-.hv-felt .hv-wave {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 640px;
-  height: 640px;
-  border-radius: 50%;
-  opacity: 0;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0) 50%, rgba(244, 255, 206, 0.95) 63%, rgba(220, 255, 160, 0.45) 70%, rgba(255, 255, 255, 0) 77%);
-}
-
-/* 牌河里浮出来的种子（摆法跟 .pond 一样） */
-.hv-cut .hv-pond {
-  pointer-events: none;
-}
-
-.hv-cut .hv-pond .hv-seed {
-  visibility: hidden;
-  transition: none;
-}
-
-/* 牌底下往下陷的暗涡：碎掉的地方透出来 */
-.hv-cut .hv-pond .hv-hole {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 170%;
-  height: 150%;
-  z-index: -1;
-  opacity: 0;
-  border-radius: 50%;
-  transform: translate(-50%, -50%) scale(0.6);
-  background: radial-gradient(ellipse, rgba(8, 40, 14, 0.92) 0%, rgba(16, 64, 24, 0.62) 40%, rgba(60, 140, 60, 0) 70%);
-}
-
-/* 开始碎了：换成 canvas 画，原来的牌身、牌面藏起来 */
-.hv-cut .hv-pond .hv-seed.hv-dis {
-  background: transparent;
-  box-shadow: none;
-}
-
-.hv-cut .hv-pond .hv-seed.hv-dis > .face {
-  visibility: hidden;
-}
-
-.hv-cut .hv-pond .hv-dis-canvas {
-  position: absolute;
-  left: -4px;
-  top: -4px;
-  width: calc(100% + 8px);
-  height: calc(100% + 8px);
 }

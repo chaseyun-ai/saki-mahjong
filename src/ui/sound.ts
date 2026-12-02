@@ -736,10 +736,11 @@ export function playEyesOpen(k: { n: number; first: number; step: number; blink:
   for (const f of [392, 587.3, 784]) pad(a, f, now + end - 0.1, 1.2, 0.03 * vol);
 }
 
-// 都轻轻的：tint 桌布染绿（一层慢慢起来的亮音），first / sink 种子溶进桌面（往下沉的一声「咕」，第一张重一些），
-// swallow 桌面喝下去（低低的一声回响），sprout 抽芽（往上挑的一声），grow 长大（一阵沙沙的枝叶声），
-// bloom 开花（几声风铃似的高音），fruit 结果（一串轻轻的「啵」），pick 摘下来（几下清脆的「嗒」），reveal 摊牌（一个暖暖的和弦），out 收回去
-export function playHarvest(cue: 'tint' | 'first' | 'sink' | 'swallow' | 'sprout' | 'grow' | 'bloom' | 'fruit' | 'pick' | 'reveal' | 'out'): void {
+// 都轻轻的，一个镜头一下：tint 桌面泛光（一层慢慢起来的亮音），beam 第一张化成一道光（往上拔的一声，带一层细细的亮），
+// sow 其余的沉进水面（一串往下的「咕」，底下一声低低的回响），sprout 抽芽（往上挑的一声），wipe 粗藤迎面长过来（一阵由低到高的风），
+// tree 大树分叉长叶（几阵沙沙的枝叶声，垫一个和弦），bloom 抽穗（几声风铃似的高音），fruit 熟成绿提（一串轻轻的「啵」），
+// sweep 手牌滑进来（一阵风，几下牌碰牌的「嗒」），reveal 摊牌（一个暖暖的和弦），out 收回去
+export function playHarvest(cue: 'tint' | 'beam' | 'sow' | 'sprout' | 'wipe' | 'tree' | 'bloom' | 'fruit' | 'sweep' | 'reveal' | 'out'): void {
   const a = audio();
   if (!a) return;
   const now = a.currentTime;
@@ -747,24 +748,32 @@ export function playHarvest(cue: 'tint' | 'first' | 'sink' | 'swallow' | 'sprout
     for (const [f, vol, at] of [[523.25, 0.05, 0], [783.99, 0.04, 0.14], [1046.5, 0.028, 0.28]] as const) pad(a, f, now + at, 1.8, vol);
     return;
   }
-  if (cue === 'first' || cue === 'sink') {
-    const k = cue === 'first' ? 1 : 0.5;
-    glide(a, now + (cue === 'first' ? 0.25 : 0), 460 + Math.random() * 90, 150, 0.42, 0.16 * k);
-    noiseHit(a, now, 0.45, 0.05 * k, 'bandpass', 1900, 420, 1.3);
+  if (cue === 'beam') {
+    glide(a, now, 392, 1568, 0.7, 0.09);
+    noiseHit(a, now + 0.05, 0.9, 0.035, 'highpass', 5200, 7400, 0.7);
+    for (const [f, at] of [[1568, 0.3], [2093, 0.45], [2637, 0.6]] as const) tone(a, f, now + at, 0.9, 0.03, 'sine');
     return;
   }
-  if (cue === 'swallow') {
-    glide(a, now, 120, 62, 1.1, 0.2);
-    pad(a, 659.25, now + 0.05, 1.2, 0.03);
+  if (cue === 'sow') {
+    for (let i = 0; i < 5; i++) glide(a, now + 0.2 + i * 0.09 + Math.random() * 0.03, 520 + Math.random() * 120, 170, 0.3, 0.07);
+    glide(a, now + 0.55, 120, 62, 1.0, 0.16);
+    pad(a, 659.25, now + 0.5, 1.2, 0.025);
     return;
   }
   if (cue === 'sprout') {
     glide(a, now, 340, 880, 0.22, 0.1);
     tone(a, 1318.5, now + 0.16, 0.5, 0.04, 'sine');
+    noiseHit(a, now + 0.5, 0.8, 0.03, 'bandpass', 1500, 2400, 0.9);
     return;
   }
-  if (cue === 'grow') {
-    for (const [at, f] of [[0, 2600], [0.5, 1900], [1.0, 2300]] as const) noiseHit(a, now + at, 0.8, 0.035, 'bandpass', f, f * 0.6, 0.9);
+  if (cue === 'wipe') {
+    noiseHit(a, now, 0.5, 0.07, 'bandpass', 380, 1700, 0.8);
+    glide(a, now, 90, 160, 0.45, 0.1);
+    return;
+  }
+  if (cue === 'tree') {
+    for (const [at, f] of [[0.2, 2600], [0.9, 1900], [1.5, 2300], [2.0, 2900]] as const) noiseHit(a, now + at, 0.8, 0.03, 'bandpass', f, f * 0.6, 0.9);
+    for (const [f, vol] of [[196, 0.035], [293.66, 0.03], [392, 0.026]] as const) pad(a, f, now + 0.1, 2.6, vol);
     return;
   }
   if (cue === 'bloom') {
@@ -772,11 +781,13 @@ export function playHarvest(cue: 'tint' | 'first' | 'sink' | 'swallow' | 'sprout
     return;
   }
   if (cue === 'fruit') {
-    for (let i = 0; i < 8; i++) glide(a, now + i * 0.1 + Math.random() * 0.03, 700 + Math.random() * 300, 380, 0.09, 0.07);
+    for (let i = 0; i < 8; i++) glide(a, now + i * 0.07 + Math.random() * 0.03, 700 + Math.random() * 300, 380, 0.09, 0.07);
+    tone(a, 2093, now + 0.5, 0.8, 0.03, 'sine');
     return;
   }
-  if (cue === 'pick') {
-    for (let i = 0; i < 4; i++) noiseHit(a, now + i * 0.11, 0.035, 0.09, 'highpass', 3200, 3200, 0.8);
+  if (cue === 'sweep') {
+    noiseHit(a, now, 0.6, 0.06, 'bandpass', 2400, 700, 0.8);
+    for (let i = 0; i < 4; i++) noiseHit(a, now + 0.5 + i * 0.07, 0.035, 0.08, 'highpass', 3200, 3200, 0.8);
     return;
   }
   if (cue === 'reveal') {

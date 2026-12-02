@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { Game, GameEvent } from '../engine/game';
 import { riichiSideIndex } from '../engine/pond';
-import { type Kind, TILE_COUNT, TileId, WIND_CN, kindOf } from '../engine/tiles';
+import { TILE_COUNT, TileId, WIND_CN, kindOf } from '../engine/tiles';
 import { meldLayout } from '../ui/meldLayout';
 import { FACE_TOTAL, FaceAtlas, faceIndex } from './faces';
 import { sketchFaceSvg } from '../ui/sketchArt';
@@ -61,8 +61,8 @@ import { MAYOIGA_FX, MayoigaFx } from './mayoigaFx';
 import { type AwaiFieldView, type AwaiStarView, awaiCornerKan, awaiKanUra, awaiKanUraHit } from '../abilities/awai';
 import { AwaiFx } from './awaiFx';
 import { VoidDark } from './voidDark';
-import { HarvestSeeds, HarvestTint, harvestTintAt } from './harvestFx';
-import { type HarvestTimes, plainTile } from '../ui/harvestPlan';
+import { HarvestTint, harvestTintAt } from './harvestFx';
+import type { HarvestTimes } from '../ui/harvestPlan';
 import { DORA_FLIP_TIME, DORA_TURN_TIME, doraFlipPose } from './doraFlip';
 import { WHIRL_TIME, whirlPose } from './whirlFlip';
 import { TEST_HAND_SCALE, TestHand } from './testHand';
@@ -591,9 +591,9 @@ export class Table3D {
   private voidDark = new VoidDark();
   private voidSky = 0;
   private voidFull = false;
-  // 涉谷尧深的收获时期（harvestFx.ts）：桌布染成荧绿；她牌河里浮出种下的牌，一张张溶进桌面。跟着那一层（ui/harvestCut.ts）的时间走
+  // 涉谷尧深的收获时期（harvestFx.ts）：桌布泛出荧光，亮成一片水色。跟着那一层（ui/harvestCut.ts）的时间走
   private harvestTint = new HarvestTint();
-  private harvest: { seat: number; times: HarvestTimes; fx: HarvestSeeds; origin: THREE.Vector3 } | null = null;
+  private harvestTimes: HarvestTimes | null = null;
   // 引力波：正在荡的几道波（at 是放出来的时刻，a 是强弱）；牌山里的和了牌各在什么时刻被波扫到、亮起来；下一道淡淡的波什么时候放
   private waves: { at: number; origin: THREE.Vector3; a: number }[] = [];
   private waveSeen = new Map<TileId, number>();
@@ -6113,73 +6113,22 @@ export class Table3D {
 
   // ---------- 涉谷尧深的收获时期（harvestFx.ts） ----------
 
-  // 开演：她牌河里照她的摆法摆出种下的牌（seeds 是空的就不摆，只染桌布），桌布按 times 染绿
-  harvestBegin(seat: number, seeds: Kind[], times: HarvestTimes): void {
-    this.harvestEnd();
-    const sync = this.lastSync;
-    const t0 = this.tiles[0];
-    if (!sync || !t0) return;
-    const me = sync.view.me;
-    const pond = this.pondStyleAt(seat);
-    const rows = pondRows(pond, this.dim.pondZ, this.wallZ((seat - me + 4) % 4) - TILE_H / 2);
-    const items: PondItem[] = seeds.map((k) => ({ tile: plainTile(k), side: false }));
-    const spots = pondSpots(items, pond, this.pondSalt, seat, rows);
-    const flip = LOOKS[sync.view.ids[seat] ?? '']?.upsideDown ? Math.PI : 0;
-    const places = spots.map((at, i) => {
-      const pl = this.toWorld(seat, me, at.x, TILE_T / 2, at.z, FACE_UP, flip + at.yaw);
-      return { pos: pl.pos, quat: pl.quat, face: this.faceGeoms[faceIndex(items[i].tile)] };
-    });
-    // 藤从种子那一片的中间长出来（没有种子就是她牌河头两行的中间）
-    const origin = places.length ? places.reduce((a, p) => a.add(p.pos), new THREE.Vector3()).divideScalar(places.length) : this.seatPoint(seat, 0, 0, rows.z0 + rows.pitch);
-    origin.y = 0;
-    const body = this.bodyMat as THREE.MeshStandardMaterial | null;
-    const back = this.backMat as THREE.MeshStandardMaterial | null;
-    const fx = new HarvestSeeds(
-      places,
-      {
-        body: t0.body.geometry,
-        back: t0.back.geometry,
-        bodyZ: t0.body.position.z,
-        backZ: t0.back.position.z,
-        faceZ: t0.face.position.z,
-        bodyColor: body?.color ?? '#f6f1e3',
-        backColor: back?.color ?? this.colors.back,
-        faceMap: this.faceMat?.map ?? null,
-        rough: body?.roughness ?? 0.35,
-        sink: TILE_T * 1.05,
-      },
-      origin,
-    );
-    this.scene.add(fx.group);
-    this.harvest = { seat, times, fx, origin };
+  // 开演：桌布按 times 亮起来
+  harvestBegin(times: HarvestTimes): void {
+    this.harvestTimes = times;
     this.harvestAt(0);
   }
 
   // 演出走到第 ms 毫秒（那一层每一帧调）
   harvestAt(ms: number): void {
-    const h = this.harvest;
-    if (!h) return;
-    const { tint, pulseR, pulseA } = harvestTintAt(ms, h.times);
-    this.harvestTint.set(tint, ms / 1000, h.origin, pulseR, pulseA);
-    h.fx.at(ms, h.times);
+    const t = this.harvestTimes;
+    if (t) this.harvestTint.set(harvestTintAt(ms, t), ms / 1000);
   }
 
-  // 演完（换局、拆牌桌时也调）：桌布换回原色，种子收掉
+  // 演完（换局、拆牌桌时也调）：桌布换回原色
   harvestEnd(): void {
-    if (!this.harvest && !this.harvestTint.on) return;
-    this.harvest?.fx.dispose();
-    this.harvest = null;
-    this.harvestTint.set(0, 0, new THREE.Vector3());
-  }
-
-  // 葡萄藤从哪里长出来：种子那一片的中间（开演前是她牌河头两行的中间），画面上的像素，相对牌桌容器
-  pondScreenPos(seat: number): { x: number; y: number } | null {
-    if (!this.lastSync) return null;
-    const me = this.lastSync.view.me;
-    const rows = pondRows(this.pondStyleAt(seat), this.dim.pondZ, this.wallZ((seat - me + 4) % 4) - TILE_H / 2);
-    const o = this.harvest?.seat === seat ? this.harvest.origin.clone() : this.seatPoint(seat, 0, 0, rows.z0 + rows.pitch);
-    const p = o.project(this.camera);
-    return { x: ((p.x + 1) / 2) * this.container.clientWidth, y: ((1 - p.y) / 2) * this.container.clientHeight };
+    this.harvestTimes = null;
+    if (this.harvestTint.on) this.harvestTint.set(0, 0);
   }
 
   // 新结算：这一家手牌（倒下的或者还立着的）在画面上的中心，相对牌桌容器的像素；没有牌时 null
