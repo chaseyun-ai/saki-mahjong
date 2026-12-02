@@ -2979,8 +2979,25 @@ export class App {
     return this.root.querySelector<HTMLElement>(this.table3d ? '.stage3d' : '.stage .table');
   }
 
+  // 她手牌里还挂在那一串上的几张先不画（落到哪一张，那一张才画出来）；空的就是都画出来。
+  // 2D 用一段样式藏（手牌整个重画也还藏着），3D、2.5D 交给牌桌
+  private harvestHide(ids: TileId[]): void {
+    this.table3d?.harvestHide(ids);
+    let st = document.getElementById('hv-hide');
+    if (!ids.length) {
+      st?.remove();
+      return;
+    }
+    if (!st) {
+      st = document.createElement('style');
+      st.id = 'hv-hide';
+      document.head.append(st);
+    }
+    st.textContent = `${ids.map((id) => `.me .hand [data-tile="${id}"]`).join(',')}{visibility:hidden}`;
+  }
+
   // 最后一局发完牌，「收获时期」这一下：一层葡萄园盖上来（藤和粉色的天空已经铺好），正中一根枝上抽芽，
-  // 结出一串葡萄，一颗就是她收回来的一张牌；一颗颗化成牌，一齐掉进她的手牌里（harvestCut.ts）。
+  // 结出一串葡萄，一颗就是她收回来的一张牌；一颗颗化成牌，照重力掉下来，各自落进她手牌里那一张（harvestCut.ts）。
   // 3D、2.5D 先等发牌动画走完，别人的切入也先放完。放的时候牌局停着，点一下跳到化好了，再点收场。放了返回 true
   private harvestCut(seat: number): boolean {
     const g = this.game!;
@@ -2997,7 +3014,19 @@ export class App {
       name: this.chars[seat].name,
       times: harvestCutTimes(),
       seed: (g.seed ^ (g.round * 7919)) >>> 0,
-      // 她手牌的中心，页面上的像素（那一串掉到这里）
+      // 她手牌里那一张在页面上的哪里、多大（那一张掉到这里）：3D、2.5D 每家的牌都算得出来；2D 只有自己的手牌是一张张的
+      tileAt: (id) => {
+        if (t3) {
+          const b = this.table3d === t3 ? t3.tileScreenBox(id) : null;
+          const r = host.getBoundingClientRect();
+          return b ? { x: r.left + b.x, y: r.top + b.y, w: b.w, h: b.h } : null;
+        }
+        if (seat !== this.me) return null;
+        const r = document.querySelector(`.me .hand [data-tile="${id}"]`)?.getBoundingClientRect();
+        return r && r.width > 0 ? { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height } : null;
+      },
+      hide: (ids) => this.harvestHide(ids),
+      // 不知道那一张在哪时：她手牌的中心，页面上的像素（掉到这里排成一行）
       handAt: () => {
         if (t3) {
           const p = this.table3d === t3 ? t3.handScreenPos(seat) : null;
@@ -3005,8 +3034,7 @@ export class App {
           return p ? { x: r.left + p.x, y: r.top + p.y } : null;
         }
         const r = this.handRect(seat);
-        // 别家立着的手牌是窄窄的一条：只给位置，大小按画面估
-        return r ? { x: r.x + r.w / 2, y: r.y + r.h / 2, w: seat === this.me ? r.w : undefined } : null;
+        return r ? { x: r.x + r.w / 2, y: r.y + r.h / 2, w: r.w, h: r.h } : null;
       },
       wait: () => Math.max(t3 && this.table3d === t3 ? t3.busyMs() : 0, this.cutins?.busy || this.eyeShots?.seats().length ? 600 : 0),
       onCue: (cue) => {

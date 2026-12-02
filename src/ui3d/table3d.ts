@@ -5925,6 +5925,11 @@ export class Table3D {
   private draw(): void {
     // 梅根的暗阁：黑暗合上以后，除了自己的手牌别的牌都不画（自己面前的牌山紧挨着手牌，会从洞里露出来）
     const hide = this.darkHidden();
+    // 尧深的收获时期：还挂在那一串葡萄上的几张先不画
+    for (const id of this.harvestHidden) {
+      const gr = this.tiles[id]?.group;
+      if (gr?.visible && !hide.includes(gr)) hide.push(gr);
+    }
     for (const gr of hide) gr.visible = false;
     this.drawScene();
     for (const gr of hide) gr.visible = true;
@@ -6102,6 +6107,44 @@ export class Table3D {
     const hk = this.himekoDeal;
     if (hk?.seat === me) for (const t of hk.pending) if (this.tiles[t].group.visible && !out.includes(t)) out.push(t);
     return out;
+  }
+
+  // 涉谷尧深的收获时期（ui/harvestCut.ts）：收回来的那几张还挂在那一串葡萄上，手牌里先不画；落到哪一张，那一张才画出来
+  private harvestHidden = new Set<TileId>();
+  harvestHide(ids: TileId[]): void {
+    this.harvestHidden = new Set(ids);
+  }
+
+  // 一张牌停在它该在的地方时，在画面上占的方框（相对牌桌容器的像素：中心、宽高）；不在桌上时 null。
+  // 改良布局（ortho）里自己手牌那一排上的牌用没有透视的那层镜头算（和画的时候一样）
+  tileScreenBox(id: TileId): { x: number; y: number; w: number; h: number } | null {
+    const sync = this.lastSync;
+    const at = this.tiles[id]?.target;
+    const W = this.container.clientWidth;
+    const H = this.container.clientHeight;
+    if (!sync || !at || !W || !H) return null;
+    const row = this.handRows[sync.view.me];
+    const ortho = this.orthoOn() && !!row && sync.g.players[sync.view.me].hand.includes(id) && Math.abs(at.pos.z - row.z) < 0.6;
+    if (ortho) this.syncOrtho();
+    const cam = ortho ? this.orthoCam : this.camera;
+    const m = new THREE.Matrix4().compose(at.pos, at.quat, new THREE.Vector3().setScalar(at.scale));
+    const p = new THREE.Vector3();
+    let l = Infinity;
+    let r = -Infinity;
+    let t = Infinity;
+    let b = -Infinity;
+    for (const x of [-1, 1])
+      for (const y of [-1, 1])
+        for (const z of [-1, 1]) {
+          p.set((x * TILE_W) / 2, (y * TILE_H) / 2, (z * TILE_T) / 2).applyMatrix4(m).project(cam);
+          const px = ((p.x + 1) / 2) * W;
+          const py = ((1 - p.y) / 2) * H;
+          l = Math.min(l, px);
+          r = Math.max(r, px);
+          t = Math.min(t, py);
+          b = Math.max(b, py);
+        }
+    return Number.isFinite(l) ? { x: (l + r) / 2, y: (t + b) / 2, w: r - l, h: b - t } : null;
   }
 
   // 新结算：这一家手牌（倒下的或者还立着的）在画面上的中心，相对牌桌容器的像素；没有牌时 null
