@@ -9868,10 +9868,7 @@ canvas.rii-sky {
 
 /* ---------- 郝慧宇：国标（src/abilities/huiyu.ts） ---------- */
 
-/* 番种牌：配牌后三选一，示意的 14 张牌，已有的亮、缺的暗 */
-.pd-opt.gb-card .pd-text b {
-  font-size: 15px;
-}
+/* 番种的 14 张牌（番种栏、换番种、配牌后的滚轮）：已有的亮、缺的暗 */
 .gb-tiles {
   display: flex;
   flex-wrap: wrap;
@@ -9882,13 +9879,11 @@ canvas.rii-sky {
   opacity: 0.32;
   filter: grayscale(0.8);
 }
-.gb-fan,
 .gb-bar .gb-vs em {
   font-style: normal;
   font-weight: 700;
   color: #f2c94c;
 }
-.gb-noron,
 .gb-bar .gb-vs i {
   font-style: normal;
   font-weight: 700;
