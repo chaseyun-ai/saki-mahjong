@@ -100,7 +100,10 @@ describe('天江衣', () => {
             expect((g.dealer + g.wall.live.length - 1) % 4).toBe(me);
             expect(g.wall.live.at(-1)).toBe(koromoHaiteiTile(g, me));
             expect(koromoRouteOn(g, me)).toBe(true);
-            expect(koromoAbility.skill!(g, me)!.note).toContain('海底是');
+            // 技能栏里海底牌画成一张牌：说明里留 {tile}，tile 就是那张海底牌
+            const b = koromoAbility.skill!(g, me)!;
+            expect(b.note).toContain('海底是{tile}');
+            expect(b.tile).toBe(koromoHaiteiTile(g, me));
           }
           if (e.type !== 'draw' || e.seat !== me || g.wall.remaining !== 0 || g.rinshanDraw) return;
           const p = g.players[me];

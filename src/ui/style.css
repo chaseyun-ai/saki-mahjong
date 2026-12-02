@@ -1955,6 +1955,18 @@ button {
   color: var(--ink-quiet);
 }
 
+/* 天江衣：说明里的海底牌画成一张小牌，嵌在字里 */
+.fs-note .tile.note-tile {
+  width: 17px;
+  height: 23px;
+  margin: 0 2px 2px;
+  vertical-align: middle;
+  border-radius: 3px;
+  box-shadow:
+    0 1.5px 0 var(--tile-edge),
+    0 0 6px rgba(140, 190, 255, 0.55);
+}
+
 /* 技能的能量条和按钮 */
 .fs-title {
   display: flex;
@@ -11400,9 +11412,9 @@ canvas.rii-sky {
 }
 
 /* 2D 的能力面板限高 200：说明文字长的时候，要按的选项（决斗、暗阁）会被挤到面板外面要滚动才看得见。
-   有选项时改成说明文字自己滚，选项一直露着（由晖子画成 𐤄 的左手按钮也一样） */
+   有选项时改成说明文字自己滚，选项一直露着；天江衣说明里画着海底牌的时候也一样，那张牌一直露着 */
 .stage .ability-panel:has(.skill-choices) .ab-desc,
-.stage .ability-panel:has(.glyph-btn) .ab-desc {
+.stage .ability-panel:has(.note-tile) .ab-desc {
   max-height: 66px;
   overflow-y: auto;
 }
@@ -11560,37 +11572,109 @@ canvas.rii-sky {
     opacity: 0;
   }
 }
-/* 技能按钮画成 𐤄：能按时亮，按了以后一直发光，用过了是暗的 */
-.foresight.skill .deep-btn.glyph-btn {
-  flex-direction: row;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 10px;
-  white-space: normal;
-  text-align: left;
-}
-.glyph-btn .he-glyph {
+/* 左手的按钮就是这个 𐤄：轮到她打牌时排在立直那一排最前面，没有底板，一直微微发光；
+   指着亮起来、弹出说明（一句一行，app.ts 里用 <br> 分开）。按下去这一局换左手，它就不在了，头像上挂「左手」 */
+.he-act {
+  position: relative;
   flex: none;
-  width: 30px;
-  height: 45px;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 62px;
+  margin: -11px 4px;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  outline: none;
 }
-.glyph-btn .he-glyph path {
+/* 身后一团淡淡的暗影（「窗」里透出光），牌山、桌布什么颜色上都看得清；字本身慢慢一明一暗，看得出能点 */
+.he-act::before {
+  content: '';
+  position: absolute;
+  inset: -2px -8px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(24, 14, 0, 0.74), rgba(24, 14, 0, 0.5) 60%, rgba(24, 14, 0, 0));
+  pointer-events: none;
+}
+@keyframes he-breathe {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 3px rgba(255, 214, 120, 0.85));
+  }
+  50% {
+    filter: drop-shadow(0 0 5px rgba(255, 228, 150, 1)) drop-shadow(0 0 12px rgba(255, 200, 100, 0.8));
+  }
+}
+.he-act .he-glyph {
+  position: relative;
+  width: 36px;
+  height: 54px;
+  overflow: visible;
+  transition: scale 0.15s;
+}
+.he-act .he-glyph path {
   fill: none;
-  stroke: currentColor;
-  stroke-width: 8;
+  stroke: #fff3c8;
+  stroke-width: 9;
   stroke-linecap: round;
   stroke-linejoin: round;
+  animation: he-breathe 2.6s ease-in-out infinite;
 }
-.glyph-btn:not(:disabled) .he-glyph path {
-  stroke: #ffe7a3;
-  filter: drop-shadow(0 0 4px rgba(255, 220, 140, 0.8));
+.he-act .he-glyph path.he-under {
+  stroke: rgba(70, 40, 0, 0.85);
+  stroke-width: 15;
+  animation: none;
+  filter: none;
 }
-.glyph-btn.active .he-glyph path {
+.he-act:hover .he-glyph,
+.he-act:focus-visible .he-glyph {
+  scale: 1.1;
+}
+.he-act:hover .he-glyph path:not(.he-under),
+.he-act:focus-visible .he-glyph path:not(.he-under) {
   stroke: #fffbe8;
-  filter: drop-shadow(0 0 5px rgba(255, 236, 170, 0.95)) drop-shadow(0 0 12px rgba(255, 214, 120, 0.7));
+  animation: none;
+  filter: drop-shadow(0 0 5px rgba(255, 236, 170, 0.95)) drop-shadow(0 0 14px rgba(255, 214, 120, 0.85));
 }
-.glyph-btn small {
-  margin: 0;
+.he-act:active .he-glyph {
+  scale: 0.95;
+}
+.he-tip {
+  display: none;
+  position: absolute;
+  right: -6px;
+  bottom: calc(100% + 8px);
+  width: max-content;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 220, 140, 0.5);
+  background: rgba(30, 22, 8, 0.95);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  color: #f3ead2;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.55;
+  text-align: left;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.he-tip b {
+  color: #ffe7a3;
+}
+.he-act:hover .he-tip,
+.he-act:focus-visible .he-tip {
+  display: block;
+}
+/* 弹出说明时整排垫到理和鸣切、挂机上面（2D 里说明正好盖在它们上面） */
+.me > .actions:has(.he-act:hover, .he-act:focus-visible) {
+  z-index: 7;
+}
+@media (prefers-reduced-motion: reduce) {
+  .he-act .he-glyph path {
+    animation: none;
+    filter: drop-shadow(0 0 4px rgba(255, 214, 120, 0.9));
+  }
 }
 
 /* ---------- 大星淡连招自摸的特写（试做，ui3d/awaiCutIn.ts）：漫画式的三角窗，叠在牌桌上面 ---------- */

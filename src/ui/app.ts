@@ -37,8 +37,8 @@ import { hushAll } from './audioBus';
 import { DarkRoom, type DarkMark, type DarkRect } from './darkRoom';
 import { MEGAN, MEGAN_BULLET, MEGAN_DARK, MEGAN_DARK_END, MEGAN_STAND, duelledBy, meganCanDark, meganDark, meganDarksLeft, meganDuel, meganDuelEnd, meganDuelOffer, meganDuelTarget, meganSenses } from '../abilities/megan';
 import { duelEscape, duelMarkHtml, duelShot, duelStart, hatHtml } from './duel';
-import { yukikoLeft } from '../abilities/yukiko';
-import { HE_SVG, leftHandSign, leftHandWin } from './leftHand';
+import { YUKIKO, yukikoCanLeft, yukikoLeft } from '../abilities/yukiko';
+import { HE_ACT_SVG, leftHandSign, leftHandWin } from './leftHand';
 import { Gale2D } from './gale2d';
 import { Stars2D } from './stars2d';
 import { awaiSkyHtml } from './awaiSky';
@@ -3813,6 +3813,16 @@ export class App {
     return out;
   }
 
+  // 真屋由晖子的左手：轮到自己打牌时，立直那一排最前面亮着一个 𐤄（腓尼基字母「窗」），符号本身就是按钮，点一下换左手。
+  // 指着弹出说明。不算在 skillActs 里：左手一整场都按得了，算进去的话自动摸切一整场都不切
+  private heActs(): string[] {
+    const g = this.game;
+    if (!g || this.vision || this.handsOff() || g.phase !== 'turn' || g.turn !== this.me || this.showResult) return [];
+    if (this.chars[this.me]?.id !== 'yukiko' || !yukikoCanLeft(g, this.me)) return [];
+    const tip = ['<b>左手</b>：换左手摸牌', '这一局进张更顺，宝牌往手里来', '听牌以后几次摸牌之内自摸', '立直和牌至少满贯', `一场 ${YUKIKO.uses} 次`];
+    return [`<button class="he-act" data-ui="skill" aria-label="左手：换左手摸牌（一场 ${YUKIKO.uses} 次）">${HE_ACT_SVG}<span class="he-tip">${tip.join('<br>')}</span></button>`];
+  }
+
   // ---------- 画面 ----------
 
   private render(): void {
@@ -5200,8 +5210,8 @@ export class App {
         `<button class="act riichi ${this.riichiMode ? 'on' : ''}" data-ui="riichi">${this.riichiMode ? '取消立直' : this.duelRiichiLabel()}</button>`,
       );
     }
-    // 技能按钮排在最前面（怜的看下一巡，梅根的暗阁、决斗，白水哩的番缚）；演算中的「退出演算」别人打的牌还在半空时也在
-    if (!landing) buttons.unshift(...this.skillActs());
+    // 技能按钮排在最前面（怜的看下一巡，梅根的暗阁、决斗，白水哩的番缚，由晖子的 𐤄）；演算中的「退出演算」别人打的牌还在半空时也在
+    if (!landing) buttons.unshift(...this.heActs(), ...this.skillActs());
     if (!landing || this.vision) buttons.unshift(...this.tokiActs());
 
     const waitHtml = `<div data-r="waits">${this.waitsSlotHtml()}</div>`;
@@ -5300,8 +5310,10 @@ export class App {
     if (ab?.id === 'rii') return this.riiTest && !this.vision && riiBind(g, this.me) !== null && g.phase === 'turn' ? `<div class="foresight skill"><div class="fs-title">${ab.name}<span class="skill-on">缚 ${riiBind(g, this.me)} 番</span></div>${this.riiLookHtml(false)}</div>` : '';
     // 郝慧宇没有技能栏：「换番种」并进手牌上面的番种栏（gbBarHtml）
     if (ab?.id === 'huiyu') return '';
-    const b = !this.vision && ab?.skill?.(g, this.me);
-    if (!b) return '';
+    const raw = !this.vision && ab?.skill?.(g, this.me);
+    if (!raw) return '';
+    // 天江衣：说明里的海底牌画成一张牌（{tile}）
+    const b = raw.tile !== undefined ? { ...raw, note: raw.note.replace('{tile}', tileHtml(raw.tile, { size: 'mini', classes: ['note-tile'] })) } : raw;
     // 涅莉（运势曲线版）：自己一整块，不要标题那一行
     if (b.knights) return this.knightsBoxHtml({ ...b, knights: b.knights });
     // 大星淡：技能栏是一片夜空，一排小星是能量、一排星徽是七个技能（见 awaiSky.ts）
@@ -5320,7 +5332,8 @@ export class App {
     if (b.halo) return shizunoHaloHtml(b.halo, b.note);
     // 福路美穗子、弘世堇：没有技能栏，按钮挂在自己头像右下角（badgeHtml、mihokoEye.ts、sumireAim.ts）
     // 龙门渊透华：没有技能栏，水涨在自己头像里（waterHtml、tokaWater.ts）；治水时头像上挂「治水」
-    if (b.eye || b.aim || b.water) return '';
+    // 真屋由晖子：没有技能栏，左手是轮到她打牌时立直那一排里的 𐤄（heActs）；换了左手头像上挂「左手」
+    if (b.eye || b.aim || b.water || b.glyph === 'he') return '';
     const meter = b.meter
       ? `<span class="stamina energy" title="${b.meter.label ?? '能量'}"><i style="width:${(b.meter.value / b.meter.max) * 100}%"></i></span><span class="st-num">${b.meter.value}</span>`
       : '';
@@ -5339,8 +5352,6 @@ export class App {
       ? `<div class="fs-note skill-state">${b.note}</div><div class="skill-choices${b.choices.length > 4 ? ' many' : ''}">${b.choices
           .map((c) => `<button class="deep-btn" data-ui="skill" data-choice="${c.id}" ${c.enabled ? '' : 'disabled'}>${c.label}</button>`)
           .join('')}</div>`
-      : ab!.pressSkill && b.glyph === 'he'
-        ? `<button class="deep-btn glyph-btn${b.active ? ' active' : ''}" data-ui="skill" title="${b.label}" aria-label="${b.label}" ${b.enabled ? '' : 'disabled'}>${HE_SVG}<small>${b.note}</small></button>`
       : ab!.pressSkill
         ? `<button class="deep-btn${b.active ? ' active' : ''}" data-ui="skill" ${b.enabled ? '' : 'disabled'}>${b.label}<small>${b.note}</small></button>`
         : `<div class="fs-note skill-state">${b.note}</div>`;
