@@ -58,6 +58,7 @@ export interface AiStyle {
   useForesight: boolean; // 根据先见决定要不要鸣牌
   foresightRiichi: boolean; // 只在先见到立直后这一巡一发和得了（一发自摸或一发荣和）时才立直，否则默听
   foresightRead: boolean; // 一巡先见看得到这一巡谁会荣和她打的牌：不打那些牌，别的牌不按筋、壁估危险，不为防守弃和
+  foresightShift?: boolean; // 一巡先见看到这一巡别人要和：鸣一手把摸牌顺序错开（鸣了就没人和才鸣，见 ai.ts 的 chooseCall）
   cornerKan: boolean; // 大星淡：等转角暗杠，之前不荣和、不拆暗刻
   suitFocus: boolean; // 石户霞：请神后先打别的花色，做绝掉的那门和字牌
   defensive: boolean; // 别人立直、自己没听牌就弃和（霞请神以后不算）
@@ -151,8 +152,9 @@ export const CHARACTERS: Character[] = [
     school: '千里山女子',
     color: '#6f8fc9',
     ability: tokiAbility,
-    // 原作里怜一立直就一发：她看得见这一巡，只在确定一发能和的时候才立直；看得见谁会荣和，不往别人的和了牌上打
-    ai: { ...baseAi, useForesight: true, foresightRiichi: true, foresightRead: true },
+    // 原作里怜一立直就一发：她看得见这一巡，只在确定一发能和的时候才立直；看得见谁会荣和，不往别人的和了牌上打；
+    // 看到别人这一巡要和，鸣一手把摸牌顺序错开
+    ai: { ...baseAi, useForesight: true, foresightRiichi: true, foresightRead: true, foresightShift: true },
   },
   {
     id: 'nodoka',

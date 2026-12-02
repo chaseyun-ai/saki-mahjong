@@ -1,7 +1,8 @@
 import { CHARACTERS, baseAi, type AiStyle } from '../abilities/characters';
 import { cloneGame } from '../engine/clone';
 import type { Action, Game } from '../engine/game';
-import type { TileId } from '../engine/tiles';
+import { type TileId, kindOf, toCounts } from '../engine/tiles';
+import { shanten } from '../engine/shanten';
 import { chooseAction } from './ai';
 
 // 怜的“你下一张”：在复制的牌局上往下打，直到她下一次摸牌，看她摸到什么。
@@ -127,5 +128,90 @@ export class ForecastCache {
   // 现在缓存的是哪个局面算出来的
   get stateAt(): string {
     return this.at;
+  }
+}
+
+export interface ForeseenWin {
+  seat: number;
+  // 自摸是 null，荣和是放铳的人
+  from: number | null;
+  // 和了的人这一手进账多少（不含本场、立直棒）：荣和是放铳的付的，自摸是三家付的加起来
+  gain: number;
+}
+
+// 复制品 c 从现在照电脑的打法往下打（会鸣牌、会和牌；她自己也照她的电脑打法，演算里不再套演算），
+// 到她（seat）在 start 之后摸到牌、或者这一局结束。返回别人的和牌（一炮多响取第一家）；没人和、或者是她自己和了是 null
+function playOut(c: Game, seat: number, start: number): ForeseenWin | null {
+  for (let guard = 0; guard < 120; guard++) {
+    if (c.phase === 'roundEnd' || c.phase === 'gameEnd') {
+      const end = c.events.slice(start).find((e) => e.type === 'roundEnd');
+      const w = end?.type === 'roundEnd' ? end.result.wins.find((x) => x.seat !== seat) : undefined;
+      if (!w) return null;
+      const r = w.result;
+      const gain = w.from !== null ? r.ron : w.seat === c.dealer ? r.tsumoOtherPays * 3 : r.tsumoDealerPays + r.tsumoOtherPays * 2;
+      return { seat: w.seat, from: w.from, gain };
+    }
+    if (c.phase === 'calls') {
+      for (const s of c.waitingSeats()) c.act(s, chooseAction(c, s, styleOf(c, s)));
+      continue;
+    }
+    if (c.phase !== 'turn') return null;
+    if (c.turn === seat && c.events.slice(start).some((e) => e.type === 'draw' && e.seat === seat)) return null;
+    c.act(c.turn, chooseAction(c, c.turn, styleOf(c, c.turn)));
+  }
+  return null;
+}
+
+// 别人刚打出一张（calls）：她和别人都回应，她这一手照 mine 做（过，或者吃、碰）；别人照电脑的打法
+function respond(c: Game, seat: number, mine: Action): void {
+  for (const s of c.waitingSeats()) c.act(s, s === seat ? mine : chooseAction(c, s, styleOf(c, s)));
+}
+
+// 怜的鸣牌错开：别人刚打出一张（calls），她要是不鸣，往下演算到她下一次摸牌或这一局结束，看有没有别人和牌（forecastOthersWin）。
+// 和 forecastNextDraw 不一样，别人照电脑的打法打：会鸣牌、会和牌
+export function forecastOthersWin(g: Game, seat: number, mine: Action = { type: 'pass' }): ForeseenWin | null {
+  if (depth > 0) return null;
+  if (g.phase !== 'calls' || !g.waitingSeats().includes(seat)) return null;
+  depth++;
+  try {
+    const c = cloneGame(g);
+    const start = c.events.length;
+    respond(c, seat, mine);
+    return playOut(c, seat, start);
+  } finally {
+    depth--;
+  }
+}
+
+// 她鸣了 call 以后打哪张，这一巡就没人和：先挑向听少的打法，一张张演算过去，返回第一张演算下来没人和的；
+// 打了向听比 maxSh 多的不挑。鸣不成（别人荣和、别人的碰抢先）、怎么打都有人和是 null
+export function forecastShift(g: Game, seat: number, call: Action, maxSh: number): TileId | null {
+  if (depth > 0) return null;
+  if (g.phase !== 'calls' || !g.waitingSeats().includes(seat)) return null;
+  depth++;
+  try {
+    const c = cloneGame(g);
+    const start = c.events.length;
+    respond(c, seat, call);
+    if (c.phase !== 'turn' || c.turn !== seat) return null;
+    const p = c.players[seat];
+    const tried = new Set<number>();
+    const opts: { tile: TileId; sh: number }[] = [];
+    for (const a of c.legalActions(seat)) {
+      if (a.type !== 'discard' || a.riichi || tried.has(kindOf(a.tile))) continue;
+      tried.add(kindOf(a.tile));
+      const left = toCounts(p.hand.filter((t) => t !== a.tile));
+      const sh = shanten(left, p.melds.length);
+      if (sh <= maxSh) opts.push({ tile: a.tile, sh });
+    }
+    opts.sort((a, b) => a.sh - b.sh);
+    for (const o of opts) {
+      const d = cloneGame(c);
+      d.act(seat, { type: 'discard', tile: o.tile, riichi: false });
+      if (playOut(d, seat, start) === null) return o.tile;
+    }
+    return null;
+  } finally {
+    depth--;
   }
 }

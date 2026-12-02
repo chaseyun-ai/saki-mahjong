@@ -24,8 +24,9 @@
   outline: none;
 }
 
-/* 演算中：描绿边 */
+/* 演算中：描绿边。右边那一排多了「看第二巡/看第三巡」，多让出一点 */
 .tk-bar.on {
+  max-width: max(300px, calc(100% - 700px));
   border-color: #6dffb0;
   box-shadow: 0 0 12px rgba(80, 255, 160, 0.4);
 }
@@ -155,6 +156,20 @@
 /* 立直那一排里的按钮：游戏自己的技能按钮样子，颜色换成怜的绿（怜的角色色是蓝的，和立直的蓝分不开） */
 .act.skill-act.toki {
   --c: #2b9a64;
+  white-space: nowrap;
+}
+
+/* 竖着的手机：演算中「退出演算」「看第二巡/看第三巡」两个按钮并排，挤不下时缩小一点，别折成两三行 */
+@media (max-width: 600px) {
+  .act.skill-act.toki {
+    padding-left: 12px;
+    padding-right: 12px;
+    font-size: 16px;
+  }
+
+  .act.skill-act.toki small {
+    font-size: 11px;
+  }
 }
 
 /* 2D：听牌提示框原来也在手牌上面这个位置，挪到这一条上面 */

@@ -109,3 +109,53 @@
     left: -4px;
   }
 }
+
+/* 名字后面猜的那一类牌：一小块，颜色和那家头像上的靶心一样 */
+.aim-suit {
+  display: inline-grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  margin-left: 3px;
+  border-radius: 4px;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1;
+  color: #fff;
+  vertical-align: -2px;
+}
+
+.aim-suit.s0 {
+  background: #d23a32;
+}
+
+.aim-suit.s1 {
+  background: #2f6fd0;
+}
+
+.aim-suit.s2 {
+  background: #23955a;
+}
+
+.aim-suit.s3 {
+  background: #eef0f2;
+  color: #1c1c1f;
+}
+
+/* 拉满弓：小标签描金边 */
+.badge.aim-tag.drawn {
+  border-color: #f0c35a;
+  box-shadow: 0 0 8px rgba(240, 195, 90, 0.75);
+  color: #ffe9a8;
+}
+
+.badge.aim-tag.has-pop .badge-pop .bp-line {
+  white-space: nowrap;
+}
+
+.seat-frame:has(.aim-tag.has-pop:hover),
+.net-card:has(.aim-tag.has-pop:hover),
+.nameplate:has(.aim-tag.has-pop:hover) {
+  z-index: 20;
+}

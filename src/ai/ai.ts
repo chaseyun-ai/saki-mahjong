@@ -6,8 +6,9 @@ import { angelDanger, nodokaAngel } from '../abilities/nodoka';
 import { momoStealthNext } from '../abilities/momo';
 import { ryuukaMugoku, ryuukaSensesTenpai } from '../abilities/ryuuka';
 import { SERA, seraYakuhai } from '../abilities/sera';
-import { SUMIRE, sumireAimedAt, sumireMarks, sumireTarget } from '../abilities/sumire';
-import { forecastIppatsu, forecastNextDraw } from './forecast';
+import { aimHit, sumireAimedAt, sumireRead, sumireTarget } from '../abilities/sumire';
+import { forecastIppatsu, forecastNextDraw, forecastOthersWin, forecastShift } from './forecast';
+import { TOKI } from '../abilities/toki';
 import { pillowAction } from './pillow';
 import { kasumiSuit } from '../abilities/kasumi';
 import { KOROMO, KOROMO_READERS, koromoDisruptor, koromoHaiteiOn, koromoHaiteiReach, koromoHaiteiReady, koromoRouteOn, koromoRouteSet } from '../abilities/koromo';
@@ -81,7 +82,15 @@ export function choosePlain(g: Game, seat: number, style: AiStyle): Action {
   if (style.gods) style = komakiStyle(g, seat, style);
   // 智叶的看破：打过两局，对能力者的打法有数了，照浩子的资料本打
   if (style.iai && satohaScouts(g, seat)) style = { ...style, scout: true };
-  return g.phase === 'calls' ? chooseCall(g, seat, legal, style) : keepRed(legal, chooseTurn(g, seat, legal, style));
+  if (g.phase === 'calls') return chooseCall(g, seat, legal, style);
+  // 怜鸣牌错开以后的那一手：照演算好的那张打
+  const plan = style.foresightShift ? shiftPlans.get(g) : undefined;
+  if (plan) {
+    shiftPlans.delete(g);
+    const a = plan.key === shiftKey(g, seat, g.players[seat].melds.length) && legal.find((x) => x.type === 'discard' && !x.riichi && x.tile === plan.tile);
+    if (a) return a;
+  }
+  return keepRed(legal, chooseTurn(g, seat, legal, style));
 }
 
 // 要打的是赤宝牌、手里还有同一种的普通牌时，打普通的那张（手牌一样，赤宝牌留着多一番）。
@@ -438,7 +447,7 @@ function chooseTurn(g: Game, seat: number, legal: Action[], style: AiStyle): Act
     val: number;
     risk: number;
     hit: number; // 洋榎：读出来别人和得了这张
-    aim: number; // 堇：打这张以后听的是目标多余的牌
+    aim: number; // 堇：打这张以后听的是目标多余的孤张（2）、目标多半会打的那一类牌（1）
     fit: number; // 照：打这张以后听的牌和了正好接得上天梯
     reach?: boolean; // 照：打这张以后（听牌，或者再摸一张听牌）有接得上连和的和法
     plan?: number; // 照（打点递增的试验版）：打这张以后和出来怎么样（听牌是 0–3 档，一向听是按进张加权的分）
@@ -480,8 +489,8 @@ function chooseTurn(g: Game, seat: number, legal: Action[], style: AiStyle): Act
           : dangerKinds(g, seat);
   // 被堇瞄准时，读得出牌的人（洋榎、真子、睁眼的美穗子）和照察觉得到她听什么，不给她点
   const aimed = !sealed && (style.reads || style.memory || eyeReads || style.mirror || style.scout) ? sumireAimedAt(g, seat) : null;
-  // 堇：听牌时挑听目标多余牌的打法
-  const marks = style.sniper ? sumireMarks(g, seat) : null;
+  // 堇：听牌时挑听目标多余的孤张（再不行听目标多半会打的那一类牌）的打法
+  const aimRead = style.sniper && !sealed ? sumireRead(g, seat) : null;
   // 天使和专注对局，不失误
   const mistakeRate = angel ? 0 : style.mistakeRate;
   // 美穗子睁眼：立直的人手里没有的花色是安全牌
@@ -581,7 +590,7 @@ function chooseTurn(g: Game, seat: number, legal: Action[], style: AiStyle): Act
     const ts = threats(g, seat);
     const risk = ts.length ? Math.max(...ts.map((t) => riskOf(t, kindOf(a.tile)))) : 0;
     const hit = readDanger?.has(kindOf(a.tile)) || aimed?.has(kindOf(a.tile)) ? 1 : 0;
-    const aim = marks?.size && sh === 0 && waitingKinds(c, p.melds.length).some((w) => marks.has(w)) ? 1 : 0;
+    const aim = aimRead && sh === 0 ? aimHit(c, p.melds.length, aimRead) : 0;
     const fit = style.streak && sh === 0 && teruMirrored(g, seat) ? teruHandFits(g, seat, p.hand.filter((t) => t !== a.tile)) : 0;
     let trap = 0;
     if (style.trapWait && sh === 0) {
@@ -950,8 +959,8 @@ function chooseTurn(g: Game, seat: number, legal: Action[], style: AiStyle): Act
     if (style.kuromame && !sealed && haruRush(g, seat)) return best.a;
     // 夕从不默听；小莳的建御雷神立直了才有威压，听牌就立直
     if (style.firepower || god === 'take') return ukeire(c, p.melds.length, visible) > 0 ? riichi : best.a;
-    // 堇：有役就默听，只等目标打
-    if (style.sniper && sumireTarget(g, seat) !== null && damaRon(g, seat, p.hand.filter((t) => t !== best.a.tile)) > 0) return best.a;
+    // 堇：听到了目标会打的牌（拉满弓）、又有役，默听等目标打出来（别人打的照样和）
+    if (aimRead && aimHit(toCounts(p.hand.filter((t) => t !== best.a.tile)), p.melds.length, aimRead) > 0 && damaRon(g, seat, p.hand.filter((t) => t !== best.a.tile)) > 0) return best.a;
     if (style.foresightRiichi && !sealed) {
       // 怜：先见到立直以后这一巡里一发和得了才立直（一发自摸，或者有人打出她的和了牌），否则默听
       return forecastIppatsu(g, seat, riichi.tile) ? riichi : best.a;
@@ -1257,14 +1266,9 @@ function koromoHolds(g: Game, seat: number, style: AiStyle, tsumo: boolean): boo
   return !!r && teruWinValue(r, tsumo, seat === g.dealer) < bigEnough(g, seat, KOROMO.holdUnder);
 }
 
-// 堇：只和瞄准的那家打的牌（牌山快摸完了才谁打的都和）
-function sumireSkips(g: Game, seat: number, style: AiStyle): boolean {
-  if (!style.sniper || g.wall.remaining <= SUMIRE.anyRon) return false;
-  const target = sumireTarget(g, seat);
-  if (target === null) return false;
-  const from = g.callKind === 'chankan' ? g.kakanInfo!.seat : g.lastDiscard!.seat;
-  return from !== target;
-}
+// 怜鸣牌错开时演算好的那一手：鸣完轮到她打牌时照这张打（key：哪一局、牌山剩几张、她鸣了几副，鸣完那一手才对得上）
+const shiftPlans = new WeakMap<Game, { key: string; tile: TileId }>();
+const shiftKey = (g: Game, seat: number, melds: number) => `${g.round}|${g.honba}|${g.wall.remaining}|${seat}|${melds}`;
 
 // 先见这一局开着没有（能力写了 foresightOn 的照它；没写是一直开着）
 const foresees = (g: Game, seat: number) => g.abilities[seat]?.foresightOn?.(g, seat) ?? true;
@@ -1518,7 +1522,7 @@ function chooseCall(g: Game, seat: number, legal: Action[], style: AiStyle): Act
   }
   const ron = legal.find((a) => a.type === 'ron');
   // 淡：等转角暗杠自摸，不荣和
-  if (ron && !(style.cornerKan && awaiWaitingForCorner(g, seat) !== null) && !(style.streak && teruWaits(g, seat, false)) && !(style.waves && nellyHolds(g, seat, false)) && !growHolds(g, seat, style, false) && !seraHolds(g, seat, style, false) && !koromoHolds(g, seat, style, false) && !hatsumiHolds(g, seat, style, false) && !sumireSkips(g, seat, style) && !allLastHold(g, seat, false)) return ron;
+  if (ron && !(style.cornerKan && awaiWaitingForCorner(g, seat) !== null) && !(style.streak && teruWaits(g, seat, false)) && !(style.waves && nellyHolds(g, seat, false)) && !growHolds(g, seat, style, false) && !seraHolds(g, seat, style, false) && !koromoHolds(g, seat, style, false) && !hatsumiHolds(g, seat, style, false) && !allLastHold(g, seat, false)) return ron;
   // 涅莉押了运势的局不鸣牌，门清做大
   if (style.waves && nellyTier(g, seat) > 0) return pass;
   // 玄的宝牌还在：最多鸣两副露（手里牌太少就拿不住送来的宝牌）
@@ -1590,6 +1594,31 @@ function chooseCall(g: Game, seat: number, legal: Action[], style: AiStyle): Act
   const windy = style.winds && !g.isSealed(seat) && hatsumiNorth(g, seat);
   if (windy && isWind(k)) return kan ?? legal.find((a) => a.type === 'pon') ?? pass;
 
+  const yakuhai = isDragon(k) || k === g.seatWind(seat) || k === 27 + g.roundWind;
+  const tanyaoOk =
+    isSimple(k) &&
+    p.melds.every((m) => m.tiles.every((t) => isSimple(kindOf(t)))) &&
+    p.hand.filter((t) => isYaochu(kindOf(t))).length <= 1;
+
+  // 怜：一巡先见看到这一巡里别人要和（自摸，或者别家放铳），鸣一手把摸牌顺序错开：演算过鸣了就没人和才鸣。
+  // 鸣牌不退向听；鸣了没役（自己和不了）的只在别人那一手进账 TOKI.shiftBig 以上时才鸣
+  // 玩家操作的怜托管时不替玩家错开（和不替玩家读铳牌一样）
+  if (style.foresightShift && !g.isSealed(seat) && !g.manual[seat] && !p.riichi && foresees(g, seat)) {
+    const calls = legal.filter((a) => a.type === 'chi' || a.type === 'pon');
+    const seen = calls.length ? forecastOthersWin(g, seat, pass) : null;
+    if (seen) {
+      for (const a of calls) {
+        const yaku = (a.type === 'pon' && yakuhai) || tanyaoOk || hasYakuhaiMeld(g, seat);
+        if (!yaku && seen.gain < TOKI.shiftBig) continue;
+        // 鸣了以后打哪张也一起演算好（鸣完那一手照这张打，演算和真的牌局才对得上）
+        const tile = forecastShift(g, seat, a, cur);
+        if (tile === null) continue;
+        shiftPlans.set(g, { key: shiftKey(g, seat, p.melds.length + 1), tile });
+        return a;
+      }
+    }
+  }
+
   // 怜：先见到自己下一张有用的话，就不鸣牌打乱顺序
   if (style.useForesight && !g.isSealed(seat) && foresees(g, seat)) {
     const mine = forecastNextDraw(g, seat);
@@ -1599,12 +1628,6 @@ function chooseCall(g: Game, seat: number, legal: Action[], style: AiStyle): Act
       if (shanten(c, p.melds.length) < cur) return pass;
     }
   }
-
-  const yakuhai = isDragon(k) || k === g.seatWind(seat) || k === 27 + g.roundWind;
-  const tanyaoOk =
-    isSimple(k) &&
-    p.melds.every((m) => m.tiles.every((t) => isSimple(kindOf(t)))) &&
-    p.hand.filter((t) => isYaochu(kindOf(t))).length <= 1;
   // 初美东北都鸣出来以后奔小四喜（役满），什么都能鸣。西南会送来，当它们已经在手里算向听；
   // 鸣满四副就留不下西南，第四副不鸣
   const kimonGoal = kimonPlan(g, seat, style);

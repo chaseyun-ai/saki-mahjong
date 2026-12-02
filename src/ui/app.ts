@@ -19,8 +19,12 @@ import { sakiKanKinds, sakiKanTiles, sakiRinshan, sakiSeesThrough, sakiSenseSeen
 import { mihokoEyeOpen } from '../abilities/mihoko';
 import { mihokoEyeHtml } from './mihokoEye';
 import { sumireAimHtml } from './sumireAim';
+import { playSumireArrow, sumireMarkHtml } from './sumireMark';
+import { sumireDrawn, sumireRead, sumireTarget } from '../abilities/sumire';
 import { tokaOnTagHtml, tokaWaterHtml } from './tokaWater';
 import { syncTokiBar, tokiActHtml, tokiBarHtml, tokiStepsHtml } from './tokiBar';
+import { syncTokiDepth, tokiEnergyHtml } from './tokiEnergy';
+import { TOKI, tokiEnergy, tokiSpend } from '../abilities/toki';
 import { shiromiRipple } from '../abilities/shiromi';
 import { MAYOIGA_FX } from '../ui3d/mayoigaFx';
 import { shizunoMarks } from '../abilities/shizuno';
@@ -367,7 +371,14 @@ export class App {
   // 怜“看下一巡”（演算）：玩家操作怜时用。
   // 演算中 vision 不是 null：this.game 换成牌局的复制品放到牌桌上演，真的牌局和演算前的表情先存在 vision 里，退出时换回来。
   // start：复制品从第几个事件开始是演算的；rons：演算里她能荣和却没和的那几次
-  private vision: { real: Game; start: number; rons: CanRon[]; faces: { face: Face; until: number }[] } | null = null;
+  // rounds：看到第几巡了（一巡一格）：这一巡从第几个事件开始、rons 里从第几个起是这一巡的、这一巡最后摸到的那张能不能自摸（接着看下一巡时记下）
+  private vision: {
+    real: Game;
+    start: number;
+    rons: CanRon[];
+    faces: { face: Face; until: number }[];
+    rounds: { start: number; rons: number; tsumo?: boolean }[];
+  } | null = null;
   // 这一回合（key）看了几次，上次演算的经过（退出以后留着给她看）
   // at：上次演算是在第几个事件时看的，之后有人鸣牌、开杠（事件变了）就不再显示
   private looks: { key: string; count: number; last: string; at: number } = { key: '', count: 0, last: '', at: -1 };
@@ -1156,7 +1167,7 @@ export class App {
     }
     // 怜的演算打完一巡（或者有人和了、倒了牌）就停在那里，等她点“退出”
     const v = this.vision;
-    if (v && rehearsalOver(g, v.start, this.me)) {
+    if (v && rehearsalOver(g, this.visionMark(), this.me)) {
       this.render();
       return;
     }
@@ -1798,6 +1809,13 @@ export class App {
         if (this.speak(w.seat, { kind: 'win', tsumo: w.from === null }, { polite: true, delay: i * WIN_VOICE_GAP })) voiced = true;
       });
       if (e.result.wins.length) playWin(voiced ? VOICED_CUE : 1);
+      // 弘世堇荣和了瞄准的那家：一支箭从她飞到那家的靶子上（演算里的不放）
+      if (!this.vision) {
+        const g = this.game!;
+        for (const w of e.result.wins) {
+          if (w.from !== null && sumireTarget(g, w.seat) === w.from) requestAnimationFrame(() => playSumireArrow(w.seat, w.from!));
+        }
+      }
       this.riiPicking = false;
       this.riiFinish(e.result);
       // 2D：初美聚着风和牌，紫光往上冲（3D、2.5D 在牌桌上放）
@@ -2715,7 +2733,7 @@ export class App {
     return `
       <div class="net-card ${POS[s]}${active}${mine ? ' mine' : ''}" data-seat="${s}">
         <div class="net-name">${mine ? 'のどっち' : c.name}</div>
-        <div class="portrait">${face}${this.waterHtml(s)}${this.badgeHtml(s)}${this.bulbHtml(s)}${this.fjHtml(s)}${this.mgHtml(s)}${this.distHtml(s)}${this.mirrorHtml(s)}${this.lensMark(s)}${this.riiLockHtml(s, 'net')}</div>
+        <div class="portrait">${face}${this.waterHtml(s)}${this.tokiEnergyHtml(s)}${this.sumireMark(s)}${this.badgeHtml(s)}${this.bulbHtml(s)}${this.fjHtml(s)}${this.mgHtml(s)}${this.distHtml(s)}${this.mirrorHtml(s)}${this.lensMark(s)}${this.riiLockHtml(s, 'net')}</div>
         ${this.towerHtml(s)}${mine ? this.bladeBarHtml() : ''}
       </div>`;
   }
@@ -3655,6 +3673,10 @@ export class App {
       this.exitVision();
       return;
     }
+    if (el.dataset.ui === 'deep-more') {
+      this.deeperVision();
+      return;
+    }
     if (el.dataset.tile !== undefined) {
       this.onTileClick(Number(el.dataset.tile));
       return;
@@ -3824,7 +3846,8 @@ export class App {
     this.dockSkills(table);
     syncTokiBar(table);
     this.himekoFx2d(g, table.parentElement ?? table);
-    document.querySelector('.stage')?.classList.toggle('deep', !!this.vision);
+    // 看下一巡时视野变绿；第二巡更深，第三巡画面裂开
+    syncTokiDepth(document.querySelector('.stage'), this.vision?.rounds.length ?? 0);
     this.mist2d(g, this.mistView());
     this.gale2d(this.galeView()?.level ?? 0);
     this.stars2d();
@@ -3938,7 +3961,7 @@ export class App {
       : [1, 2, 3]
           .map((s) => {
             const c = this.chars[s];
-            return `<div class="nameplate float ${POS[s]}" data-seat="${s}" style="--c:${c.color}"><div class="avatar">${c.name.slice(-1)}${this.bulbHtml(s)}${this.fjHtml(s)}${this.mgHtml(s)}${this.distHtml(s)}${this.mirrorHtml(s)}${this.lensMark(s)}${this.riiLockHtml(s, 'plate')}</div><div><div class="pname">${this.seatLabel(s)}</div><div class="pability">${this.blockedText(s) ?? (c.ability?.name ?? '无能力')}</div></div>${this.towerHtml(s)}</div>`;
+            return `<div class="nameplate float ${POS[s]}" data-seat="${s}" style="--c:${c.color}"><div class="avatar">${c.name.slice(-1)}${this.sumireMark(s)}${this.bulbHtml(s)}${this.fjHtml(s)}${this.mgHtml(s)}${this.distHtml(s)}${this.mirrorHtml(s)}${this.lensMark(s)}${this.riiLockHtml(s, 'plate')}</div><div><div class="pname">${this.seatLabel(s)}</div><div class="pability">${this.blockedText(s) ?? (c.ability?.name ?? '无能力')}</div></div>${this.towerHtml(s)}</div>`;
           })
           .join('');
     hud.innerHTML = `
@@ -3950,7 +3973,7 @@ export class App {
     this.dockSkills(hud);
     syncTokiBar(hud);
     // 看下一巡时视野变绿
-    hud.parentElement?.classList.toggle('deep', !!this.vision);
+    syncTokiDepth(hud.parentElement, this.vision?.rounds.length ?? 0);
     this.renderToasts();
     this.table3d.setVenue(this.venueSpec());
     this.table3d.sync(g, {
@@ -4071,7 +4094,7 @@ export class App {
     const src = power || powered ? powerPortraitUrl(c.id) || eyePortraitUrl(c.id, c.color) : portraitUrl(c.id, this.faceOf(s));
     return `
       <div class="seat-frame ${POS[s]} ${active} ${g.seesRiichi(s, this.me) ? 'riichi' : ''}${power ? ' power' : ''}" data-seat="${s}" style="--c:${c.color}">
-        <div class="portrait"><span class="face">${c.name.slice(-1)}</span><img src="${src}" alt="" onerror="this.remove()" />${this.faceFx.html(String(s), c.id, src)}${this.waterHtml(s)}${this.badgeHtml(s)}${this.bulbHtml(s)}${this.fjHtml(s)}${this.mgHtml(s)}${this.distHtml(s)}${this.mirrorHtml(s)}${this.lensMark(s)}${this.riiLockHtml(s, 'seat')}</div>
+        <div class="portrait"><span class="face">${c.name.slice(-1)}</span><img src="${src}" alt="" onerror="this.remove()" />${this.faceFx.html(String(s), c.id, src)}${this.waterHtml(s)}${this.tokiEnergyHtml(s)}${this.sumireMark(s)}${this.badgeHtml(s)}${this.bulbHtml(s)}${this.fjHtml(s)}${this.mgHtml(s)}${this.distHtml(s)}${this.mirrorHtml(s)}${this.lensMark(s)}${this.riiLockHtml(s, 'seat')}</div>
         ${this.towerHtml(s)}
         <div class="seat-info">${c.name}</div>${this.teamPlateHtml(s)}${s === this.me ? this.bladeBarHtml() : ''}
       </div>`;
@@ -4106,6 +4129,23 @@ export class App {
     // 透华治水的时候：原来的「治水」小标签，自己的这一个说明不折行，弹出来时垫到别家头像上面（tokaWater.ts）
     if (b?.water?.on) return tokaOnTagHtml(raised);
     return '';
+  }
+
+  // 被弘世堇瞄准的那家：头像右上角的小箭靶（谁都看得到瞄的是谁）；玩家操作的堇还看得到猜的那一类牌、拉满弓了没有（sumireMark.ts）
+  private sumireMark(s: number): string {
+    const g = this.game!;
+    if (g.phase !== 'turn' && g.phase !== 'calls') return '';
+    const by = [0, 1, 2, 3].find((x) => x !== s && sumireTarget(g, x) === s && !g.isSealed(x));
+    if (by === undefined) return '';
+    const read = by === this.me ? sumireRead(g, by) : null;
+    return sumireMarkHtml({ by: this.chars[by].name, me: s === this.me, read: read ? { suit: read.suit, drawn: sumireDrawn(g, by) } : null });
+  }
+
+  // 怜自己头像左上角的二巡、三巡先见点数（一圈 6 格绿色圆弧，用光了是灰眼睛加斜杠，见 tokiEnergy.ts）；被封印时不放。电脑的怜不用这几点，不挂
+  private tokiEnergyHtml(s: number): string {
+    const g = this.game!;
+    if (s !== this.me || this.chars[s]?.id !== 'toki' || g.isSealed(s)) return '';
+    return tokiEnergyHtml(tokiEnergy(g, s));
   }
 
   // 透华自己头像里的水（点数变动多少水就涨多高，指着弹出还差多少，见 tokaWater.ts）；治水时、被封印时不放。别人看到的透华照旧
@@ -4402,7 +4442,7 @@ export class App {
     if (++this.looks.count >= 2) this.penaltyNext = true;
     const sim = cloneGame(real);
     sim.onEvent((e) => this.onGameEvent(e));
-    this.vision = { real, start: sim.events.length, rons: [], faces: [...this.faces] };
+    this.vision = { real, start: sim.events.length, rons: [], faces: [...this.faces], rounds: [{ start: sim.events.length, rons: 0 }] };
     this.game = sim;
     playChime();
     this.step();
@@ -4412,7 +4452,7 @@ export class App {
   private exitVision(): void {
     const v = this.vision;
     if (!v) return;
-    this.looks.last = this.stepsHtml(this.visionSteps());
+    this.looks.last = this.visionHtml();
     this.looks.at = v.real.events.length;
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
@@ -4428,16 +4468,52 @@ export class App {
     this.step();
   }
 
-  private visionSteps(): SeenStep[] {
-    const v = this.vision;
-    return v ? readSteps(this.game!, v.start, this.me, v.rons) : [];
+  // 演算中这一巡从第几个事件开始（看第二巡、第三巡时是那一巡开始的地方）
+  private visionMark(): number {
+    const v = this.vision!;
+    return v.rounds[v.rounds.length - 1].start;
   }
 
-  // 演算的经过：一格一件事（tokiBar.ts）
-  private stepsHtml(steps: SeenStep[]): string {
+  // 能不能接着看下一巡：这一巡演算完了、轮到她打牌（这一局还没结束），还没看到第三巡，点数够
+  private deeperCost(): number | null {
+    const v = this.vision;
+    const g = this.game;
+    if (!v || !g || !this.isToki() || v.rounds.length >= 3) return null;
+    if (!rehearsalOver(g, this.visionMark(), this.me) || g.phase !== 'turn' || g.turn !== this.me) return null;
+    const cost = TOKI.cost[v.rounds.length + 1];
+    return tokiEnergy(v.real, this.me) >= cost ? cost : null;
+  }
+
+  // 接着看下一巡：真的牌局和复制品上都扣点（退出以后照样扣着），记下这一巡最后摸的那张能不能自摸，从这里开始新的一巡
+  private deeperVision(): void {
+    const v = this.vision;
     const g = this.game!;
-    const tsumo = g.phase === 'turn' && g.turn === this.me && g.legalActions(this.me).some((a) => a.type === 'tsumo');
-    return tokiStepsHtml(steps, (s) => (s === this.me ? '你' : this.chars[s].name), this.me, tsumo);
+    if (!v || this.deeperCost() === null) return;
+    const next = v.rounds.length + 1;
+    if (!tokiSpend(v.real, this.me, next)) return;
+    tokiSpend(g, this.me, next);
+    v.rounds[v.rounds.length - 1].tsumo = g.legalActions(this.me).some((a) => a.type === 'tsumo');
+    v.rounds.push({ start: g.events.length, rons: v.rons.length });
+    playChime();
+    this.render();
+    this.step();
+  }
+
+  // 演算的经过：一巡一段，一格一件事（tokiBar.ts）；第二巡、第三巡前面写上第几巡
+  private visionHtml(): string {
+    const v = this.vision;
+    const g = this.game!;
+    if (!v) return '';
+    const name = (s: number) => (s === this.me ? '你' : this.chars[s].name);
+    const now = g.phase === 'turn' && g.turn === this.me && g.legalActions(this.me).some((a) => a.type === 'tsumo');
+    return v.rounds
+      .map((r, i) => {
+        const next = v.rounds[i + 1];
+        const steps: SeenStep[] = readSteps(g, r.start, this.me, v.rons.slice(r.rons, next?.rons), next?.start);
+        const head = i ? `<b class="tk-round">第${'一二三'[i]}巡</b>` : '';
+        return head + tokiStepsHtml(steps, name, this.me, next ? !!r.tsumo : now);
+      })
+      .join('');
   }
 
   // 待和提示框：别人的回合显示现在听什么；自己的回合鼠标停在能听牌的牌上时，显示打掉它以后听什么
@@ -5138,7 +5214,7 @@ export class App {
         </div>`
             : ''
         }
-        ${withPlate && !this.netView ? `<div class="nameplate mine" data-seat="${this.me}"><div class="avatar">${c.name.slice(-1)}${this.waterHtml(this.me)}${this.fjHtml(this.me)}${this.mgHtml(this.me)}${this.riiLockHtml(this.me, 'plate')}</div><div class="pname">${this.seatLabel(this.me)}</div>${g.isSealed(this.me) ? '' : this.ownTagHtml(this.me)}${this.bladeBarHtml()}</div>` : ''}
+        ${withPlate && !this.netView ? `<div class="nameplate mine" data-seat="${this.me}"><div class="avatar">${c.name.slice(-1)}${this.waterHtml(this.me)}${this.tokiEnergyHtml(this.me)}${this.sumireMark(this.me)}${this.fjHtml(this.me)}${this.mgHtml(this.me)}${this.riiLockHtml(this.me, 'plate')}</div><div class="pname">${this.seatLabel(this.me)}</div>${g.isSealed(this.me) ? '' : this.ownTagHtml(this.me)}${this.bladeBarHtml()}</div>` : ''}
       </div>`;
   }
 
@@ -5697,9 +5773,11 @@ export class App {
     const g = this.game!;
     const v = this.vision;
     if (v) {
-      const over = rehearsalOver(g, v.start, this.me);
-      const head = g.events.length === v.start ? '演算中：选一张牌打出去' : over ? '演算结束' : '演算中……';
-      return tokiBarHtml({ head, steps: this.stepsHtml(this.visionSteps()), on: true, tip: '演算里你不鸣牌；<br>退出后牌局恢复原样' });
+      const mark = this.visionMark();
+      const over = rehearsalOver(g, mark, this.me);
+      const n = v.rounds.length;
+      const head = g.events.length === mark ? (n === 1 ? '演算中：选一张牌打出去' : `第${'一二三'[n - 1]}巡：选一张牌打出去`) : over ? '演算结束' : '演算中……';
+      return tokiBarHtml({ head, steps: this.visionHtml(), on: true, tip: '演算里你不鸣牌；<br>退出后牌局恢复原样' });
     }
     if (!this.isToki() || (g.phase !== 'turn' && g.phase !== 'calls')) return '';
     const last = !!this.looks.last && this.looks.key === this.turnKey() && this.looks.at === g.events.length && this.myDiscardTurn();
@@ -5715,7 +5793,10 @@ export class App {
   // 怜的按钮放在立直那一排最前面：轮到自己打、能看的时候是「看下一巡」（同一回合第二次是「再看一次」）；演算中一直是「退出演算」。
   // 不算进 skillActs：开着自动摸切照样摸切（原来角上的按钮也不挡）
   private tokiActs(): string[] {
-    if (this.vision) return [tokiActHtml('exit')];
+    if (this.vision) {
+      const cost = this.deeperCost();
+      return cost === null ? [tokiActHtml('exit')] : [tokiActHtml('exit'), tokiActHtml('more', { round: this.vision.rounds.length + 1, cost })];
+    }
     if (!this.canDeep() || this.handsOff()) return [];
     return [tokiActHtml(this.looks.key === this.turnKey() && this.looks.count > 0 ? 'again' : 'look')];
   }

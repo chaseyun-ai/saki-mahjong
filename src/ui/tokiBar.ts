@@ -55,9 +55,14 @@ export function tokiBarHtml(b: TokiBar): string {
   return `<div class="tk-bar${b.on ? ' on' : ''}" tabindex="0">${next}${sep}${steps}<span class="tk-tip">${b.tip}</span></div>`;
 }
 
-// 立直那一排里的按钮：看下一巡；同一回合第二次是再看一次（下一局不能用）；演算中是退出演算
-export function tokiActHtml(kind: 'look' | 'again' | 'exit'): string {
+// 立直那一排里的按钮：看下一巡；同一回合第二次是再看一次（下一局不能用）；演算中是退出演算；
+// 这一巡演算完了还能接着看：看第二巡（花 1 点）、看第三巡（再花 2 点）。more 是接着看第几巡、花几点
+export function tokiActHtml(kind: 'look' | 'again' | 'exit' | 'more', more?: { round: number; cost: number }): string {
   if (kind === 'exit') return '<button class="act skill-act toki" data-ui="deep-exit" title="退出演算，牌局恢复原样">退出演算</button>';
+  if (kind === 'more' && more) {
+    const n = '一二三'[more.round - 1];
+    return `<button class="act skill-act toki more r${more.round}" data-ui="deep-more" title="接着看第${n}巡，花 ${more.cost} 点（一场的点数用掉不回来）">看第${n}巡<small>花 ${more.cost} 点</small></button>`;
+  }
   if (kind === 'again') return '<button class="act skill-act toki" data-ui="deep" title="同一回合看第二次，下一局不能用">再看一次<small>下一局不能用</small></button>';
   return '<button class="act skill-act toki" data-ui="deep" title="看这一巡每家打什么、有没有人鸣牌或和牌">看下一巡</button>';
 }
