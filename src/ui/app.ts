@@ -6,8 +6,9 @@ import { HIROKO_NOTES } from '../abilities/hiroko';
 import { TERU, TERU_TIERS, TERU_TOP, teruDanger, teruLadder, teruMirrorDue, teruMirrored, teruNote, teruPoints, teruTwister, teruWallCounts, teruWinValue } from '../abilities/teru';
 import { playMirrorCut } from './mirrorCut';
 import { type HarvestCutCtl, harvestCutTimes, playHarvestCut } from './harvestCut';
+import { type HarvestFullCtl, harvestFullTimes, harvestReduced, playHarvestFull } from './harvestFull';
 import { harvestFruit } from './harvestPlan';
-import { takamiSeeds } from '../abilities/takami';
+import { takamiHarvestNext, takamiSeeds } from '../abilities/takami';
 import { tornado2d } from './tornado2d';
 import { flapPages } from '../ui3d/flapBoard';
 import { DARK, FLICK, FLICKER } from '../ui3d/lamp';
@@ -497,6 +498,7 @@ export class App {
     this.harvestCtl?.stop();
     this.harvestCtl = null;
     this.harvestHold = false;
+    this.harvestAwait = null;
     this.takamiBarStop?.();
     this.takamiBarStop = null;
     this.game = null;
@@ -786,7 +788,7 @@ export class App {
                 : this.panel === 'slamTest'
                   ? slamTestPanelHtml(this.settings)
                   : this.panel === 'takamiTest'
-                    ? takamiTestPanelHtml()
+                    ? takamiTestPanelHtml(this.settings.takamiHarvest)
                     : '';
     const panel = slot.querySelector<HTMLElement>('.set-panel');
     if (panel) panel.scrollTop = top;
@@ -1562,6 +1564,8 @@ export class App {
     if (!g || g.phase !== 'roundEnd') return;
     // 照魔镜正在放：放完它自己会接着走
     if (this.mirrorStop) return;
+    // 尧深的收获时期（完整版）正在这一局收场的牌桌上放：它盖严了自己会发下一局的牌
+    if (this.harvestHold) return;
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
     this.closeFlow();
@@ -1594,6 +1598,12 @@ export class App {
 
   // 进下一局或终局（stop：庄家宣布到此结束，见 Game.nextRound）
   private nextRound(stop: boolean): void {
+    // 收获时期选了完整版、下一局尧深头一回收获：这一局收场的牌桌先不收，她牌河里的牌在这张桌上化成光、变白消失，全屏的演出盖严了再发下一局的牌
+    if (this.harvestOpen(stop)) return;
+    this.dealNext(stop);
+  }
+
+  private dealNext(stop: boolean): void {
     const g = this.game!;
     g.nextRound(stop);
     // 下一局发牌前要选技能（爽的五色云等）：引擎已经把上一局的牌收走了，桌上的倒牌、锁链这些也收掉，停在空牌桌上选
@@ -1750,7 +1760,9 @@ export class App {
       }
       // 照的照魔镜：演出在两局之间已经放过了（见 advance 里的 mirrorCut），这里不再出字
       if (e.ability === 'teru' && e.text === '照魔镜') return;
-      // 尧深的收获时期：一层葡萄园盖上来，正中结出一串葡萄，一颗颗化成她收回来的牌，一齐掉进她的手牌里
+      // 尧深的收获时期。简单版：一层葡萄园盖上来，正中结出一串葡萄，一颗颗化成她收回来的牌，掉进她的手牌里；
+      // 完整版：全屏的演出（上一局收场的牌桌上她牌河里的牌化成光、变白消失，抽芽、长成树冠结出绿提、摊开她的手牌给大家看）。
+      // 完整版从上一局演起的那种这时已经盖严了，把她的手牌送进去；别的时候发完牌放短的
       if (e.ability === 'takami' && e.text === '收获时期' && this.harvestCut(e.seat)) return;
       // 龙华膝枕的路线被打乱了：只出一行小字
       if (e.ability === 'ryuuka' && e.text === '膝枕的路线乱了') {
@@ -2970,9 +2982,14 @@ export class App {
 
   // ---------- 涉谷尧深的收获时期 ----------
 
-  // 正在放的收获时期（harvestCut.ts）的把手；harvestHold 时牌局停着（step 不往下走）
-  private harvestCtl: HarvestCutCtl | null = null;
+  // 正在放的收获时期的把手（简单版 harvestCut.ts，完整版 harvestFull.ts，视觉设置「尧深的收获时期」选哪一版放哪一版）；
+  // harvestHold 时牌局停着（step 不往下走）。
+  // 完整版另外两样：harvestSeen 记着哪一场已经完整放过一次（连庄、东风战南入再收获时放短的，直接从树冠结果演起）；
+  // harvestAwait：全屏那一层刚盖严、正在底下发下一局的牌——等「收获时期」这一下把她（这个座位）的手牌送进去
+  private harvestCtl: HarvestCutCtl | HarvestFullCtl | null = null;
   private harvestHold = false;
+  private harvestSeen = '';
+  private harvestAwait: number | null = null;
 
   // 演出放在哪：3D、2.5D 是 .stage3d，2D 是 .stage .table（换掉了演出就收掉）
   private harvestHost(): HTMLElement | null {
@@ -2996,10 +3013,56 @@ export class App {
     st.textContent = `${ids.map((id) => `.me .hand [data-tile="${id}"]`).join(',')}{visibility:hidden}`;
   }
 
-  // 最后一局发完牌，「收获时期」这一下：一层葡萄园盖上来（藤和粉色的天空已经铺好），正中一根枝上抽芽，
+  // 完整版：结算看完了、要进下一局，下一局尧深头一回收获，就照原作动画的分镜从这一局收场的牌桌演起（harvestFull.ts）——
+  // 牌桌先不收，桌面泛出荧光，她牌河里其余的牌暗下去，第一张化成一道往上的光，其余的一起变白、慢慢消失；全屏的画面盖严了才发下一局的牌（dealNext），
+  // 接着抽芽、枝叶长成树冠、结出绿提，她的新手牌斜着一排滑进来，摊开给四家看（她自己也看），再收回她手里。
+  // 放的时候牌局停着，点一下跳到摊牌。演了返回 true（下一局的牌由演出来发）
+  private harvestOpen(stop: boolean): boolean {
+    const g = this.game!;
+    if (this.settings.takamiHarvest !== 'full') return false;
+    if (this.vision || this.harvestCtl || harvestReduced() || (stop && g.mayStop())) return false;
+    const seat = [0, 1, 2, 3].find((s) => g.abilities[s]?.id === 'takami' && takamiHarvestNext(g, s));
+    const host = this.harvestHost();
+    if (seat === undefined || !host) return false;
+    const key = `${g.seed}-${seat}`;
+    if (this.harvestSeen === key) return false;
+    this.harvestSeen = key;
+    // 结算收掉，牌桌照这一局收场的样子留着
+    this.render();
+    const t3 = this.table3d;
+    // 2D：她牌河里的牌（被鸣走的也还淡淡地留在牌河里，一起演）
+    const sel = `.pond.${POS[seat]} > .tile`;
+    const river = t3 ? t3.harvestRiverCount(seat) : host.querySelectorAll(sel).length;
+    const times = harvestFullTimes(river, false);
+    t3?.harvestBegin(times, seat);
+    this.harvestHold = true;
+    this.harvestFullPlay(g, seat, host, times, {
+      river: t3 ? undefined : { sel },
+      // 3D、2.5D：她牌河里第一张在页面上的框
+      beamAt: t3
+        ? () => {
+            const b = this.table3d === t3 ? t3.harvestFirstBox() : null;
+            const r = host.getBoundingClientRect();
+            return b ? { x: r.left + b.x, y: r.top + b.y, w: b.w, h: b.h } : null;
+          }
+        : undefined,
+      onCover: () => {
+        if (this.game !== g) return;
+        // 发下一局的牌；「收获时期」这一下（harvestCut → harvestFullCut）把她的手牌送进去
+        this.harvestAwait = seat;
+        this.dealNext(stop);
+        this.harvestAwait = null;
+      },
+    });
+    return true;
+  }
+
+  // 最后一局发完牌，「收获时期」这一下。完整版交给 harvestFullCut；简单版：一层葡萄园盖上来（藤和粉色的天空已经铺好），正中一根枝上抽芽，
   // 结出一串葡萄，一颗就是她收回来的一张牌；一颗颗化成牌，照重力掉下来，各自落进她手牌里那一张（harvestCut.ts）。
   // 3D、2.5D 先等发牌动画走完，别人的切入也先放完。放的时候牌局停着，点一下跳到化好了，再点收场。放了返回 true
   private harvestCut(seat: number): boolean {
+    // 完整版从上一局演起的那种正盖着（设置中途改了也照样接着演完），或者设置选了完整版
+    if (this.harvestAwait === seat || this.settings.takamiHarvest === 'full') return this.harvestFullCut(seat);
     const g = this.game!;
     if (this.vision) return false;
     const fruit = harvestFruit([...g.players[seat].hand], takamiSeeds(g, seat));
@@ -3052,6 +3115,70 @@ export class App {
     });
     this.harvestCtl = ctl;
     return true;
+  }
+
+  // 完整版的「收获时期」这一下：从上一局演起的那种正盖着，把她的手牌送进去接着演；
+  // 没赶上的（连庄再收获、东风战南入、发牌前先选了技能、系统设了减少动态效果）放短的——牌桌泛一下光，全屏的画面盖上来，
+  // 从树冠结果演起，摊开手牌。3D、2.5D 先等发牌动画走完，别人的切入也先放完（演出停在开头等它们）。放了返回 true
+  private harvestFullCut(seat: number): boolean {
+    const g = this.game!;
+    if (this.vision) return false;
+    const hand = [...g.players[seat].hand].sort((a, b) => a - b);
+    const fruit = harvestFruit(hand, takamiSeeds(g, seat));
+    const host = this.harvestHost();
+    if (!fruit.length || !host) return false;
+    const running = this.harvestCtl;
+    if (this.harvestAwait === seat && running && 'feed' in running) {
+      this.harvestAwait = null;
+      running.feed(hand, fruit);
+      return true;
+    }
+    this.harvestSeen = `${g.seed}-${seat}`;
+    const times = harvestFullTimes(0, true);
+    this.harvestCtl?.stop();
+    this.table3d?.harvestBegin(times);
+    this.harvestHold = true;
+    this.harvestFullPlay(g, seat, host, times, { hand: { hand, fruit } });
+    return true;
+  }
+
+  private harvestFullPlay(g: Game, seat: number, host: HTMLElement, times: ReturnType<typeof harvestFullTimes>, more: Pick<Parameters<typeof playHarvestFull>[0], 'river' | 'beamAt' | 'hand' | 'onCover'>): void {
+    const t3 = this.table3d;
+    const ctl = playHarvestFull({
+      host,
+      flat: !t3,
+      name: this.chars[seat].name,
+      times,
+      seed: (g.seed ^ ((g.round + (more.hand ? 0 : 1)) * 7919)) >>> 0,
+      ...more,
+      // 她手牌的中心，页面上的像素（那一排最后收回这里）
+      handAt: () => {
+        if (t3) {
+          const p = this.table3d === t3 ? t3.handScreenPos(seat) : null;
+          const r = host.getBoundingClientRect();
+          return p ? { x: r.left + p.x, y: r.top + p.y } : null;
+        }
+        const r = this.handRect(seat);
+        return r ? { x: r.x + r.w / 2, y: r.y + r.h / 2 } : null;
+      },
+      // 先等发牌动画（3D、2.5D）、别人的切入和睁眼特写放完（同一下发动的，比如庄家咲摸牌时的杠的气息）
+      wait: () => Math.max(t3 && this.table3d === t3 ? t3.busyMs() : 0, this.cutins?.busy || this.eyeShots?.seats().length ? 600 : 0),
+      onTime: (ms) => this.table3d === t3 && t3?.harvestAt(ms),
+      onCue: (cue) => {
+        // 真的开演时才喊技能名
+        if (cue === 'tint') playChime(this.sayAbility(seat, '收获时期') ? VOICED_CUE : 1);
+        playHarvest(cue);
+      },
+      onDone: () => {
+        this.harvestHold = false;
+        if (this.game === g) this.step();
+      },
+      onEnd: () => {
+        if (this.harvestCtl === ctl) this.harvestCtl = null;
+        if (this.table3d === t3) t3?.harvestEnd();
+      },
+    });
+    this.harvestCtl = ctl;
   }
 
   // 照的旋风自摸是不是这一手（自摸 12000 点以上）：是就给风多大（0–1，点数越大越大），不是 null
@@ -3497,8 +3624,8 @@ export class App {
     }
     if (el.dataset.ui === 'match-reset') {
       // 只换规则和对手；透华的常态 / 治水、咲的标准 / 加强、动画开关是别处的设置，留着
-      const { chisui, sakiStrong, awaiClassic, nellyClassic, nellyBlind, nellyFixed, drawPath, vary, discardFx, riichiFx, pondFx, spotlight, winZoom, awaiCutIn, eyeShot, faceFx, layout, hand, topHand, topTilt, topAlpha, slam, slamOrder, slamStyle, xfade, venue, skillAlpha, skillHide } = this.settings;
-      this.settings = { ...DEFAULT_SETTINGS, opponents: [...DEFAULT_SETTINGS.opponents], chisui, sakiStrong, awaiClassic, nellyClassic, nellyBlind, nellyFixed, drawPath, vary, discardFx, riichiFx, pondFx, spotlight, winZoom, awaiCutIn, eyeShot, faceFx, layout, hand, topHand, topTilt, topAlpha, slam, slamOrder, slamStyle, xfade, venue, skillAlpha, skillHide };
+      const { chisui, sakiStrong, awaiClassic, nellyClassic, nellyBlind, nellyFixed, drawPath, vary, discardFx, riichiFx, pondFx, spotlight, winZoom, awaiCutIn, takamiHarvest, eyeShot, faceFx, layout, hand, topHand, topTilt, topAlpha, slam, slamOrder, slamStyle, xfade, venue, skillAlpha, skillHide } = this.settings;
+      this.settings = { ...DEFAULT_SETTINGS, opponents: [...DEFAULT_SETTINGS.opponents], chisui, sakiStrong, awaiClassic, nellyClassic, nellyBlind, nellyFixed, drawPath, vary, discardFx, riichiFx, pondFx, spotlight, winZoom, awaiCutIn, takamiHarvest, eyeShot, faceFx, layout, hand, topHand, topTilt, topAlpha, slam, slamOrder, slamStyle, xfade, venue, skillAlpha, skillHide };
       saveSettings(this.settings);
       this.renderPanel();
       return;

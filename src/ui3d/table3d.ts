@@ -61,6 +61,8 @@ import { MAYOIGA_FX, MayoigaFx } from './mayoigaFx';
 import { type AwaiFieldView, type AwaiStarView, awaiCornerKan, awaiKanUra, awaiKanUraHit } from '../abilities/awai';
 import { AwaiFx } from './awaiFx';
 import { VoidDark } from './voidDark';
+import { HarvestSeeds, HarvestTint, harvestTintAt } from './harvestFx';
+import type { HarvestTimes } from '../ui/harvestFullPlan';
 import { DORA_FLIP_TIME, DORA_TURN_TIME, doraFlipPose } from './doraFlip';
 import { WHIRL_TIME, whirlPose } from './whirlFlip';
 import { TEST_HAND_SCALE, TestHand } from './testHand';
@@ -589,6 +591,11 @@ export class Table3D {
   private voidDark = new VoidDark();
   private voidSky = 0;
   private voidFull = false;
+  // 涉谷尧深的收获时期完整版（harvestFx.ts）：桌布泛出荧光，亮成一片水色；上一局收场的牌桌上，她牌河里的牌（harvestRiver.ids）
+  // 换成替身：其余的暗下去、第一张化成光、其余的变白消失。跟着那一层（ui/harvestFull.ts）的时间走
+  private harvestTint = new HarvestTint();
+  private harvestTimes: HarvestTimes | null = null;
+  private harvestRiver: { ids: TileId[]; fx: HarvestSeeds } | null = null;
   // 引力波：正在荡的几道波（at 是放出来的时刻，a 是强弱）；牌山里的和了牌各在什么时刻被波扫到、亮起来；下一道淡淡的波什么时候放
   private waves: { at: number; origin: THREE.Vector3; a: number }[] = [];
   private waveSeen = new Map<TileId, number>();
@@ -925,6 +932,7 @@ export class Table3D {
     this.stamps?.dispose();
     this.awaiFx?.dispose();
     this.moonLift?.dispose();
+    this.harvestEnd();
     this.venue?.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
@@ -969,7 +977,7 @@ export class Table3D {
       (m as THREE.MeshStandardMaterial).envMap = room;
       (m as THREE.MeshStandardMaterial).envMapIntensity = k;
     }
-    this.feltMat = wet(new THREE.MeshStandardMaterial({ map: feltTexture(this.colors, this.v2 ? this.dim.tableHalf : 0), roughness: 0.95 }));
+    this.feltMat = this.harvestTint.patch(wet(new THREE.MeshStandardMaterial({ map: feltTexture(this.colors, this.v2 ? this.dim.tableHalf : 0), roughness: 0.95 })));
     this.keyLight = key;
     if (this.colors.machine) {
       this.machine = new Machine();
@@ -1477,6 +1485,7 @@ export class Table3D {
     this.clearChains();
     this.gone.clear();
     this.vanish.clear();
+    this.harvestRiverEnd();
   }
 
   // 牌局事件驱动骰子、发牌，以及角色的视线、表情和动作
@@ -5924,8 +5933,9 @@ export class Table3D {
   // 画一帧。改良布局（ortho）时自己的手牌另外用没有透视的镜头画在最上面一层
   private draw(): void {
     // 梅根的暗阁：黑暗合上以后，除了自己的手牌别的牌都不画（自己面前的牌山紧挨着手牌，会从洞里露出来）
-    const hide = this.darkHidden();
-    // 尧深的收获时期：还挂在那一串葡萄上的几张先不画
+    // 尧深的收获时期完整版：牌河里换成替身的那几张也不画
+    const hide = [...this.darkHidden(), ...this.harvestRiverHidden()];
+    // 尧深的收获时期简单版：还挂在那一串葡萄上的几张先不画
     for (const id of this.harvestHidden) {
       const gr = this.tiles[id]?.group;
       if (gr?.visible && !hide.includes(gr)) hide.push(gr);
@@ -6109,7 +6119,109 @@ export class Table3D {
     return out;
   }
 
-  // 涉谷尧深的收获时期（ui/harvestCut.ts）：收回来的那几张还挂在那一串葡萄上，手牌里先不画；落到哪一张，那一张才画出来
+  // ---------- 涉谷尧深的收获时期：完整版（harvestFx.ts、ui/harvestFull.ts） ----------
+
+  // 她牌河里现在摆着的牌（按打出的顺序；被鸣走的不在牌河里）
+  private harvestRiverIds(seat: number): TileId[] {
+    const g = this.lastSync?.g;
+    if (!g) return [];
+    return g.players[seat].discards.filter((d) => !d.called && this.tiles[d.tile]?.group.visible).map((d) => d.tile);
+  }
+
+  // 她牌河里有几张牌在演（时间表按这个算）
+  harvestRiverCount(seat: number): number {
+    return this.harvestRiverIds(seat).length;
+  }
+
+  // 开演：桌布按 times 亮起来。seat 给了（上一局收场的牌桌还没收）：她牌河里的牌照 times 暗下去、化成光、变白消失
+  harvestBegin(times: HarvestTimes, seat: number | null = null): void {
+    this.harvestEnd();
+    this.harvestTimes = times;
+    const t0 = this.tiles[0];
+    const ids = seat === null ? [] : this.harvestRiverIds(seat).slice(0, times.river);
+    if (ids.length && t0) {
+      const spots = ids.map((id) => {
+        const tl = this.tiles[id];
+        return { pos: (tl.target?.pos ?? tl.group.position).clone(), quat: (tl.target?.quat ?? tl.group.quaternion).clone(), face: this.faceGeoms[faceIndex(id)] };
+      });
+      const body = this.bodyMat as THREE.MeshStandardMaterial | null;
+      const back = this.backMat as THREE.MeshStandardMaterial | null;
+      const fx = new HarvestSeeds(spots, {
+          body: t0.body.geometry,
+          back: t0.back.geometry,
+          bodyZ: t0.body.position.z,
+          backZ: t0.back.position.z,
+          faceZ: t0.face.position.z,
+          bodyColor: body?.color ?? '#f6f1e3',
+          backColor: back?.color ?? this.colors.back,
+          faceMap: this.faceMat?.map ?? null,
+          rough: body?.roughness ?? 0.35,
+          w: TILE_W,
+          h: TILE_H,
+          thick: TILE_T,
+      });
+      this.scene.add(fx.group);
+      this.harvestRiver = { ids, fx };
+    }
+    this.harvestAt(0);
+  }
+
+  // 演出走到第 ms 毫秒（那一层每一帧调）
+  harvestAt(ms: number): void {
+    const t = this.harvestTimes;
+    if (!t) return;
+    this.harvestTint.set(harvestTintAt(ms, t), ms / 1000);
+    this.harvestRiver?.fx.at(ms, t);
+  }
+
+  // 她牌河里第一张在画面上的框（相对牌桌容器的像素）：它化成的那道光从这里往上冲。没有时 null
+  harvestFirstBox(): { x: number; y: number; w: number; h: number } | null {
+    const river = this.harvestRiver;
+    const tl = river && this.tiles[river.ids[0]];
+    if (!tl) return null;
+    const pos = tl.target?.pos ?? tl.group.position;
+    const quat = tl.target?.quat ?? tl.group.quaternion;
+    const cw = this.container.clientWidth;
+    const ch = this.container.clientHeight;
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      const p = new THREE.Vector3((sx * TILE_W) / 2, (sy * TILE_H) / 2, TILE_T / 2).applyQuaternion(quat).add(pos).project(this.camera);
+      const px = ((p.x + 1) / 2) * cw;
+      const py = ((1 - p.y) / 2) * ch;
+      x0 = Math.min(x0, px);
+      y0 = Math.min(y0, py);
+      x1 = Math.max(x1, px);
+      y1 = Math.max(y1, py);
+    }
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+
+  // 牌河里已经换成替身的那几张：画的时候不画原来的牌
+  private harvestRiverHidden(): THREE.Group[] {
+    const river = this.harvestRiver;
+    if (!river) return [];
+    return river.fx.taken ? river.ids.map((id) => this.tiles[id].group).filter((gr) => gr.visible) : [];
+  }
+
+  // 牌桌要收了（那一层盖严以后发下一局的牌）：替身收掉，桌布接着亮
+  private harvestRiverEnd(): void {
+    this.harvestRiver?.fx.dispose();
+    this.harvestRiver = null;
+  }
+
+  // 演完（拆牌桌时也调）：桌布换回原色
+  harvestEnd(): void {
+    this.harvestRiverEnd();
+    this.harvestTimes = null;
+    if (this.harvestTint.on) this.harvestTint.set(0, 0);
+  }
+
+  // ---------- 涉谷尧深的收获时期：简单版（ui/harvestCut.ts） ----------
+
+  // 收回来的那几张还挂在那一串葡萄上，手牌里先不画；落到哪一张，那一张才画出来
   private harvestHidden = new Set<TileId>();
   harvestHide(ids: TileId[]): void {
     this.harvestHidden = new Set(ids);

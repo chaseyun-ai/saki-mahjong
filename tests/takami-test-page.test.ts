@@ -3,7 +3,8 @@ import { CHARACTERS } from '../src/abilities/characters';
 import { takamiHarvest, takamiHarvestNext, takamiSeeds } from '../src/abilities/takami';
 import { chooseAction } from '../src/ai/ai';
 import { Game } from '../src/engine/game';
-import { playToHarvestEve } from '../src/ui/takamiTest';
+import { DEFAULT_SETTINGS, setOption, visualPanelHtml } from '../src/ui/matchSetup';
+import { playToHarvestEve, takamiTestPanelHtml } from '../src/ui/takamiTest';
 
 const byId = (id: string) => CHARACTERS.find((c) => c.id === id)!;
 
@@ -23,5 +24,28 @@ describe('涉谷尧深 · 收获时期测试（takamiTest）', () => {
     // 接着打下一局就是收获的那一局
     g.nextRound();
     expect(takamiHarvest(g, seat)).toBe(true);
+  });
+});
+
+describe('收获时期两版的开关', () => {
+  it('默认简单版；视觉设置「动画」里能换成完整版，乱写的值不认', () => {
+    expect(DEFAULT_SETTINGS.takamiHarvest).toBe('simple');
+    const html = visualPanelHtml({ ...DEFAULT_SETTINGS }, 'broadcast', '25d', false, 'skin');
+    expect(html).toContain('尧深的收获时期');
+    expect(html).toMatch(/aria-pressed="true" data-ui="setup-opt" data-k="takamiHarvest" data-v="simple"/);
+    const s = { ...DEFAULT_SETTINGS };
+    setOption(s, 'takamiHarvest', 'full');
+    expect(s.takamiHarvest).toBe('full');
+    setOption(s, 'takamiHarvest', 'nope');
+    expect(s.takamiHarvest).toBe('full');
+  });
+
+  it('测试面板上也有同一个开关，「怎么看」照选的那一版写', () => {
+    const full = takamiTestPanelHtml('full');
+    expect(full).toMatch(/aria-pressed="true" data-ui="setup-opt" data-k="takamiHarvest" data-v="full"/);
+    expect(full).toContain('完整版从南三局收场的牌桌演起');
+    const simple = takamiTestPanelHtml('simple');
+    expect(simple).toMatch(/aria-pressed="true" data-ui="setup-opt" data-k="takamiHarvest" data-v="simple"/);
+    expect(simple).toContain('简单版南四局发完牌才演');
   });
 });

@@ -379,13 +379,14 @@
 
 /* ---------- 收获时期的发动演出正在放 ---------- */
 
-/* 那场演出（harvestCut.ts，盖住整个页面的一层，class 是 hv-cut，开始收场时加上 done）也结出一树绿提、摊开同样这几张牌：
+/* 那场演出（盖住整个页面的一层：简单版 harvestCut.ts 的 hv-cut，完整版 harvestFull.ts 的 hv-full，完整版开始收场时加上 done）也结出绿提、亮出同样这几张牌：
    这条小的先淡出去，收场时再出来，不然桌面刚泛光、那一层还没盖严的时候同样的牌出现两遍 */
 .tv-vine {
   transition: opacity 0.4s;
 }
 
-body:has(> .hv-cut:not(.done)) .tv-vine {
+body:has(> .hv-cut:not(.done)) .tv-vine,
+body:has(> .hv-full:not(.done)) .tv-vine {
   opacity: 0;
 }
 

@@ -35,6 +35,9 @@ export interface MatchSettings {
   winZoom: boolean;
   // 试做：大星淡连招自摸（双立直、转角暗杠、杠里）时，画面一角切进来一个漫画式的三角窗，特写她的手把整排牌逆着翻起来
   awaiCutIn: boolean;
+  // 涉谷尧深的收获时期放哪一版：simple 简单版（南 4 局发完牌，葡萄园里正中一串葡萄化成牌，各自落进她的手牌，harvestCut.ts）；
+  // full 完整版（照原作分镜：南 3 局收场的牌桌上她牌河里的牌化成光、变白消失，全屏抽芽长成树冠结出绿提，摊开她的手牌，harvestFull.ts）
+  takamiHarvest: 'simple' | 'full';
   // 能力发动时的睁眼特写：斜着的长条格子里，这个人的眼睛猛地睁开（三种视角都放，几个人一起发动一人一格）。关了照旧：2.5D 放立绘切入，3D、2D 出字
   eyeShot: boolean;
   // 头像框动画（faceFx.ts）：换上的头像自己眨眼（要先在素材导入页给头像「做眨眼」）。关了头像不动
@@ -99,6 +102,7 @@ export const DEFAULT_SETTINGS: MatchSettings = {
   spotlight: false,
   winZoom: false,
   awaiCutIn: true,
+  takamiHarvest: 'simple',
   eyeShot: true,
   faceFx: true,
   opponents: ['', '', ''],
@@ -160,6 +164,12 @@ interface Row {
   // 名字下面的一行小字说明
   note?: string;
 }
+
+// 尧深的收获时期放哪一版（视觉设置、收获时期测试的面板里都有）
+export const HARVEST_VERSIONS: Option[] = [
+  { label: '简单版', value: 'simple' },
+  { label: '完整版', value: 'full' },
+];
 
 const onOff: Option[] = [
   { label: '开启', value: 'true' },
@@ -251,6 +261,12 @@ const ROWS: Row[] = [
   { key: 'spotlight', name: '和牌聚光灯', options: onOff, note: '3D、2.5D 牌桌：手牌一倒，上方几盏灯照着和了的牌，四周暗一点' },
   { key: 'winZoom', name: '和牌转镜头', options: onOff, note: '3D、2.5D 牌桌：别家和牌时镜头推过去看他的手牌' },
   { key: 'awaiCutIn', name: '淡的连招特写', options: onOff, note: '试做：大星淡连招自摸（双立直、转角暗杠、杠里）时，画面一角切进来漫画式的三角窗，特写她的手把整排牌逆着翻起来' },
+  {
+    key: 'takamiHarvest',
+    name: '尧深的收获时期',
+    note: '简单版：南四局发完牌，葡萄园里一串葡萄化成牌，落进她的手牌（约 6 秒）。完整版：照原作分镜，从南三局收场的牌桌演起，牌河里的牌化成光、变白消失，全屏长成树冠结出绿提，摊开她的手牌（约 13 秒）',
+    options: HARVEST_VERSIONS,
+  },
   { key: 'eyeShot', name: '能力发动睁眼特写', options: onOff, note: '发动能力时斜着切进来一格眼睛特写，几个人一起发动就一人一格；关了照旧放立绘切入（2.5D）或出字' },
   { key: 'faceFx', name: '头像眨眼', options: onOff, note: '牌桌四角的头像框（2D、2.5D、俯视 2D）：换上的头像隔几秒眨一下眼。要先在素材导入页换好头像、点「做眨眼」；没做过的头像不动' },
   {
@@ -385,7 +401,7 @@ export function viewKeys(mode: TableMode, s: MatchSettings): (keyof MatchSetting
 // 两个面板各管哪几项（存在同一份设置里）
 const MATCH_KEYS: (keyof MatchSettings)[] = ['length', 'start', 'target', 'tobi', 'red', 'kuitan', 'minHan', 'open'];
 // 出牌动作（discardFx）的那一行已经拿掉了，这里也不能再列它
-const VISUAL_KEYS: (keyof MatchSettings)[] = ['xfade', 'drawPath', 'vary', 'riichiFx', 'pondFx', 'spotlight', 'winZoom', 'awaiCutIn', 'eyeShot', 'faceFx'];
+const VISUAL_KEYS: (keyof MatchSettings)[] = ['xfade', 'drawPath', 'vary', 'riichiFx', 'pondFx', 'spotlight', 'winZoom', 'awaiCutIn', 'takamiHarvest', 'eyeShot', 'faceFx'];
 
 // 按钮上写的值换回设置里的值
 export function setOption(s: MatchSettings, key: string, value: string): void {

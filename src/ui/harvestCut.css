@@ -48,7 +48,7 @@
   text-shadow: 0 1px 3px rgba(80, 30, 70, 0.85);
 }
 
-/* 「涉谷尧深 · 收获时期测试」开的对局（takamiTest.ts）：牌桌上方中间一条，演出的时候藏起来 */
+/* 「涉谷尧深 · 收获时期测试」开的对局（takamiTest.ts）：牌桌上方中间一条，演出的时候藏起来（简单版 hv-cut、完整版 hv-full 都算） */
 .hv-test-bar {
   position: fixed;
   top: calc(env(safe-area-inset-top, 0px) + 6px);
@@ -80,7 +80,8 @@
   cursor: pointer;
 }
 
-body:has(.hv-cut) .hv-test-bar {
+body:has(.hv-cut) .hv-test-bar,
+body:has(.hv-full) .hv-test-bar {
   opacity: 0;
   pointer-events: none;
 }
