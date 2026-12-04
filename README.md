@@ -59,20 +59,20 @@
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/home.jpg" alt="主页"><br><b>主页</b>：麻将部部室，白板上选玩法；窗外跟着时间变白天、黄昏、夜里</td>
-    <td width="50%"><img src="docs/screenshots/select.jpg" alt="选人页"><br><b>选人</b>：13 所学校按原作出场顺序，先锋到大将排好</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/home.jpg" alt="主页"><br><b>主页</b>：麻将部部室，窗外跟着时间变早晚</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/select.jpg" alt="选人页"><br><b>选人</b>：13 所学校，先锋到大将排好</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/table-25d-clocks.jpg" alt="2.5D 牌桌"><br><b>2.5D 牌桌（默认）</b>：大星淡的「时间迟滞」，另外三家面前各停着一面表</td>
-    <td><img src="docs/screenshots/table-2d-cutin.jpg" alt="2D 牌桌"><br><b>2D 牌桌（最省电）</b>：能力发动时切进来的睁眼特写</td>
+    <td valign="top"><img src="docs/screenshots/table-25d-clocks.jpg" alt="2.5D 牌桌"><br><b>2.5D（默认）</b>：淡的时间迟滞，三家各停一面表</td>
+    <td valign="top"><img src="docs/screenshots/table-2d-cutin.jpg" alt="2D 牌桌"><br><b>2D（最省电）</b>：能力发动时切进来的睁眼特写</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/takami-harvest.jpg" alt="收获时期"><br><b>涉谷尧深「收获时期」</b>：每局第一张打出的牌被种下，最后一局结成一串，全部回到她手里</td>
-    <td><img src="docs/screenshots/koromo-riichi.jpg" alt="天江衣立直"><br><b>天江衣</b>：立直切入，牌桌上涨起夜里的海</td>
+    <td valign="top"><img src="docs/screenshots/takami-harvest.jpg" alt="收获时期"><br><b>涉谷尧深「收获时期」</b>：种下的牌最后一局全收回</td>
+    <td valign="top"><img src="docs/screenshots/koromo-riichi.jpg" alt="天江衣立直"><br><b>天江衣</b>：立直切入，桌上涨起夜里的海</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/table-3d.jpg" alt="3D 牌桌"><br><b>3D 牌桌（实验中）</b>：人物坐在桌边，伸手摸牌打牌</td>
-    <td><img src="docs/screenshots/result-trace.jpg" alt="结算"><br><b>结算</b>：役种、番符、点数，最下面是这一局的能力痕迹</td>
+    <td valign="top"><img src="docs/screenshots/table-3d.jpg" alt="3D 牌桌"><br><b>3D（实验中）</b>：人物坐在桌边摸牌打牌</td>
+    <td valign="top"><img src="docs/screenshots/result-trace.jpg" alt="结算"><br><b>结算</b>：番符点数，最下面是这局的能力痕迹</td>
   </tr>
 </table>
 
