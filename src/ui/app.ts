@@ -1598,7 +1598,7 @@ export class App {
 
   // 进下一局或终局（stop：庄家宣布到此结束，见 Game.nextRound）
   private nextRound(stop: boolean): void {
-    // 收获时期选了完整版、下一局尧深头一回收获：这一局收场的牌桌先不收，她牌河里的牌在这张桌上化成光、变白消失，全屏的演出盖严了再发下一局的牌
+    // 收获时期选了完整版、下一局尧深头一回收获：这一局收场的牌桌先不收，她牌河里的牌在这张桌上化成光、变白沉进桌面，全屏的演出盖严了再发下一局的牌
     if (this.harvestOpen(stop)) return;
     this.dealNext(stop);
   }
@@ -1761,7 +1761,7 @@ export class App {
       // 照的照魔镜：演出在两局之间已经放过了（见 advance 里的 mirrorCut），这里不再出字
       if (e.ability === 'teru' && e.text === '照魔镜') return;
       // 尧深的收获时期。简单版：一层葡萄园盖上来，正中结出一串葡萄，一颗颗化成她收回来的牌，掉进她的手牌里；
-      // 完整版：全屏的演出（上一局收场的牌桌上她牌河里的牌化成光、变白消失，抽芽、长成树冠结出绿提、摊开她的手牌给大家看）。
+      // 完整版：全屏的演出（上一局收场的牌桌上她牌河里的牌化成光、变白沉进桌面，抽芽、树冠上果子长大转熟、她的手牌斜着滑进来给大家看）。
       // 完整版从上一局演起的那种这时已经盖严了，把她的手牌送进去；别的时候发完牌放短的
       if (e.ability === 'takami' && e.text === '收获时期' && this.harvestCut(e.seat)) return;
       // 龙华膝枕的路线被打乱了：只出一行小字
@@ -3014,9 +3014,9 @@ export class App {
   }
 
   // 完整版：结算看完了、要进下一局，下一局尧深头一回收获，就照原作动画的分镜从这一局收场的牌桌演起（harvestFull.ts）——
-  // 牌桌先不收，桌面泛出荧光，她牌河里其余的牌暗下去，第一张化成一道往上的光，其余的一起变白、慢慢消失；全屏的画面盖严了才发下一局的牌（dealNext），
-  // 接着抽芽、枝叶长成树冠、结出绿提，她的新手牌斜着一排滑进来，摊开给四家看（她自己也看），再收回她手里。
-  // 放的时候牌局停着，点一下跳到摊牌。演了返回 true（下一局的牌由演出来发）
+  // 牌桌先不收，桌面泛出荧光，她牌河里其余的牌暗下去，第一张化成一道往上的光，其余的一起变白、从底边起慢慢沉进桌面；全屏的画面盖严了才发下一局的牌（dealNext），
+  // 接着抽芽，树冠上的果子一串串长大、转熟，她的新手牌斜着一排滑进来给四家看（她自己也看），上方出「收获时期」，再直接淡回牌桌。
+  // 放的时候牌局停着，点一下跳到手牌摆好。演了返回 true（下一局的牌由演出来发）
   private harvestOpen(stop: boolean): boolean {
     const g = this.game!;
     if (this.settings.takamiHarvest !== 'full') return false;
@@ -3119,7 +3119,7 @@ export class App {
 
   // 完整版的「收获时期」这一下：从上一局演起的那种正盖着，把她的手牌送进去接着演；
   // 没赶上的（连庄再收获、东风战南入、发牌前先选了技能、系统设了减少动态效果）放短的——牌桌泛一下光，全屏的画面盖上来，
-  // 从树冠结果演起，摊开手牌。3D、2.5D 先等发牌动画走完，别人的切入也先放完（演出停在开头等它们）。放了返回 true
+  // 从树冠结果演起，手牌斜着滑进来、上方出字。3D、2.5D 先等发牌动画走完，别人的切入也先放完（演出停在开头等它们）。放了返回 true
   private harvestFullCut(seat: number): boolean {
     const g = this.game!;
     if (this.vision) return false;
@@ -3151,16 +3151,6 @@ export class App {
       times,
       seed: (g.seed ^ ((g.round + (more.hand ? 0 : 1)) * 7919)) >>> 0,
       ...more,
-      // 她手牌的中心，页面上的像素（那一排最后收回这里）
-      handAt: () => {
-        if (t3) {
-          const p = this.table3d === t3 ? t3.handScreenPos(seat) : null;
-          const r = host.getBoundingClientRect();
-          return p ? { x: r.left + p.x, y: r.top + p.y } : null;
-        }
-        const r = this.handRect(seat);
-        return r ? { x: r.x + r.w / 2, y: r.y + r.h / 2 } : null;
-      },
       // 先等发牌动画（3D、2.5D）、别人的切入和睁眼特写放完（同一下发动的，比如庄家咲摸牌时的杠的气息）
       wait: () => Math.max(t3 && this.table3d === t3 ? t3.busyMs() : 0, this.cutins?.busy || this.eyeShots?.seats().length ? 600 : 0),
       onTime: (ms) => this.table3d === t3 && t3?.harvestAt(ms),

@@ -1,22 +1,23 @@
 import './harvestFull.css';
 import type { TileId } from '../engine/tiles';
 import { tileHtml } from './tile';
-import { type Art, type Canopy, type View, buildCanopy, buildGrapes, harvestArt, lerp, paintBark, paintBeam, paintCanopy, paintCanopyGrow, paintGrapes, paintRipples, paintSea, paintSprout, smooth, viewOf } from './harvestFullArt';
-import { type HarvestCue, type HarvestTimes, type Pt, harvestCues, harvestRow, harvestTileLook, harvestTimes, spanT } from './harvestFullPlan';
+import { type Art, type Canopy, type View, buildCanopy, buildGrapes, harvestArt, paintBeam, paintCanopy, paintGrapes, paintRipples, paintSea, paintSink, paintSprout, smooth, viewOf } from './harvestFullArt';
+import { HARVEST_TITLE, type HarvestCue, type HarvestTimes, type Pt, harvestCues, harvestRow, harvestTileLook, harvestTimes, spanT } from './harvestFullPlan';
 
 // 涉谷尧深「收获时期」完整版的那一层（视觉设置「尧深的收获时期」选「完整版」时放；简单版是 harvestCut.ts。分镜见 harvestFullPlan.ts），三种视角共用：盖住整个页面，一个镜头一个镜头放。
 // 景画在一张 canvas 上（harvestFullArt.ts）；最后的手牌是立体的牌（DOM，和牌桌上的牌一样的牌面，CSS 3D 摆镜头）。
 // 完整的那种分两段：前一段在上一局收场的牌桌上（牌桌还没收）——桌面泛光，她牌河里其余的牌暗下去，第一张化成一道往上的光，
-// 其余的一起变白、慢慢消失（牌：3D、2.5D 是牌桌自己画的，跟着 onTime 走，2D 是这里直接动牌河里的那几张；那道光都画在这一层上）；
+// 其余的一起变白、从底边起慢慢沉进桌面（牌：3D、2.5D 是牌桌自己画的，跟着 onTime 走；2D 是这里把牌河里的那几张换成画在这一层上的白影；那道光都画在这一层上）；
 // 这一层盖严的那一刻叫 onCover，
-// 底下收桌、发下一局的牌，她的新手牌从 feed 送进来；后一段在这一层上放完，摊开手牌，再淡掉。
+// 底下收桌、发下一局的牌，她的新手牌从 feed 送进来；后一段在这一层上放完：抽芽、树冠上的果子一串串长大、转熟，
+// 手牌斜着一排滑进来，摆好以后上方出「HARVEST TIME 收获时期」，停一会儿，整层淡掉、直接回到牌桌。
 // 发完牌才放的短的那种没有前一段：开头牌桌泛一下光就盖上来，手牌一开始就给。
-// 点一下：还没摊牌就直接跳到摊牌，摊着的时候再点就收场。
+// 点一下：手牌还没摆好就直接跳到摆好，停着的时候再点就收场。
 
 export interface HarvestFullOpts {
   host: HTMLElement; // 牌桌（.stage3d，或者 2D 的 .stage .table）：它被换掉了就收场；2D 发光的桌布垫在它里面
   flat: boolean; // 2D 牌桌
-  // 2D，从上一局收场的牌桌演起：她牌河里的牌（sel：在 host 里找它们的选择器，按打出的顺序），照 harvestTileLook 暗下去、变白、消失
+  // 2D，从上一局收场的牌桌演起：她牌河里的牌（sel：在 host 里找它们的选择器，按打出的顺序），照 harvestTileLook 暗下去、变白、沉下去
   river?: { sel: string };
   // 3D、2.5D，从上一局收场的牌桌演起：她牌河里第一张在页面上的框（它化成的那道光从这里往上冲）
   beamAt?: () => Box | null;
@@ -24,7 +25,6 @@ export interface HarvestFullOpts {
   name: string;
   times: HarvestTimes; // 用 harvestFullTimes 算（系统设了减少动态效果时是定住的那种）
   seed: number;
-  handAt?: () => Pt | null; // 她手牌的中心（页面上的像素）：摊开的那一排最后收回这里
   wait?: () => number; // 还要等多少毫秒才开演（3D 牌桌的发牌动画、别人的切入）；等的时候演出停在开头
   onTime?: (ms: number) => void; // 每一帧：演出走到第几毫秒（3D 牌桌的桌布、牌河里的牌跟着走）
   onCue?: (cue: HarvestCue) => void;
@@ -40,7 +40,7 @@ export interface HarvestFullCtl {
   feed(hand: TileId[], fruit: TileId[]): void; // 发完牌了：她现在的手牌、收回来的那几张
 }
 
-// 系统设了“减少动态效果”：不从上一局的牌桌演起，发完牌只把摊开的手牌定住放一会儿
+// 系统设了“减少动态效果”：不从上一局的牌桌演起，发完牌只把斜着的那排手牌和字定住放一会儿
 export const harvestReduced = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // 这一次演出的时间表。river：她牌河里有几张牌（从上一局收场的牌桌演起的那种）；short：发完牌才放的短的
@@ -62,23 +62,15 @@ interface Box {
 
 // ---------- 那一层 ----------
 
-// 手牌那一排：斜着滑进来时的样子、摊平以后的样子
+// 手牌那一排：从左上（近）斜到右下（远）
 interface HandLay {
-  T: number; // 牌在它自己那一排里多宽（斜着时离镜头最近的那张看上去就这么大）
+  T: number; // 牌在它自己那一排里多宽（离镜头最近的那张看上去就这么大）
   H: number;
   D: number;
-  p: number;
-  rw: number; // 摊平以后看上去多宽
-  rh: number;
   total: number; // 那一排多长
-  rz: number; // 斜着时：在画面里转多少、往里扭多少（弧度）
+  rz: number; // 在画面里转多少、往里扭多少（弧度）
   ry: number;
-  near: Pt; // 斜着时最近那一头在哪（那一排左端、上下的正中，没算透视之前的位置）
-  flat: Pt; // 摊平以后左端在哪
-  flatZ: number;
-  rowY: number; // 摊平以后那一排上下的正中在画面哪里
-  rowW: number; // 摊平以后看上去多长
-  gap: number; // 收回来的和其余的之间空多少（那一排自己的尺寸）
+  near: Pt; // 最近那一头在哪（那一排左端、上下的正中，没算透视之前的位置）
 }
 
 class HarvestFull {
@@ -86,7 +78,7 @@ class HarvestFull {
   private el: HTMLDivElement;
   private cv: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
-  private fx: HTMLCanvasElement | null = null; // 牌河里第一张化成的那道光（画在牌桌上面、全屏的景下面）
+  private fx: HTMLCanvasElement | null = null; // 牌桌上那一段：沉下去的牌（2D）、第一张化成的那道光（画在牌桌上面、全屏的景下面）
   private fxCtx: CanvasRenderingContext2D | null = null;
   private handEl: HTMLDivElement;
   private rowBox: HTMLDivElement;
@@ -179,7 +171,7 @@ class HarvestFull {
     const real = performance.now();
     const ms = real - this.start;
     let to: number;
-    if (ms < t.reveal[0]) to = t.reveal[0];
+    if (ms < t.pose[0]) to = t.pose[0];
     else if (ms < t.out[0]) to = t.out[0];
     else return;
     this.jump(to);
@@ -312,7 +304,7 @@ class HarvestFull {
     this.layoutHand();
   }
 
-  // 手牌那一排
+  // 手牌那一排，和它上方的字
   private layoutHand(): void {
     const v = this.view;
     const { w, h, u } = v;
@@ -322,11 +314,8 @@ class HarvestFull {
       this.hl = null;
       return;
     }
-    const fruits = this.row.filter((r) => r.fruit).length;
-    const gapK = fruits > 0 && fruits < cnt ? 0.45 : 0; // 收回来的和其余的之间空半张
-    const rw = Math.min(76, Math.max(14, u * 0.092), (w * 0.93) / (cnt * GAP + gapK + 0.3));
-    const rh = rw * 1.38;
-    // 斜着时最近那张看上去多高
+    const rw = Math.min(76, Math.max(14, u * 0.092), (w * 0.93) / (cnt * GAP + 0.3));
+    // 最近那张看上去多高
     const nearH = Math.min(u * 0.4, Math.max(h, w) * 0.3);
     const T = Math.round(Math.max(rw, nearH / 1.38));
     const H = Math.round(T * 1.38);
@@ -341,42 +330,41 @@ class HarvestFull {
     const q = 1 / rho - 1;
     const ry = Math.acos(Math.min(0.95, (dist * q) / total));
     const p = (total * Math.sin(ry)) / q;
-    const m = rw / T; // 摊平以后缩到多少
-    const rowW = cnt * rw * GAP + gapK * rw;
-    const rowY = h * (wide ? 0.6 : 0.56);
-    const flatScreen: Pt = { x: (w - rowW) / 2 + (rw * (GAP - 1)) / 2, y: rowY };
-    const hl: HandLay = {
-      T,
-      H,
-      D: Math.round(T * 0.6),
-      p,
-      rw,
-      rh,
-      total,
-      rz: Math.atan2(V.y - O.y, V.x - O.x),
-      ry,
-      near: N,
-      flat: { x: O.x + (flatScreen.x - O.x) / m, y: O.y + (flatScreen.y - O.y) / m },
-      flatZ: p * (1 - 1 / m),
-      rowY,
-      rowW,
-      gap: gapK * T,
-    };
+    const hl: HandLay = { T, H, D: Math.round(T * 0.6), total, rz: Math.atan2(V.y - O.y, V.x - O.x), ry, near: N };
     this.hl = hl;
     this.handEl.style.perspective = `${p}px`;
     const rs = this.rowBox.style;
     rs.setProperty('--bw', `${T}px`);
     rs.setProperty('--bh', `${H}px`);
     rs.setProperty('--bd', `${hl.D}px`);
-    const ps = this.plate.style;
-    const pad = rw * 0.5;
-    ps.left = `${(w - rowW) / 2 - pad}px`;
-    ps.top = `${rowY - rh / 2 - pad}px`;
-    ps.width = `${rowW + pad * 2}px`;
-    ps.height = `${rh + pad * 2}px`;
+    // 字放在那一排的上方（右上那一块空着的地方）：照那一排牌顶的那条线量，字的左下角离它一小段，整块不出画面
+    const nx = Math.sin(hl.rz); // 牌的「上」在画面上朝哪（右上）
+    const ny = -Math.cos(hl.rz);
+    const a0: Pt = { x: N.x + (nx * H) / 2, y: N.y + (ny * H) / 2 }; // 牌顶那条线：近的一头、远的一头
+    const a1: Pt = { x: F.x + (nx * H * rho) / 2, y: F.y + (ny * H * rho) / 2 };
+    const al = Math.hypot(a1.x - a0.x, a1.y - a0.y) || 1;
+    const ex = (a1.x - a0.x) / al;
+    const ey = (a1.y - a0.y) / al;
+    const bw = this.title.offsetWidth || u * 0.36;
+    const bh = this.title.offsetHeight || u * 0.17;
+    const pad = u * 0.03;
+    const off = pad + (ey * bw) / 2 + (ex * bh) / 2; // 字的正中离那条线多远，左下角才刚好离开 pad
+    const fits: Pt[] = [];
+    for (let f = 0.1; f <= 0.9; f += 0.04) {
+      const c: Pt = { x: a0.x + ex * al * f + ey * off, y: a0.y + ey * al * f - ex * off };
+      if (c.x - bw / 2 >= pad && c.x + bw / 2 <= w - pad && c.y - bh / 2 >= pad && c.y + bh / 2 <= h - pad) fits.push(c);
+    }
+    // 放得下的位置里取中间的；一个都放不下（画面太怪）就贴着顶边放在右半边
+    const at = fits.length ? fits[fits.length >> 1] : { x: Math.max(pad + bw / 2, w - pad - bw / 2), y: pad + bh / 2 };
     const ts = this.title.style;
-    ts.left = `${w / 2}px`;
-    ts.top = `${rowY - rh / 2 - pad}px`;
+    ts.left = `${at.x.toFixed(1)}px`;
+    ts.top = `${at.y.toFixed(1)}px`;
+    // 字背后垫一团暗的，葡萄再亮也看得清
+    const ps = this.plate.style;
+    ps.left = `${(at.x - bw * 0.85).toFixed(1)}px`;
+    ps.top = `${(at.y - bh * 0.95).toFixed(1)}px`;
+    ps.width = `${(bw * 1.7).toFixed(1)}px`;
+    ps.height = `${(bh * 1.9).toFixed(1)}px`;
   }
 
   // ---------- 每一帧 ----------
@@ -392,6 +380,7 @@ class HarvestFull {
     this.cv.style.opacity = cover.toFixed(3);
     if (this.felt) this.felt.style.opacity = (0.94 * spanT(t.tint, ms) * (1 - spanT([t.out[0] + outLen * 0.5, t.out[1]], ms))).toFixed(3);
     this.riverAt(ms, cover);
+    const still = t.sweep[1] <= t.sweep[0];
     let flash = 0;
     const cut = (at: number, len: number) => (flash = Math.max(flash, 1 - Math.abs(ms - at) / len));
     if (cover > 0.001) {
@@ -408,24 +397,16 @@ class HarvestFull {
         // 涟漪等这一层盖严了才荡开（牌桌上不出圆圈）
         paintRipples(x, v, v.w / 2 + v.u * 0.02, v.h * 0.5, spanT([t.cover[1], t.sprout[0] + sproutLen * 0.85], ms));
         paintSprout(x, v, spanT(t.sprout, ms), spanT(t.wipe, ms), sec, A);
-      } else if (t.full && ms < t.grow[1]) {
-        // 枝叶从四面八方长进来；接上一个镜头：满屏的树皮退开
-        this.canopy ??= buildCanopy(v, this.dpr, A, this.o.seed);
-        const k = spanT(t.grow, ms);
-        paintCanopyGrow(x, v, k, this.canopy, A, this.dpr);
-        paintBark(x, v, A, 1 - smooth(k / 0.14), sec);
       } else if (t.canopy[1] > t.canopy[0] && ms < t.canopy[1]) {
+        // 树冠已经长好，看果子怎么长（接上一个镜头：满屏的树皮退开；短的那种前面没有树皮）
         this.canopy ??= buildCanopy(v, this.dpr, A, this.o.seed);
-        paintCanopy(x, v, spanT(t.canopy, ms), sec, this.canopy, A);
+        paintCanopy(x, v, spanT(t.canopy, ms), sec, this.canopy, A, t.full);
         cut(t.canopy[1], 110);
       } else {
+        // 绿提的特写：手牌斜着滑进来、摆好；字出来时背后压暗一点
         this.grapes ??= buildGrapes(v, this.dpr, A, this.o.seed);
-        paintGrapes(x, v, spanT([t.sweep[0], t.reveal[0] + 1400], ms), sec, this.grapes, A, smooth(spanT([t.reveal[0], t.reveal[0] + 260], ms)));
-        if (t.sweep[1] > t.sweep[0]) {
-          cut(t.sweep[0], 150);
-          // 斜着的那一排直接切到摊开的
-          cut(t.reveal[0], 190);
-        }
+        paintGrapes(x, v, still ? 1 : spanT([t.sweep[0], t.pose[1]], ms), sec, this.grapes, A, this.titleK(ms) * 0.42);
+        if (!still) cut(t.sweep[0], 150);
       }
     }
     // 换镜头的那一下闪一下白
@@ -433,26 +414,43 @@ class HarvestFull {
     this.handAt(ms);
   }
 
-  // 上一局收场的牌桌：她牌河里其余的牌暗下去，第一张亮着、化成一道往上的光，其余的一起变白、慢慢消失。
-  // 2D 的牌在这里动：牌桌每次重画都会把牌河换成新的元素，所以每一帧都重新找一遍，照演到哪里摆
+  // 上方的字出来了多少：那一排摆好以后才出
+  private titleK(ms: number): number {
+    const t = this.t;
+    const from = t.pose[0] + (t.sweep[1] > t.sweep[0] ? HARVEST_TITLE.delay : 0);
+    return smooth(spanT([from, from + HARVEST_TITLE.len], ms));
+  }
+
+  // 上一局收场的牌桌：她牌河里其余的牌暗下去，第一张亮着、化成一道往上的光，其余的一起变白、从底边起慢慢沉进桌面。
+  // 2D 的牌在这里动：牌桌每次重画都会把牌河换成新的元素，所以每一帧都重新找一遍，照演到哪里摆。
+  // 暗下去、亮着是动牌自己；变白以后换成画在这一层上的白影（paintSink），牌自己藏起来
   private riverAt(ms: number, cover: number): void {
     const f = this.fxCtx;
     if (!this.fx || !f || this.covered) return;
     const t = this.t;
     const v = this.view;
     const r = this.o.river;
+    const sec = ms / 1000;
     const bk = spanT(t.beam, ms);
     const beamOn = bk > 0 && bk < 1;
+    this.fx.style.opacity = (1 - cover).toFixed(3);
+    f.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    f.clearRect(0, 0, v.w, v.h);
     if (r) {
       const host = this.o.host;
       const k = host.offsetWidth ? host.getBoundingClientRect().width / host.offsetWidth : 1; // 牌桌缩放了多少
+      let down: Pt | null = null; // 牌的底边（朝她自己的那一边）在页面上朝哪
+      f.save();
+      // 技能栏盖在牌河上面：白影不画到它上头
+      const panel = host.querySelector<HTMLElement>('.ability-panel')?.getBoundingClientRect();
+      if (panel && panel.width > 0) {
+        f.beginPath();
+        f.rect(0, 0, v.w, v.h);
+        f.rect(panel.left, panel.top, panel.width, panel.height);
+        f.clip('evenodd');
+      }
       host.querySelectorAll<HTMLElement>(r.sel).forEach((el, i) => {
         if (i >= t.river) return;
-        // 光从第一张原来的地方冲上去（它自己马上要缩掉）
-        if (i === 0 && beamOn && !this.beamBox) {
-          const rc = el.getBoundingClientRect();
-          if (rc.width > 0) this.beamBox = { x: rc.left, y: rc.top, w: rc.width, h: rc.height };
-        }
         const look = harvestTileLook(t, i, ms);
         let base = this.baseAlpha.get(el);
         if (base === undefined) {
@@ -461,46 +459,42 @@ class HarvestFull {
           this.baseAlpha.set(el, base);
         }
         const s = el.style;
-        s.visibility = look.alpha <= 0.002 ? 'hidden' : '';
-        s.opacity = look.alpha < 1 ? (base * look.alpha).toFixed(3) : '';
-        s.scale = look.scale < 1 ? look.scale.toFixed(3) : '';
         const fl: string[] = [];
         if (look.dark > 0.01) fl.push(`brightness(${(1 - 0.6 * look.dark).toFixed(3)}) saturate(${(1 - 0.4 * look.dark).toFixed(3)})`);
         if (look.lit > 0.01) fl.push(`drop-shadow(0 0 ${(k * 7).toFixed(1)}px rgba(186, 255, 140, ${look.lit.toFixed(2)}))`);
-        if (look.halo > 0.01) fl.push(`drop-shadow(0 0 ${(k * 5).toFixed(1)}px rgba(36, 204, 214, ${(look.halo * 0.95).toFixed(2)}))`);
         s.filter = fl.join(' ');
-        let w = el.querySelector<HTMLElement>(':scope > .hv-wt');
-        if (look.white > 0.005) {
-          if (!w) {
-            w = document.createElement('i');
-            w.className = 'hv-wt';
-            el.appendChild(w);
-          }
-          w.style.opacity = look.white.toFixed(3);
-        } else w?.remove();
+        s.opacity = look.alpha < 1 ? (base * look.alpha).toFixed(3) : '';
+        // 全白了：牌自己不画了，只剩白影
+        s.visibility = look.alpha <= 0.002 || look.white >= 0.995 ? 'hidden' : '';
+        if (look.white <= 0.002 && !(i === 0 && beamOn && !this.beamBox)) return;
+        const rc = el.getBoundingClientRect();
+        if (rc.width <= 0) return;
+        const box: Box = { x: rc.left, y: rc.top, w: rc.width, h: rc.height };
+        // 光从第一张这里冲上去
+        if (i === 0 && beamOn && !this.beamBox) this.beamBox = box;
+        if (!down) {
+          down = { x: 0, y: 1 };
+          const tf = el.parentElement ? getComputedStyle(el.parentElement).transform : '';
+          const m = /^matrix\(([^)]+)\)/.exec(tf)?.[1].split(',').map(Number);
+          if (m && m.length >= 4 && Number.isFinite(m[2]) && Number.isFinite(m[3]) && Math.hypot(m[2], m[3]) > 0.01) down = { x: m[2], y: m[3] };
+        }
+        paintSink(f, box, down, look.white, look.sink, look.halo, look.alpha * base, sec, i, this.art);
       });
+      f.restore();
     } else if (beamOn && !this.beamBox) this.beamBox = this.o.beamAt?.() ?? null;
-    this.fx.style.opacity = (1 - cover).toFixed(3);
-    f.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    f.clearRect(0, 0, v.w, v.h);
-    if (beamOn && this.beamBox) paintBeam(f, v, this.beamBox, bk, ms / 1000, this.art);
+    if (beamOn && this.beamBox) paintBeam(f, v, this.beamBox, bk, sec, this.art);
   }
 
   // 牌河那一段收掉：牌河里的牌放回原样（牌桌马上要重画，没重画也不留痕迹）
   private riverEnd(): void {
     if (!this.fx) return;
     const r = this.o.river;
-    if (r) {
-      for (const el of this.o.host.querySelectorAll<HTMLElement>(r.sel)) {
-        el.style.visibility = el.style.opacity = el.style.filter = el.style.scale = '';
-        el.querySelector(':scope > .hv-wt')?.remove();
-      }
-    }
+    if (r) for (const el of this.o.host.querySelectorAll<HTMLElement>(r.sel)) el.style.visibility = el.style.opacity = el.style.filter = '';
     this.fx.remove();
     this.fx = this.fxCtx = null;
   }
 
-  // 手牌：从远处斜着一排滑进来 → 停一下 → 直接切到摊开的一排 → 摊着 → 收回她手里
+  // 手牌：从远处斜着一排滑进来 → 摆好，上方出字，停着（还在慢慢往前挪）→ 跟着整层淡掉
   private handAt(ms: number): void {
     const t = this.t;
     const hl = this.hl;
@@ -509,51 +503,30 @@ class HarvestFull {
       this.handShown = on;
       this.handEl.style.display = on ? '' : 'none';
     }
-    const showK = on ? smooth(spanT([t.reveal[0], t.reveal[0] + 300], ms)) * (1 - spanT([t.out[0], t.out[0] + (t.out[1] - t.out[0]) * 0.5], ms)) : 0;
+    const outLen = t.out[1] - t.out[0];
+    const tk = on ? this.titleK(ms) : 0;
+    const showK = tk * (1 - spanT([t.out[0], t.out[0] + outLen * 0.5], ms));
     this.plate.style.opacity = showK.toFixed(3);
     this.title.style.opacity = showK.toFixed(3);
-    this.title.style.transform = `translate(-50%, -100%) scale(${(0.92 + 0.08 * smooth(spanT([t.reveal[0], t.reveal[0] + 420], ms))).toFixed(3)})`;
+    this.title.style.transform = `translate(-50%, -50%) scale(${(0.9 + 0.1 * tk).toFixed(3)})`;
     if (!on || !hl) return;
-    const v = this.view;
     const still = t.sweep[1] <= t.sweep[0];
-    const flat = ms >= t.reveal[0]; // 摊开了
-    // 滑进来：沿着那一排自己的方向，从远处（右下）冲到跟前，越近越慢；停着的时候还在慢慢往前挪
+    // 滑进来：沿着那一排自己的方向，从远处（右下）冲到跟前，越近越慢；停着的时候还在慢慢往前挪；收场时接着往前滑一点、淡掉
     const sw = spanT(t.sweep, ms);
-    const slide = flat ? 0 : Math.pow(1 - sw, 3) * hl.total * 3.4 - spanT(t.pose, ms) * hl.T * 0.12;
-    let px = flat ? hl.flat.x : hl.near.x;
-    let py = flat ? hl.flat.y : hl.near.y;
-    let pz = flat ? hl.flatZ : 0;
-    const rz = flat ? 0 : hl.rz;
-    const ry = flat ? 0 : hl.ry;
-    // 斜着时稍微仰一点，看得到牌顶
-    const rx = flat ? 0 : -10 * DEG;
-    let alpha = still ? smooth(spanT([t.reveal[0], t.reveal[0] + 300], ms)) : smooth(sw / 0.12);
-    // 收场：收回她手里
-    const ok = smooth(spanT([t.out[0], t.out[0] + (t.out[1] - t.out[0]) * 0.8], ms));
-    if (ok > 0) {
-      const to = this.o.handAt?.() ?? { x: v.w / 2, y: v.h * 0.92 };
-      const m = hl.rw / hl.T;
-      // 那一排的正中挪到她手牌那里，再缩小一半
-      const cx = v.w / 2 + (to.x - hl.rowW / 2 + (hl.rw * (GAP - 1)) / 2 - v.w / 2) / m;
-      const cy = v.h / 2 + (to.y - v.h / 2) / m;
-      px = lerp(px, cx + (hl.total / 2) * 0.5, ok);
-      py = lerp(py, cy, ok);
-      pz = lerp(pz, hl.flatZ * 1.9, ok);
-      alpha *= 1 - ok;
-    }
+    const ok = smooth(spanT([t.out[0], t.out[0] + outLen * 0.7], ms));
+    const slide = still ? 0 : Math.pow(1 - sw, 3) * hl.total * 3.4 - spanT(t.pose, ms) * hl.T * 0.12 - ok * hl.T * 0.35;
+    const alpha = (still ? smooth(spanT([t.pose[0], t.pose[0] + 300], ms)) : smooth(sw / 0.12)) * (1 - ok);
     this.handEl.style.opacity = alpha.toFixed(3);
-    this.rowBox.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, ${pz.toFixed(1)}px) rotateZ(${rz.toFixed(4)}rad) rotateY(${ry.toFixed(4)}rad) rotateX(${rx.toFixed(4)}rad) translate3d(${slide.toFixed(1)}px, 0, 0)`;
-    const revealAt = t.reveal[0];
+    // 稍微仰一点，看得到牌顶
+    this.rowBox.style.transform = `translate3d(${hl.near.x.toFixed(1)}px, ${hl.near.y.toFixed(1)}px, 0) rotateZ(${hl.rz.toFixed(4)}rad) rotateY(${hl.ry.toFixed(4)}rad) rotateX(${(-10 * DEG).toFixed(4)}rad) translate3d(${slide.toFixed(1)}px, 0, 0)`;
+    const p0 = t.pose[0];
     this.handEls.forEach((el, i) => {
       const r = this.row[i];
-      // 摊开时收回来的和其余的之间让开一点；摊开以后从左到右一张张跳一下
-      const hop = Math.sin(Math.PI * spanT([revealAt + 120 + i * 50, revealAt + 120 + i * 50 + 300], ms)) * hl.H * 0.16;
+      // 摆好的那一下，收回来的那几张从近到远挨个跳一下
+      const hop = r.fruit && !still ? Math.sin(Math.PI * spanT([p0 + i * 55, p0 + i * 55 + 300], ms)) * hl.H * 0.1 : 0;
       const s = el.style;
-      s.transform = `translate3d(${(i * hl.T * GAP + (r.fruit || !flat ? 0 : hl.gap)).toFixed(1)}px, ${(-hl.H / 2 - hop).toFixed(1)}px, 0)`;
-      if (r.fruit) {
-        s.setProperty('--skin', flat ? '0.3' : '0.5');
-        s.setProperty('--glow', (0.55 + 0.35 * Math.sin(ms / 240 + i)).toFixed(3));
-      }
+      s.transform = `translate3d(${(i * hl.T * GAP).toFixed(1)}px, ${(-hl.H / 2 - hop).toFixed(1)}px, 0)`;
+      if (r.fruit) s.setProperty('--glow', (0.55 + 0.35 * Math.sin(ms / 240 + i)).toFixed(3));
     });
   }
 }
