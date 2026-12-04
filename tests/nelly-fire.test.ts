@@ -61,8 +61,8 @@ describe('涅莉眼中的火：运势换成火', () => {
 });
 
 describe('涅莉眼中的火：画面上给谁看成什么样', () => {
-  it('自己的涅莉：正红换窜火，紫峰是紫火，平常是瞳火', () => {
-    expect(fireView(nellyGame(1.3), 0, true)).toEqual({ level: NELLY_FIRE.big, style: 'rise', palette: 'white' });
+  it('自己的涅莉：正红是红色的窜火，紫峰是紫色的窜火，平常是白色的瞳火', () => {
+    expect(fireView(nellyGame(1.3), 0, true)).toEqual({ level: NELLY_FIRE.big, style: 'rise', palette: 'red' });
     expect(fireView(nellyGame(0, true), 0, true)).toEqual({ level: NELLY_FIRE.big, style: 'rise', palette: 'purple' });
     expect(fireView(nellyGame(0.5), 0, true)).toMatchObject({ style: 'pupil', palette: 'white' });
   });
@@ -78,7 +78,7 @@ describe('涅莉眼中的火：画面上给谁看成什么样', () => {
 
   it('别人的涅莉换成 full 就和自己看到的一样，none 就没有火', () => {
     NELLY_FIRE_SHOW.others = 'full';
-    expect(fireView(nellyGame(1.3), 0, false)).toEqual({ level: NELLY_FIRE.big, style: 'rise', palette: 'white' });
+    expect(fireView(nellyGame(1.3), 0, false)).toEqual({ level: NELLY_FIRE.big, style: 'rise', palette: 'red' });
     NELLY_FIRE_SHOW.others = 'none';
     expect(fireView(nellyGame(1.3), 0, false)).toBeUndefined();
   });
@@ -101,7 +101,9 @@ describe('涅莉眼中的火：画面上给谁看成什么样', () => {
   it('测试场景直接指定的火不看牌局，照样分自己、别人', () => {
     const g = nellyGame(-0.6);
     const red = FIRE_MODES.find((m) => m.v === 'red')!.raw;
-    expect(fireView(g, 0, true, red)).toEqual({ level: NELLY_FIRE.big, style: 'rise', palette: 'white' });
+    expect(fireView(g, 0, true, red)).toEqual({ level: NELLY_FIRE.big, style: 'rise', palette: 'red' });
+    expect(fireTestNote(g, 0, true, red)).toContain('窜火·红');
+    expect(fireTestNote(g, 0, true, FIRE_MODES.find((m) => m.v === 'purple')!.raw)).toContain('窜火·紫');
     expect(fireView(g, 0, false, red)).toEqual({ level: NELLY_FIRE.high, style: 'pupil', palette: 'white' });
     expect(fireFlares(g, 0, red)).toBe(true);
     expect(fireTestNote(g, 0, false, red)).toContain('别人看到的还是平常的火');
@@ -175,12 +177,52 @@ describe('涅莉眼中的火：火本身', () => {
     expect(f.alive()).toBe(false);
   });
 
-  it('和了那一下猛地一窜，过一会儿落回来', () => {
-    const f = new Flame({ seed: 4 });
-    f.set(1.2, true);
+  it('和了那一下往上一窜、变成金色，过一会儿落回来、变回原来的颜色', () => {
+    const f = new Flame({ seed: 4, tone: FLAME_TONES.red });
+    f.set(1.05, true);
+    expect(f.colorsNow()).toBe(FLAME_TONES.red);
     f.flare();
     expect(f.burst).toBe(1);
-    for (let i = 0; i < 60; i++) f.update(0.05);
-    expect(f.burst).toBeLessThan(0.1);
+    expect(f.colorsNow().rim).toBe(FLAME_TONES.gold.rim);
+    for (let i = 0; i < 10; i++) f.update(0.05);
+    // 半秒后还是金的，火已经落下来一些
+    expect(f.colorsNow().rim).toBe(FLAME_TONES.gold.rim);
+    expect(f.burst).toBeLessThan(0.4);
+    for (let i = 0; i < 20; i++) f.update(0.05);
+    // 一秒半：正在变回红色
+    const mid = f.colorsNow().rim;
+    expect(mid).not.toBe(FLAME_TONES.gold.rim);
+    expect(mid).not.toBe(FLAME_TONES.red.rim);
+    for (let i = 0; i < 30; i++) f.update(0.05);
+    expect(f.burst).toBe(0);
+    expect(f.colorsNow()).toBe(FLAME_TONES.red);
+  });
+
+  it('睁眼那一下只是小小一窜，颜色不变', () => {
+    const f = new Flame({ seed: 5, tone: FLAME_TONES.white });
+    f.set(0.85, true);
+    f.ignite();
+    expect(f.burst).toBeGreaterThan(0.5);
+    expect(f.burst).toBeLessThan(1);
+    expect(f.colorsNow()).toBe(FLAME_TONES.white);
+  });
+
+  it('四种颜色分得开：平常白芯、正红红、紫峰紫、和了金', () => {
+    const hue = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+      const max = Math.max(r, g, b);
+      const d = max - Math.min(r, g, b);
+      const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+      return (h * 60 + 360) % 360;
+    };
+    // 火身子大半是中间那层的颜色
+    const mids = (['white', 'red', 'purple', 'gold'] as const).map((p) => hue(FLAME_TONES[p].mid));
+    // 两两色相至少差 25 度（色相是一圈，取近的那边）
+    for (let i = 0; i < mids.length; i++)
+      for (let j = i + 1; j < mids.length; j++) {
+        const d = Math.abs(mids[i] - mids[j]);
+        expect(Math.min(d, 360 - d)).toBeGreaterThan(25);
+      }
+    expect(FLAME_TONES.white.core).toBe('#ffffff');
   });
 });

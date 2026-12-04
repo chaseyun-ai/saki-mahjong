@@ -15,7 +15,7 @@
 import type { FlameHook } from './eyeDraw';
 
 export type FlameStyle = 'pupil' | 'rise' | 'trail';
-export type FlamePalette = 'white' | 'warm' | 'purple';
+export type FlamePalette = 'white' | 'red' | 'purple' | 'gold';
 
 export interface FlameTone {
   rim: string; // 外层
@@ -26,19 +26,21 @@ export interface FlameTone {
 }
 
 export const FLAME_TONES: Record<FlamePalette, FlameTone> = {
-  // 原作的彩图：白芯、粉色、紫色的边
+  // 平常：原作的彩图，白芯、粉色、紫色的边
   white: { rim: '#b98cff', mid: '#ffd2f1', core: '#ffffff', glow: [205, 150, 255], spark: '#fff0fb' },
-  // 一般的火的颜色
-  warm: { rim: '#ff5a1c', mid: '#ffbf3a', core: '#fffbe4', glow: [255, 130, 40], spark: '#ffe08a' },
-  // 紫峰
-  purple: { rim: '#7b2cff', mid: '#dc9cff', core: '#ffffff', glow: [150, 70, 255], spark: '#f1d4ff' },
+  // 正红：红火，芯是暖白
+  red: { rim: '#d8102c', mid: '#ff5a3c', core: '#ffe4d2', glow: [255, 40, 50], spark: '#ffb8a0' },
+  // 紫峰：从边到芯都是紫的（和平常那团白芯粉边的火分得开）
+  purple: { rim: '#5a12d8', mid: '#9d55ff', core: '#e6d2ff', glow: [125, 45, 255], spark: '#d2b2ff' },
+  // 和了那一下：火一下子变成金色，再慢慢变回来（Flame.flare）
+  gold: { rim: '#ff9a00', mid: '#ffd640', core: '#fffbe2', glow: [255, 185, 30], spark: '#fff0a0' },
 };
 
 // 三种做法：
 //   pupil 瞳火：照原作，瞳孔就是火，火尖刚好窜过上睫毛
-//   rise  窜火：火从眼里往上窜出一大截，带火星和光晕，牌桌上的小头像也看得清
+//   rise  窜火：比瞳火高一截，带火星和更亮的光晕
 //   trail 火尾：瞳孔是火，眼尾往外拖出一道火（像跑起来带出的火）
-export const STYLE_SIZE: Record<FlameStyle, number> = { pupil: 1, rise: 1.75, trail: 1 };
+export const STYLE_SIZE: Record<FlameStyle, number> = { pupil: 1, rise: 1.15, trail: 1 };
 
 type P = [number, number];
 
@@ -58,6 +60,28 @@ function noise(x: number, seed: number): number {
 }
 
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
+
+// 和牌、睁眼那一下火往上窜多少（1 是一下子高出这么多倍，再慢慢落回来）
+const BURST_UP = 0.35;
+
+// 两种颜色按比例混（#rrggbb）
+function mixHex(a: string, b: string, t: number): string {
+  if (t <= 0) return a;
+  if (t >= 1) return b;
+  const ch = (h: string, i: number) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16);
+  return `rgb(${[0, 1, 2].map((i) => Math.round(ch(a, i) + (ch(b, i) - ch(a, i)) * t)).join(',')})`;
+}
+
+function mixTone(a: FlameTone, b: FlameTone, t: number): FlameTone {
+  if (t <= 0) return a;
+  return {
+    rim: mixHex(a.rim, b.rim, t),
+    mid: mixHex(a.mid, b.mid, t),
+    core: mixHex(a.core, b.core, t),
+    glow: [0, 1, 2].map((i) => Math.round(a.glow[i] + (b.glow[i] - a.glow[i]) * Math.min(1, t))) as [number, number, number],
+    spark: mixHex(a.spark, b.spark, t),
+  };
+}
 
 interface Wisp {
   x: number; // 相对火苗底下的中心，单位是 h
@@ -91,9 +115,10 @@ export class Flame {
   style: FlameStyle;
   fps: number;
   reduced: boolean;
-  level = 0; // 现在有多大（0 灭，1 平常，正红 1.25 左右）
+  level = 0; // 现在有多大（0 灭，1 平常，正红 1.05）
   target = 0;
-  burst = 0; // 和牌那一下猛地一窜，慢慢落回来
+  burst = 0; // 和牌、睁眼那一下往上一窜，慢慢落回来
+  win = 0; // 和牌那一下火变成金色（1），慢慢变回原来的颜色
   wind = 0; // 风：-1 往画面左边吹，1 往右（两只眼睛共用一个就一起摆）
   private t = 0;
   private shown = 0; // 抽帧时，画面上这一张是哪个时刻的
@@ -120,10 +145,21 @@ export class Flame {
     if (now) this.level = this.target;
   }
 
-  // 和牌那一下：火猛地往上一窜
+  // 和牌那一下：火往上一窜、变成金色，再慢慢落回来、变回原来的颜色
   flare(): void {
     this.burst = 1;
+    this.win = 1;
     for (let i = 0; i < 6; i++) this.spawnSpark(true);
+  }
+
+  // 睁眼那一下「轰」地点着：小小一窜，颜色不变
+  ignite(): void {
+    this.burst = Math.max(this.burst, 0.6);
+  }
+
+  // 这一刻画成什么颜色：和牌后先金一会儿，再慢慢变回来
+  colorsNow(): FlameTone {
+    return mixTone(this.tone, FLAME_TONES.gold, Math.min(1, this.win / 0.7));
   }
 
   // 画面上这一张是哪个时刻的（抽帧时一张张跳）：眼尾的火跟着它摆
@@ -144,6 +180,7 @@ export class Flame {
     this.level += (this.target - this.level) * (1 - Math.exp(-k * dt));
     if (this.target <= 0.02 && this.level < 0.04) this.level = 0;
     this.burst = Math.max(0, this.burst - dt * 1.4);
+    this.win = Math.max(0, this.win - dt * 0.5);
     if (this.fps > 0) {
       const step = 1 / this.fps;
       if (this.t - this.shown >= step) this.shown = Math.floor(this.t / step) * step;
@@ -153,7 +190,7 @@ export class Flame {
     this.nextWisp -= dt;
     if (lit && this.nextWisp <= 0) {
       this.nextWisp = 0.45 + this.rnd() * 0.9 - this.burst * 0.3;
-      const lv = this.level * (1 + 0.9 * this.burst);
+      const lv = this.level * (1 + BURST_UP * this.burst);
       const tip = this.tipAt(this.shown);
       this.wisps.push({
         x: tip[0] * lv,
@@ -167,8 +204,8 @@ export class Flame {
         bend: (this.rnd() - 0.5) * 0.7,
       });
     }
-    // 火星：窜火一直有；别的做法正红（大火）、和牌那一下才有
-    const sparky = this.style === 'rise' ? 1 : this.level > 1.15 ? 0.6 : 0;
+    // 火星：窜火一直有；别的做法大火、和牌那一下才有
+    const sparky = this.style === 'rise' ? 1 : this.level > 1 ? 0.6 : 0;
     this.nextSpark -= dt * (sparky + this.burst * 3);
     if (lit && this.nextSpark <= 0) {
       this.nextSpark = 0.12 + this.rnd() * 0.22;
@@ -190,7 +227,7 @@ export class Flame {
 
   private spawnSpark(big: boolean): void {
     const a = (this.rnd() - 0.5) * 0.9;
-    const lv = Math.max(0.5, this.level * (1 + 0.9 * this.burst));
+    const lv = Math.max(0.5, this.level * (1 + BURST_UP * this.burst));
     this.sparks.push({
       x: (this.rnd() - 0.5) * 0.5 * lv,
       y: (-0.2 - this.rnd() * 0.6) * lv,
@@ -273,13 +310,14 @@ export class Flame {
   // 画：x, y 是底下那一团的中心（瞳孔），r 那一团的半径，h 中心到火尖。
   // part：'all' 都画；'body' 只画火本身（睁眼特写里分两遍画，一遍在眼眶里，一遍在睫毛上面）；'glow' 只画光晕
   draw(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, h: number, part: 'all' | 'body' | 'glow' | 'air' = 'all'): void {
-    const lv = this.level * (1 + 0.9 * this.burst);
+    const lv = this.level * (1 + BURST_UP * this.burst);
     const t = this.shown;
+    const tone = this.colorsNow();
     ctx.save();
     ctx.translate(x, y);
     const H = h * lv;
     const R = r * Math.min(1.25, 0.55 + 0.45 * lv);
-    if (lv > 0.03 && (part === 'all' || part === 'glow')) this.drawGlow(ctx, R, H, lv);
+    if (lv > 0.03 && (part === 'all' || part === 'glow')) this.drawGlow(ctx, R, H, lv, tone);
     if (lv > 0.03 && (part === 'all' || part === 'body')) {
       const flick = this.reduced ? 1 : 0.92 + 0.08 * Math.sin(t * 23 + this.o.seed);
       const unit = (pts: P[]) => pts.map(([px, py]) => [px * H, py * H] as P);
@@ -301,16 +339,16 @@ export class Flame {
           ctx.restore();
         }
       };
-      layer(this.tone.rim, 1, 1, 0, 0, true);
-      layer(this.tone.mid, 0.78, 0.84 * flick, R * 0.1, 0.6, true);
-      layer(this.tone.core, 0.56, 0.6 * flick, R * 0.22, 1.2, false);
+      layer(tone.rim, 1, 1, 0, 0, true);
+      layer(tone.mid, 0.78, 0.84 * flick, R * 0.1, 0.6, true);
+      layer(tone.core, 0.56, 0.6 * flick, R * 0.22, 1.2, false);
     }
-    if (part === 'all' || part === 'air') this.drawAir(ctx, r, h);
+    if (part === 'all' || part === 'air') this.drawAir(ctx, r, h, tone);
     ctx.restore();
   }
 
-  private drawGlow(ctx: CanvasRenderingContext2D, R: number, H: number, lv: number): void {
-    const [a, b, c] = this.tone.glow;
+  private drawGlow(ctx: CanvasRenderingContext2D, R: number, H: number, lv: number, tone: FlameTone): void {
+    const [a, b, c] = tone.glow;
     const strong = this.style === 'rise' ? 1 : 0.65;
     const k = Math.min(1, 0.35 + 0.4 * lv) * strong * (this.reduced ? 1 : 0.9 + 0.1 * Math.sin(this.shown * 7 + this.o.seed));
     ctx.save();
@@ -329,7 +367,7 @@ export class Flame {
   }
 
   // 飘走的小团火、火星、烟（外面设了 globalAlpha 的，跟着一起淡）
-  private drawAir(ctx: CanvasRenderingContext2D, r: number, h: number): void {
+  private drawAir(ctx: CanvasRenderingContext2D, r: number, h: number, tone: FlameTone): void {
     const a0 = ctx.globalAlpha;
     for (const w of this.wisps) {
       const p = w.age / w.life;
@@ -338,10 +376,10 @@ export class Flame {
       ctx.translate(w.x * h, w.y * h);
       ctx.rotate(w.tilt + w.bend * p * 0.6);
       ctx.globalAlpha = a0 * (p < 0.7 ? 1 : 1 - (p - 0.7) / 0.3);
-      ctx.fillStyle = this.tone.rim;
+      ctx.fillStyle = tone.rim;
       lick(ctx, s, s * 3.6, w.bend);
       ctx.fill();
-      ctx.fillStyle = this.tone.mid;
+      ctx.fillStyle = tone.mid;
       ctx.translate(0, s * 0.3);
       lick(ctx, s * 0.55, s * 2, w.bend);
       ctx.fill();
@@ -354,7 +392,7 @@ export class Flame {
       ctx.translate(w.x * h, w.y * h);
       ctx.rotate(w.tilt + p * 3);
       ctx.globalAlpha = a0 * (1 - p) * (0.75 + 0.25 * Math.sin(w.age * 40));
-      ctx.fillStyle = this.tone.spark;
+      ctx.fillStyle = tone.spark;
       fourStar(ctx, 0, 0, s);
       ctx.fill();
       ctx.restore();
@@ -494,7 +532,7 @@ export function drawFlameOnEye(ctx: CanvasRenderingContext2D, f: Flame, box: Eye
 // ---------- 睁眼特写里：照虹膜画（eyeDraw.ts 的 EyeState.flames） ----------
 
 // 睁眼特写里窜火别太大（格子装不下）
-const SHOT_SIZE: Record<FlameStyle, number> = { pupil: 1, rise: 1.4, trail: 1 };
+const SHOT_SIZE: Record<FlameStyle, number> = { pupil: 1, rise: 1.1, trail: 1 };
 
 // 每只眼睛画三遍：火本身在眼眶里画一遍、睫毛上面再画一遍（火尖压过上睫毛），光晕和飘走的小火团、火星、烟最后画、不裁。
 // flames[0] 是画面左边那只眼睛的火

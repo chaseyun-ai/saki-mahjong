@@ -59,7 +59,7 @@ export class PortraitFire {
     return `<canvas class="pfire" data-pfire="${key}" aria-hidden="true"></canvas>`;
   }
 
-  // 和了三倍满的那一下：火猛地往上一窜
+  // 和了三倍满的那一下：火往上一窜、变成金色
   flare(key: string): void {
     const e = this.entries.get(key.replace(/[^\w-]/g, '_'));
     if (!e) return;

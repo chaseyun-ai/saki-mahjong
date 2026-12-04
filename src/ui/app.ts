@@ -1969,7 +1969,7 @@ export class App {
         if (this.speak(w.seat, { kind: 'win', tsumo: w.from === null }, { polite: true, delay: i * WIN_VOICE_GAP })) voiced = true;
       });
       if (e.result.wins.length) playWin(voiced ? VOICED_CUE : 1);
-      // 涅莉在押中的那一局（正红）和了：眼里的火猛地往上一窜（头像框、3D 模型）
+      // 涅莉在押中的那一局（正红）和了：眼里的火往上一窜、变成金色（头像框、3D 模型）
       if (!this.vision) {
         for (const w of e.result.wins) {
           if (this.fireViewOf(w.seat) === undefined || !fireFlares(this.game!, w.seat, this.fireForce)) continue;
