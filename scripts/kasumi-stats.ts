@@ -6,6 +6,8 @@ import { KASUMI, kasumiAbility, kasumiSuit } from '../src/abilities/kasumi';
 import { chooseAction } from '../src/ai/ai';
 import { Game } from '../src/engine/game';
 import { Rng } from '../src/engine/rng';
+import { shanten } from '../src/engine/shanten';
+import { TileId, kindOf, suitOf, toCounts } from '../src/engine/tiles';
 
 if (process.env.KASUMI_JSON) Object.assign(KASUMI, JSON.parse(process.env.KASUMI_JSON));
 const mode = process.env.KASUMI_MODE ?? 'normal';
@@ -24,6 +26,34 @@ if (variant === 'nodeal') {
   kasumiAbility.beforeDeal = () => {};
 }
 if (variant === 'nodeny') kasumiAbility.beforeAnyDraw = () => undefined;
+// KASUMI_HELP='{"deal":0.5,"useful":0.5,"plain":0.5}'：不改绝一门，给她自己加料
+// deal：配牌里另外两门的牌各有这个概率换成绝掉那门或字牌；useful：摸牌有这个概率换成绝掉那门或字牌里能进向听的；
+// plain：没换成有用的时候，再按这个概率换成那门或字牌（原来的 drawChance）
+if (process.env.KASUMI_HELP) {
+  const help = { deal: 0, useful: 0, plain: KASUMI.drawChance, ...JSON.parse(process.env.KASUMI_HELP) };
+  const mine = (suit: number) => (t: TileId) => kindOf(t) >= 27 || suitOf(kindOf(t)) === suit;
+  const origDeal = kasumiAbility.beforeDeal!;
+  kasumiAbility.beforeDeal = (g, seat) => {
+    origDeal(g, seat);
+    const suit = kasumiSuit(g, seat);
+    if (suit === null || !help.deal) return;
+    const ok = mine(suit);
+    for (const i of g.dealIndices(seat)) if (!ok(g.wall.live[i]) && g.rng.chance(help.deal)) g.wall.bringToLive(i, ok, g.rng, (j) => j >= 52);
+  };
+  kasumiAbility.beforeDraw = (g, seat, rinshan) => {
+    const suit = kasumiSuit(g, seat);
+    if (suit === null || rinshan) return;
+    const ok = mine(suit);
+    if (help.useful && g.rng.chance(help.useful)) {
+      const p = g.players[seat];
+      const counts = toCounts(p.hand);
+      const sh = shanten(counts, p.melds.length);
+      const good = (t: TileId) => { counts[kindOf(t)]++; const a = shanten(counts, p.melds.length); counts[kindOf(t)]--; return a < sh; };
+      if (g.wall.bringToLive(0, (t) => ok(t) && good(t), g.rng)) return;
+    }
+    if (help.plain && g.rng.chance(help.plain)) g.wall.bringToLive(0, ok, g.rng);
+  };
+}
 if (mode !== 'normal') {
   const orig = kasumiAbility.dealRules!;
   kasumiAbility.dealRules = (g, seat) => {
@@ -101,7 +131,7 @@ const avg = (a: number[]) => (a.length ? (a.reduce((x, y) => x + y, 0) / a.lengt
 const line = (n: string, S: Seg) =>
   `${n}：${S.rounds} 局，和了 ${pc(S.wins, S.rounds)}（自摸 ${pc(S.tsumo, S.wins)}，染手 ${pc(S.dye, S.wins)}）均得 ${Math.round(S.winPts / Math.max(1, S.wins))} 和了巡 ${avg(S.turns)}；放铳 ${pc(S.dealIns, S.rounds)} 均失 ${Math.round(S.dealInPts / Math.max(1, S.dealIns))}；每局净收支 ${Math.round(S.delta / Math.max(1, S.rounds))}；流局 ${pc(S.draws, S.rounds)}；同桌三家每局和了 ${pc(S.othersWins, S.rounds)}（染手占 ${pc(S.othersDye, S.othersWins)}，均得 ${Math.round(S.othersPts / Math.max(1, S.othersWins))}，和了巡 ${avg(S.otherTurns)}）`;
 const out = {
-  id: me.id, mode, variant, drawChance: KASUMI.drawChance, pool, games, from, rankSum, first, last, score, othersRankSum, summonedGames, summonRoundSum, summonAt, rankBy, scoreBy, pre, post,
+  id: me.id, mode, variant, help: process.env.KASUMI_HELP ?? '', drawChance: KASUMI.drawChance, pool, games, from, rankSum, first, last, score, othersRankSum, summonedGames, summonRoundSum, summonAt, rankBy, scoreBy, pre, post,
 };
 if (process.env.JSON_OUT) console.log(JSON.stringify(out, (k, v) => (k === 'turns' || k === 'otherTurns' ? [v.reduce((x: number, y: number) => x + y, 0), v.length] : v)));
 else {
