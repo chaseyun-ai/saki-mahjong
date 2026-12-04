@@ -789,6 +789,12 @@
   background: linear-gradient(160deg, var(--c), #0a1226);
 }
 
+/* 有头像图就不要上沿那 3px 的色条：头像大多是抠了背景的透明图，色条从图的透明处透出来，
+   和底下的渐变隔开，看着像一条缝。没有图（只有一个字）的照旧有 */
+:root[data-theme='broadcast'] .seat-frame .portrait:has(> img) {
+  border-top: none;
+}
+
 :root[data-theme='broadcast'] .seat-frame {
   filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.55));
 }
