@@ -1,0 +1,9 @@
+/* 头像框上的眼中火（src/ui/portraitFire.ts）：盖满头像框的一块透明画布。压在头像上面、小标签底下，不挡点击 */
+canvas.pfire {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  pointer-events: none;
+}

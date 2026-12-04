@@ -74,8 +74,8 @@ const OVERRIDES: Record<string, Partial<EyeLook>> = {
   momo: { glint: 'dull', glow: '#9fb6dc' },
   // 姊带丰音：先负
   toyone: { pupil: 'ring', glow: '#c6a4ff', trail: true },
-  // 涅莉·维尔萨拉泽：运势
-  nelly: { pupil: 'ring', glint: 'star', glow: '#ffd36b', trail: true },
+  // 涅莉·维尔萨拉泽：运势。瞳孔是一团会动的白火（eyeFlame.ts），火多大看这一局的运势（nellyFire.ts）
+  nelly: { pupil: 'flame', glint: 'twin', glow: '#d9a8ff', trail: false },
   // 雀明华：风神，垂眼
   myeonghwa: { shape: 'droopy', glow: '#ffd2e2', trail: true },
   // 龙门渊透华：治水

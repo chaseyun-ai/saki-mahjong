@@ -29,7 +29,7 @@ export interface EyeState {
   fire?: number; // 0～1，火烧得多旺：火小了、灭了，平常的瞳孔慢慢露出来
 }
 
-// 眼里的火画在哪一遍：in 在眼眶里（虹膜上面、高光下面）；out 在上眼睑外面（火尖压过睫毛）；free 不裁（眼尾拖的火）
+// 眼里的火画在哪一遍：in 在眼眶里（压在虹膜、高光上面）；out 在上眼睑外面（火尖压过睫毛）；free 不裁（光晕、飘走的小火团、眼尾拖的火）
 export type FlamePass = 'in' | 'out' | 'free';
 export interface FlameEye {
   index: number; // 第几只（0 是画面左边那只）

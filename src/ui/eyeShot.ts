@@ -1,7 +1,9 @@
 import './eyeShot.css';
 import { skinOf } from '../ui3d/looks';
-import { EYE_TIMES, drawEyeShot, drawFace, eyeLayout, eyeStateAt } from './eyeDraw';
+import { EYE_TIMES, type EyeState, drawEyeShot, drawFace, eyeLayout, eyeStateAt } from './eyeDraw';
+import { FLAME_TONES, Flame, eyeShotFlames } from './eyeFlame';
 import { EYE_PORTRAIT, type EyeLook, eyeLookOf } from './eyeLooks';
+import type { FireView } from './nellyFire';
 
 // 能力发动时的睁眼特写：一格斜着的长条，里面是这个人的眼睛，闭着滑进来、猛地睁开、瞳孔一缩、眼尾拖出光。
 // 不是横贯整个画面的横幅；几个人差不多同时发动（一局开始时几个人的能力一起亮）就一人一格叠起来，最多四格。
@@ -16,6 +18,7 @@ export interface EyeSpec {
   name: string;
   color: string;
   word: string; // 能力名
+  fire?: FireView | null; // 瞳孔是火的人（涅莉）这一刻眼里的火：闭着的眼睛睁开那一下点着；没有就是平常的瞳孔
 }
 
 // 一格放多久（秒，含滑进来）、退场多久。后来的人加进来时整组一起等到最后一格放完才走，但最多 MAX_HOLD 秒
@@ -72,6 +75,9 @@ interface Panel {
   size: [number, number];
   start: number;
   image: HTMLImageElement | null; // 素材页换上的图
+  flames: Flame[] | null; // 瞳孔是火的人：两只眼睛各一团
+  fire: FireView | null;
+  lit: boolean; // 这一格的眼睛睁开、火点着了没有
 }
 
 const now = () => performance.now() / 1000;
@@ -83,6 +89,7 @@ export class EyeShots {
   private raf = 0;
   private endAt = 0;
   private leaveAt = 0;
+  private last = 0;
   private readonly onResize = () => this.layout();
 
   constructor(private layer: HTMLElement) {}
@@ -107,9 +114,20 @@ export class EyeShots {
     el.innerHTML = `<div class="es-back"></div><div class="es-frame"><canvas></canvas><video muted playsinline></video></div><div class="es-tag">${esc(spec.name)}</div><div class="es-word"><span>${esc(spec.word)}</span></div>`;
     const canvas = el.querySelector('canvas')!;
     const video = el.querySelector('video')!;
-    const panel: Panel = { spec, look, el, canvas, ctx: canvas.getContext('2d')!, face: null, size: [0, 0], start: now(), image: null };
+    const panel: Panel = { spec, look, el, canvas, ctx: canvas.getContext('2d')!, face: null, size: [0, 0], start: now(), image: null, flames: null, fire: null, lit: false };
     // 素材页换上的睁眼特写：视频直接放，图画进格子里
     const own = skinOf(spec.id, 'eyes');
+    // 涅莉：眼睛是现画的才有火（换上的图、视频照放）
+    const fire = spec.fire;
+    if (!own && look.pupil === 'flame' && fire && fire.level > 0.02) {
+      panel.fire = fire;
+      panel.flames = [0, 1].map((i) => {
+        const f = new Flame({ seed: 17.3 + spec.seat * 4.1 + i * 2.9, reduced: reduced() });
+        f.style = fire.style;
+        f.tone = FLAME_TONES[fire.palette];
+        return f;
+      });
+    }
     if (own?.video) {
       el.classList.add('own-video');
       video.src = own.url;
@@ -128,7 +146,10 @@ export class EyeShots {
     this.panels.push(panel);
     this.endAt = Math.min(Math.max(this.endAt, t + LIFE), first + MAX_HOLD);
     this.layout();
-    if (!this.raf) this.raf = requestAnimationFrame(this.tick);
+    if (!this.raf) {
+      this.last = t;
+      this.raf = requestAnimationFrame(this.tick);
+    }
     return true;
   }
 
@@ -186,7 +207,17 @@ export class EyeShots {
       return;
     }
     const still = reduced();
-    for (const p of this.panels) this.paint(p, still ? EYE_TIMES.settle + 0.4 : t - p.start);
+    const dt = Math.min(0.1, Math.max(0, t - this.last));
+    this.last = t;
+    // 风：一格里两只眼睛的火一起慢慢摆
+    const wind = still ? -0.4 : Math.sin(t * 0.37) * 0.7 + Math.sin(t * 0.91 + 1) * 0.3 - 0.25;
+    for (const p of this.panels) {
+      for (const f of p.flames ?? []) {
+        f.wind = wind;
+        f.update(dt);
+      }
+      this.paint(p, still ? EYE_TIMES.settle + 0.4 : t - p.start);
+    }
     this.raf = requestAnimationFrame(this.tick);
   };
 
@@ -200,6 +231,22 @@ export class EyeShots {
       drawFace(p.face.getContext('2d')!, w, h, p.look, p.spec.id);
     }
     const s = eyeStateAt(t, p.look);
+    if (p.flames && p.fire) {
+      // 闭着的时候没有火；睁开那一下「轰」地点着（减少动态效果时直接是烧着的样子）
+      if (t < EYE_TIMES.open + 0.02) {
+        p.lit = false;
+        for (const f of p.flames) f.set(0, true);
+      } else if (!p.lit) {
+        p.lit = true;
+        const calm = reduced();
+        for (const f of p.flames) {
+          f.set(p.fire.level, calm);
+          if (!calm) f.flare();
+        }
+      }
+      s.flames = eyeShotFlames(p.flames, p.fire.style);
+      s.fire = Math.min(1, p.flames[0].level);
+    }
     p.ctx.setTransform(1, 0, 0, 1, 0, 0);
     p.ctx.clearRect(0, 0, w, h);
     if (p.image) drawOwn(p.ctx, w, h, p.image, s.open, s.flash, p.look.glow);
@@ -249,7 +296,7 @@ export function eyeTemplateUrl(id: string, color: string): string {
     const c = document.createElement('canvas');
     c.width = w;
     c.height = h;
-    drawEyeShot(c.getContext('2d')!, w, h, look, { ...eyeStateAt(EYE_TIMES.settle + 0.4, look), flash: 0, ring: -1 }, face);
+    drawEyeShot(c.getContext('2d')!, w, h, look, { ...eyeStateAt(EYE_TIMES.settle + 0.4, look), flash: 0, ring: -1, ...stillFire(look) }, face);
     url = c.toDataURL('image/webp', 0.9);
     templates.set(id, url);
   }
@@ -302,4 +349,17 @@ export function eyePortraitUrl(id: string, color: string): string {
 
 function esc(s: string): string {
   return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+}
+
+// 不动的一张（素材页的预览、#eyes 上的小图）：瞳孔是火的人（涅莉）画上平常烧着的火，别的人什么都不加
+export const STILL_FIRE: FireView = { level: 0.85, style: 'pupil', palette: 'white' };
+export function stillFire(look: EyeLook): Pick<EyeState, 'flames' | 'fire'> {
+  if (look.pupil !== 'flame') return {};
+  const flames = [0, 1].map((i) => {
+    const f = new Flame({ seed: 5.3 + i * 2.9, reduced: true, tone: FLAME_TONES[STILL_FIRE.palette], style: STILL_FIRE.style });
+    f.set(STILL_FIRE.level, true);
+    f.update(0.05);
+    return f;
+  });
+  return { flames: eyeShotFlames(flames, STILL_FIRE.style), fire: 1 };
 }

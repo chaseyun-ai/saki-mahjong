@@ -1,8 +1,8 @@
 // 涅莉眼中的火：一团现画、会动的火苗。睁眼特写（eyeDraw.ts）、头像框、3D 模型的眼睛都用这一份。
 //
 // 原作（咲-Saki-）里她的瞳孔本身就画成一团白火：底下是圆圆的一团，往上收成一条弯弯的火舌，
-// 火尖窜出虹膜、压过上睫毛；彩图里白芯、粉紫色的边。眼里有没有火，就是她这一局能不能掌控局势
-// （被狮子原爽的蛇神封住感知时，火就灭了）。
+// 火尖窜出虹膜、压过上睫毛；彩图里白芯、粉紫色的边。游戏里火多大照这一局的运势
+// （abilities/nelly.ts 的 nellyFire），能力被封住时火就灭了。
 //
 // 画法照着动画的火：赛璐璐平涂、硬边，三层（外层边色、中层、白芯），不用柔光堆质感；
 // 「灵动」靠形状自己在动：整条火舌跟着风左右摆，一道波纹从下往上爬（火舌舔上去），两边各自抖，
@@ -11,6 +11,8 @@
 //
 // 坐标：传进来的 ctx 已经摆好（像素或者眼睛自己的单位都行），draw(x, y, r, h) 里 (x, y) 是火苗底下那一团的中心
 // （瞳孔的位置），r 是那一团的半径，h 是从中心到火尖的高度。往上是 -y。
+
+import type { FlameHook } from './eyeDraw';
 
 export type FlameStyle = 'pupil' | 'rise' | 'trail';
 export type FlamePalette = 'white' | 'warm' | 'purple';
@@ -326,15 +328,16 @@ export class Flame {
     ctx.restore();
   }
 
-  // 飘走的小团火、火星、烟
+  // 飘走的小团火、火星、烟（外面设了 globalAlpha 的，跟着一起淡）
   private drawAir(ctx: CanvasRenderingContext2D, r: number, h: number): void {
+    const a0 = ctx.globalAlpha;
     for (const w of this.wisps) {
       const p = w.age / w.life;
       const s = r * w.size * (1 - p * 0.8);
       ctx.save();
       ctx.translate(w.x * h, w.y * h);
       ctx.rotate(w.tilt + w.bend * p * 0.6);
-      ctx.globalAlpha = p < 0.7 ? 1 : 1 - (p - 0.7) / 0.3;
+      ctx.globalAlpha = a0 * (p < 0.7 ? 1 : 1 - (p - 0.7) / 0.3);
       ctx.fillStyle = this.tone.rim;
       lick(ctx, s, s * 3.6, w.bend);
       ctx.fill();
@@ -350,7 +353,7 @@ export class Flame {
       ctx.save();
       ctx.translate(w.x * h, w.y * h);
       ctx.rotate(w.tilt + p * 3);
-      ctx.globalAlpha = (1 - p) * (0.75 + 0.25 * Math.sin(w.age * 40));
+      ctx.globalAlpha = a0 * (1 - p) * (0.75 + 0.25 * Math.sin(w.age * 40));
       ctx.fillStyle = this.tone.spark;
       fourStar(ctx, 0, 0, s);
       ctx.fill();
@@ -359,7 +362,7 @@ export class Flame {
     for (const sm of this.smoke) {
       const p = sm.age / sm.life;
       ctx.save();
-      ctx.globalAlpha = 0.55 * (1 - p);
+      ctx.globalAlpha = a0 * 0.55 * (1 - p);
       ctx.strokeStyle = 'rgba(150,145,170,1)';
       ctx.lineWidth = Math.max(0.6, r * 0.22 * (1 - p * 0.5));
       ctx.lineCap = 'round';
@@ -486,4 +489,33 @@ export function drawFlameOnEye(ctx: CanvasRenderingContext2D, f: Flame, box: Eye
   }
   if (f.style === 'trail') drawFlameTrail(ctx, f, (box.x + (outward > 0 ? box.w * 0.92 : box.w * 0.08)) * k, cy - r * 0.6, Math.max(box.w * 1.1 * k, minPx * 1.4), outward, t, f.tone);
   f.draw(ctx, cx, cy, r, h);
+}
+
+// ---------- 睁眼特写里：照虹膜画（eyeDraw.ts 的 EyeState.flames） ----------
+
+// 睁眼特写里窜火别太大（格子装不下）
+const SHOT_SIZE: Record<FlameStyle, number> = { pupil: 1, rise: 1.4, trail: 1 };
+
+// 每只眼睛画三遍：火本身在眼眶里画一遍、睫毛上面再画一遍（火尖压过上睫毛），光晕和飘走的小火团、火星、烟最后画、不裁。
+// flames[0] 是画面左边那只眼睛的火
+export function eyeShotFlames(flames: Flame[], style: FlameStyle): FlameHook {
+  return (ctx, pass, e) => {
+    const f = flames[e.index % flames.length];
+    if (!f?.alive()) return;
+    let [ix] = e.iris;
+    const [, iy, rx, ry] = e.iris;
+    ctx.save();
+    if (pass === 'free' && style === 'trail') drawFlameTrail(ctx, f, e.flick[0] - 0.08, e.flick[1] - 0.16, 1.5, 1, f.time, f.tone);
+    // 翻过来画的那只眼睛：火要正着烧，再翻回来
+    if (e.flip) {
+      ctx.scale(-1, 1);
+      ix = -ix;
+    }
+    const y = iy + ry * 0.08;
+    const r = rx * 0.46;
+    const h = ry * 1.95 * SHOT_SIZE[style];
+    f.draw(ctx, ix, y, r, h, pass === 'free' ? 'glow' : 'body');
+    if (pass === 'free') f.draw(ctx, ix, y, r, h, 'air');
+    ctx.restore();
+  };
 }

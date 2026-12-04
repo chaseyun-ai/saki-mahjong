@@ -653,6 +653,41 @@ export function nellyLuck(g: Game, seat: number): number {
   return stateOf(g, seat).luck ?? 0;
 }
 
+// ---------- 眼中的火（画面用：头像框、睁眼特写、3D 模型的眼睛，火怎么画见 src/ui/eyeFlame.ts） ----------
+// 原作里她的瞳孔画成一团白火：眼里有没有火，就是这一局她能不能掌控局势。照这一局的运势：
+//   零线以下没有火；零线以上一点点是小火，越高越大；
+//   三倍满的局（正红、紫峰的前两手、盲押押了的局、初版押 3 点）是大火（big）；紫峰那一局是紫色的火（purple）；
+//   能力被封住（爽的蛇神这类）火灭掉。盲押、初版没押的局没有火，初版押 1、2 点火小一些。
+// 局与局之间（第一局之前、发牌前）返回 null：画面照上一局的样子留着，不来回灭了又点
+export interface NellyFire {
+  level: number; // 火多大：0 没有，1 平常，大火 1.2 左右
+  big: boolean; // 这一局是三倍满的局
+  purple: boolean; // 紫峰那一局
+}
+
+export const NELLY_FIRE = {
+  low: 0.45, // 刚过零线的小火
+  high: 0.85, // 到红线下面的火
+  big: 1.22, // 三倍满的局
+};
+
+export function nellyFire(g: Game, seat: number): NellyFire | null {
+  if (g.round === 0 || g.phase === 'predeal') return null;
+  const F = NELLY_FIRE;
+  if (g.isSealed(seat)) return { level: 0, big: false, purple: false };
+  const tier = tierOf(g, seat);
+  if (nellyWave(g, seat)) {
+    const st = stateOf(g, seat);
+    const purple = curveOf(g, seat).purple === g.roundWind * 4 + g.roundNumber;
+    if (tier > 0) return { level: F.big, big: true, purple };
+    if (purple && st.boost) return { level: F.high, big: false, purple };
+    const v = st.luck ?? 0;
+    return { level: v > 0.02 ? F.low + (F.high - F.low) * Math.min(1, v / NELLY_WAVE.red) : 0, big: false, purple: false };
+  }
+  if (nellyRemade(g, seat)) return { level: tier > 0 ? F.big : 0, big: tier > 0, purple: false };
+  return { level: tier >= 3 ? F.big : tier === 2 ? F.high : tier === 1 ? (F.low + F.high) / 2 : 0, big: tier >= 3, purple: false };
+}
+
 const planTotal = (g: Game, seat: number) => (nellyRemade(g, seat) ? NELLY_REMAKE.total : NELLY.plan!.total);
 
 // （以前）重做的电脑排法，现在开局盲押（nellyBlindPlan）不用了：一局押 1 点（叠着押只会晚和），坐庄的局先（三倍满庄家 36000），剩下的从最后一局往前排，别人最强的局不排。

@@ -12,7 +12,7 @@ import { takamiHarvestNext, takamiSeeds } from '../abilities/takami';
 import { tornado2d } from './tornado2d';
 import { flapPages } from '../ui3d/flapBoard';
 import { DARK, FLICK, FLICKER } from '../ui3d/lamp';
-import { NELLY_COUNT, NELLY_PACE, NELLY_WAVE, nellyBlocked, nellyCurve, nellyCurveNote, nellyDragged, nellyKnights, nellyMaxReds, nellyPace, nellyPaceTurn, nellyPlanNote, nellyPlannedDealer, nellyPurpleLuck, nellyPurpleSpot, nellyReds, nellySenses, nellySensesTenpai, nellyTailRun, nellyWave } from '../abilities/nelly';
+import { NELLY_COUNT, NELLY_PACE, NELLY_WAVE, type NellyFire, nellyBlocked, nellyCurve, nellyCurveNote, nellyDragged, nellyKnights, nellyMaxReds, nellyPace, nellyPaceTurn, nellyPlanNote, nellyPlannedDealer, nellyPurpleLuck, nellyPurpleSpot, nellyReds, nellySenses, nellySensesTenpai, nellyTailRun, nellyWave } from '../abilities/nelly';
 import { type CurveView, curvePanelSvg, initCurveDrag, knightBreakFx, knightBreakOf, knightSummonFx, knightsHudHtml, slotName } from './nellyWave';
 import { CUTIN, CUTIN_TIME, playAwaiCutIn, preloadAwaiCutIn } from '../ui3d/awaiCutIn';
 import { awaiCornerKan, awaiDomainOn, awaiFields, awaiKanUra, awaiKanUraHit, awaiSourceOn, awaiStars, awaiWaveTiles } from '../abilities/awai';
@@ -124,6 +124,9 @@ import { AbilityTrace, traceLine } from './abilityTrace';
 import { CutinKind, Cutins } from './cutin';
 import { EyeShots, eyePortraitUrl } from './eyeShot';
 import { FaceFx } from './faceFx';
+import { type FireView, fireFlares, fireView } from './nellyFire';
+import { FIRE_MODES, type FireMode, fireTestNote, nellyFireTestBar, nellyFireTestPanelHtml } from './nellyFireTest';
+import { PortraitFire } from './portraitFire';
 import { SkinEditor, canEditSkins, onSkinsChange } from './skins';
 import { AssetImporter } from '../assets/importer';
 import { onCustomAssets } from '../assets/layers';
@@ -313,7 +316,7 @@ export class App {
   }
   // 单人对局的规则、动画开关（matchSetup.ts）；panel 是选人页上开着的设置面板
   private settings: MatchSettings = loadSettings();
-  private panel: 'match' | 'visual' | 'rii' | 'riiTest' | 'sakiTest' | 'slamTest' | 'takamiTest' | null = null;
+  private panel: 'match' | 'visual' | 'rii' | 'riiTest' | 'sakiTest' | 'slamTest' | 'takamiTest' | 'nellyFireTest' | null = null;
   // 这一局是「白水哩 · 姬子测试」窗口开的：番缚的样子用测试那一份，对局里也能换样子、试结算
   private riiTest = false;
   // 页面主人才能换素材：视觉设置里多一行入口
@@ -335,6 +338,8 @@ export class App {
   private faceTimer: number | null = null;
   // 头像框动画（faceFx.ts）：换上的头像自己眨眼。视觉设置里能关
   private faceFx: FaceFx;
+  // 头像框上涅莉眼里的火（portraitFire.ts）。视觉设置里能关
+  private portraitFire: PortraitFire;
   // 2.5D 的切入演出；能力的切入每局每种只放第一次（宝牌聚集这种一局会发动好多次），之后只出小字
   private cutins: Cutins | null = null;
   // 能力发动的睁眼特写（eyeShot.ts），和切入共用一层
@@ -405,11 +410,13 @@ export class App {
   constructor(
     root: HTMLElement,
     private openLab: () => void,
-    // 网址加 #takami（或测试页里写了 <meta name="saki-start" content="takami">）：直接打开收获时期测试的窗口
-    start?: 'takami-test',
+    // 网址加 #takami（或测试页里写了 <meta name="saki-start" content="takami">）：直接打开收获时期测试的窗口；
+    // #nelly-fire（content="nelly-fire"）：涅莉眼中的火测试的窗口
+    start?: 'takami-test' | 'nelly-fire-test',
   ) {
     this.root = root;
     this.faceFx = new FaceFx(root, () => this.settings.faceFx);
+    this.portraitFire = new PortraitFire(root, () => this.settings.nellyFire);
     root.addEventListener('click', (e) => this.onClick(e));
     // 郝慧宇配牌后选番种的滚轮：转到哪一行就选哪个（不重画画面，转起来有动画）
     bindGbWheel(root, (id) => {
@@ -467,6 +474,9 @@ export class App {
     if (start === 'takami-test') {
       this.renderSelect();
       this.openPanel('takamiTest');
+    } else if (start === 'nelly-fire-test') {
+      this.renderSelect();
+      this.openPanel('nellyFireTest');
     } else this.renderTitle();
     // 视觉设置里选的过场动画
     setTransitionStyle(this.settings.xfade);
@@ -501,6 +511,9 @@ export class App {
     this.harvestAwait = null;
     this.takamiBarStop?.();
     this.takamiBarStop = null;
+    this.fireBarStop?.();
+    this.fireBarStop = null;
+    this.fireForce = null;
     this.game = null;
     stopVoices();
     this.cutins?.clear();
@@ -665,6 +678,8 @@ export class App {
     this.root.querySelector('.sel-more-menu')?.insertAdjacentHTML('beforeend', '<button data-ui="awai-cutin-test">大星淡 · 连招特写测试（淡坐对家）</button>');
     // 涉谷尧深的收获时期：电脑替四家打到南三局收场，点「下一局」就演
     this.root.querySelector('.sel-more-menu')?.insertAdjacentHTML('beforeend', '<button data-ui="takami-test">涉谷尧深 · 收获时期测试</button>');
+    // 涅莉眼中的火：她坐自己或对家，牌桌左边一块直接换运势低、正红、紫峰、封印看
+    this.root.querySelector('.sel-more-menu')?.insertAdjacentHTML('beforeend', '<button data-ui="nelly-fire-test">涅莉 · 眼中的火测试</button>');
     this.fitDesc();
     // 能换素材的人（页面主人）在视觉设置里多一行“角色素材”
     void canEditSkins().then((ok) => {
@@ -740,7 +755,7 @@ export class App {
   }
 
   // 右上角的两个设置面板
-  private openPanel(kind: 'match' | 'visual' | 'rii' | 'riiTest' | 'sakiTest' | 'slamTest' | 'takamiTest'): void {
+  private openPanel(kind: 'match' | 'visual' | 'rii' | 'riiTest' | 'sakiTest' | 'slamTest' | 'takamiTest' | 'nellyFireTest'): void {
     this.root.querySelector('details.sel-more[open]')?.removeAttribute('open');
     // 从声音那页换过来：先把声音面板关了
     if (soundPanelOpen()) closeSoundPanel();
@@ -789,7 +804,9 @@ export class App {
                   ? slamTestPanelHtml(this.settings)
                   : this.panel === 'takamiTest'
                     ? takamiTestPanelHtml(this.settings.takamiHarvest)
-                    : '';
+                    : this.panel === 'nellyFireTest'
+                      ? nellyFireTestPanelHtml()
+                      : '';
     const panel = slot.querySelector<HTMLElement>('.set-panel');
     if (panel) panel.scrollTop = top;
     if (key) slot.querySelector<HTMLElement>(key)?.focus();
@@ -968,6 +985,24 @@ export class App {
   // 收获时期测试开着：牌桌上方那一条的收尾
   private takamiBarStop: (() => void) | null = null;
 
+  // 「涅莉 · 眼中的火测试」：她坐 rel 那一家（0 自己、2 对家），别家坐三位没有能力的人。坐对家时挂机看（点「挂机中」可以接管）。
+  // 牌桌左边一块直接换这一局的火（nellyFireTest.ts）
+  private startNellyFireTest(rel: number): void {
+    this.pendingFireTest = rel;
+    if (rel === 0) this.startGame('nelly', undefined, undefined, { opponents: SEA_TEST_OPPONENTS });
+    else {
+      const others = [...SEA_TEST_OPPONENTS];
+      const me = others.shift()!;
+      others.splice(rel - 1, 0, 'nelly');
+      this.startGame(me, undefined, undefined, { opponents: others, auto: true });
+    }
+  }
+
+  private pendingFireTest: number | null = null;
+  private fireBarStop: (() => void) | null = null;
+  // 测试场景里直接指定的火（不看牌局）；平时是 null
+  private fireForce: NellyFire | null = null;
+
   // 试玩姬子的配牌特效：自己是姬子，每一局（东南两场、0–9 本场）都当作哩拿到了钥匙（broken：破碎的钥匙），开局就是那一局
   private startHimekoDemo(broken = false): void {
     const mine = CHARACTERS.find((c) => c.id === 'himeko')!;
@@ -1046,6 +1081,38 @@ export class App {
           this.startTakamiTest(takamiRel);
         }),
       );
+    this.fireBarStop?.();
+    this.fireBarStop = null;
+    this.fireForce = null;
+    const fireRel = this.pendingFireTest;
+    this.pendingFireTest = null;
+    if (fireRel !== null) {
+      const seat = (this.me + fireRel) % 4;
+      let mode: FireMode = 'game';
+      this.fireBarStop = nellyFireTestBar({
+        rel: fireRel,
+        mode: () => mode,
+        pick: (m) => {
+          mode = m;
+          this.fireForce = FIRE_MODES.find((x) => x.v === m)?.raw ?? null;
+          if (this.game) this.render();
+        },
+        flare: () => {
+          this.portraitFire.flare(String(seat));
+          this.table3d?.flareEyeFire(seat);
+        },
+        shot: () => {
+          const c = this.chars[seat];
+          if (c) this.eyeShots?.show({ seat, pos: POS[seat], id: c.id, name: c.name, color: c.color, word: '运势', fire: this.fireViewOf(seat) });
+        },
+        again: () =>
+          transition(() => {
+            this.teardown();
+            this.startNellyFireTest(fireRel);
+          }),
+        note: () => (this.game ? fireTestNote(this.game, seat, seat === this.me, this.fireForce) : ''),
+      });
+    }
     this.quietTable = this.pendingQuiet;
     this.pendingQuiet = false;
     this.quietSelf = false;
@@ -1902,6 +1969,14 @@ export class App {
         if (this.speak(w.seat, { kind: 'win', tsumo: w.from === null }, { polite: true, delay: i * WIN_VOICE_GAP })) voiced = true;
       });
       if (e.result.wins.length) playWin(voiced ? VOICED_CUE : 1);
+      // 涅莉在押中的那一局（正红）和了：眼里的火猛地往上一窜（头像框、3D 模型）
+      if (!this.vision) {
+        for (const w of e.result.wins) {
+          if (this.fireViewOf(w.seat) === undefined || !fireFlares(this.game!, w.seat, this.fireForce)) continue;
+          this.portraitFire.flare(String(w.seat));
+          this.table3d?.flareEyeFire(w.seat);
+        }
+      }
       // 弘世堇荣和了瞄准的那家：一支箭从她飞到那家的靶子上（演算里的不放）
       if (!this.vision) {
         const g = this.game!;
@@ -3484,7 +3559,14 @@ export class App {
   private eyeShot(seat: number, word: string): boolean {
     const c = this.chars[seat];
     if (!this.settings.eyeShot || !this.eyeShots || !c) return false;
-    return this.eyeShots.show({ seat, pos: POS[seat], id: c.id, name: c.name, color: c.color, word });
+    return this.eyeShots.show({ seat, pos: POS[seat], id: c.id, name: c.name, color: c.color, word, fire: this.fireViewOf(seat) });
+  }
+
+  // 涅莉眼里的火（nellyFire.ts）：这个座位这一刻的火。设置里关了、这个座位不是涅莉是 undefined，局与局之间是 null
+  private fireViewOf(s: number): FireView | null | undefined {
+    const g = this.game;
+    if (!g || !this.settings.nellyFire) return undefined;
+    return fireView(g, s, s === this.me, this.fireForce);
   }
 
   private cutin(seat: number, word: string, kind: CutinKind): boolean {
@@ -3624,8 +3706,8 @@ export class App {
     }
     if (el.dataset.ui === 'match-reset') {
       // 只换规则和对手；透华的常态 / 治水、咲的标准 / 加强、动画开关是别处的设置，留着
-      const { chisui, sakiStrong, awaiClassic, nellyClassic, nellyBlind, nellyFixed, drawPath, vary, discardFx, riichiFx, pondFx, spotlight, winZoom, awaiCutIn, takamiHarvest, eyeShot, faceFx, layout, hand, topHand, topTilt, topAlpha, slam, slamOrder, slamStyle, xfade, venue, skillAlpha, skillHide } = this.settings;
-      this.settings = { ...DEFAULT_SETTINGS, opponents: [...DEFAULT_SETTINGS.opponents], chisui, sakiStrong, awaiClassic, nellyClassic, nellyBlind, nellyFixed, drawPath, vary, discardFx, riichiFx, pondFx, spotlight, winZoom, awaiCutIn, takamiHarvest, eyeShot, faceFx, layout, hand, topHand, topTilt, topAlpha, slam, slamOrder, slamStyle, xfade, venue, skillAlpha, skillHide };
+      const { chisui, sakiStrong, awaiClassic, nellyClassic, nellyBlind, nellyFixed, drawPath, vary, discardFx, riichiFx, pondFx, spotlight, winZoom, awaiCutIn, takamiHarvest, eyeShot, faceFx, nellyFire, layout, hand, topHand, topTilt, topAlpha, slam, slamOrder, slamStyle, xfade, venue, skillAlpha, skillHide } = this.settings;
+      this.settings = { ...DEFAULT_SETTINGS, opponents: [...DEFAULT_SETTINGS.opponents], chisui, sakiStrong, awaiClassic, nellyClassic, nellyBlind, nellyFixed, drawPath, vary, discardFx, riichiFx, pondFx, spotlight, winZoom, awaiCutIn, takamiHarvest, eyeShot, faceFx, nellyFire, layout, hand, topHand, topTilt, topAlpha, slam, slamOrder, slamStyle, xfade, venue, skillAlpha, skillHide };
       saveSettings(this.settings);
       this.renderPanel();
       return;
@@ -3719,6 +3801,15 @@ export class App {
     }
     if (el.dataset.ui === 'takami-test') {
       this.openPanel('takamiTest');
+      return;
+    }
+    if (el.dataset.ui === 'nelly-fire-test') {
+      this.openPanel('nellyFireTest');
+      return;
+    }
+    if (el.dataset.ui === 'nelly-fire-go') {
+      this.panel = null;
+      this.startNellyFireTest(Number(el.dataset.v ?? 0));
       return;
     }
     if (el.dataset.ui === 'takami-test-go') {
@@ -4302,6 +4393,7 @@ export class App {
       ghostPick: this.darkView(),
       coverSeats: new Set([1, 2, 3].map((k) => (this.me + k) % 4).filter((s) => this.chars[s]?.id === 'megan' && meganDark(g, s) && !g.stealthed(s, this.me))),
       riiBind: this.chars[this.me]?.id === 'rii' && !this.vision ? riiBind(g, this.me) : null,
+      eyeFire: [0, 1, 2, 3].map((s) => this.fireViewOf(s)),
     });
     hud.parentElement?.classList.toggle('sketch', this.sketchShown());
   }
@@ -4382,7 +4474,7 @@ export class App {
     const src = power || powered ? powerPortraitUrl(c.id) || eyePortraitUrl(c.id, c.color) : portraitUrl(c.id, this.faceOf(s));
     return `
       <div class="seat-frame ${POS[s]} ${active} ${g.seesRiichi(s, this.me) ? 'riichi' : ''}${power ? ' power' : ''}" data-seat="${s}" style="--c:${c.color}">
-        <div class="portrait"><span class="face">${c.name.slice(-1)}</span><img src="${src}" alt="" onerror="this.remove()" />${this.faceFx.html(String(s), c.id, src)}${this.waterHtml(s)}${this.tokiEnergyHtml(s)}${this.sumireMark(s)}${this.badgeHtml(s)}${this.bulbHtml(s)}${this.fjHtml(s)}${this.mgHtml(s)}${this.distHtml(s)}${this.mirrorHtml(s)}${this.lensMark(s)}${this.lensHang(s)}${this.riiLockHtml(s, 'seat')}</div>
+        <div class="portrait"><span class="face">${c.name.slice(-1)}</span><img src="${src}" alt="" onerror="this.remove()" />${this.faceFx.html(String(s), c.id, src)}${this.portraitFire.html(String(s), c.id, src, this.fireViewOf(s))}${this.waterHtml(s)}${this.tokiEnergyHtml(s)}${this.sumireMark(s)}${this.badgeHtml(s)}${this.bulbHtml(s)}${this.fjHtml(s)}${this.mgHtml(s)}${this.distHtml(s)}${this.mirrorHtml(s)}${this.lensMark(s)}${this.lensHang(s)}${this.riiLockHtml(s, 'seat')}</div>
         ${this.towerHtml(s)}
         <div class="seat-info">${c.name}</div>${this.teamPlateHtml(s)}${s === this.me ? this.bladeBarHtml() : ''}
       </div>`;
