@@ -1,40 +1,93 @@
-# 超能力麻将 · 天才麻将少女同人网页麻将
+<div align="center">
 
-把《天才麻将少女》（咲-Saki-）里各位角色的超能力做进立直麻将：宫永咲的岭上开花、大星淡的双立直和星空、天江衣的海底捞月、宫永照的连续和了……打开网页就能玩，不用下载、不用注册，电脑和手机的浏览器都行。
+# 超能力麻将
 
-**▶ 在线试玩：https://chaseyun-ai.github.io/saki-mahjong/**
+**《天才麻将少女》（咲-Saki-）同人网页麻将**
 
-[![在线试玩](https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%E8%AF%95%E7%8E%A9-GitHub%20Pages-e2667a?style=flat-square)](https://chaseyun-ai.github.io/saki-mahjong/)
-[![最新版本](https://img.shields.io/github/v/release/chaseyun-ai/saki-mahjong?style=flat-square&label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC)](https://github.com/chaseyun-ai/saki-mahjong/releases)
-![TypeScript](https://img.shields.io/badge/TypeScript-Three.js-3178c6?style=flat-square)
+把原作里的超能力做进立直麻将。打开网页就能玩，不用下载、不用注册，电脑和手机都行。
 
-[English](#english) · [日本語](#日本語)
+<a href="https://chaseyun-ai.github.io/saki-mahjong/"><img alt="▶ 在线试玩" src="https://img.shields.io/badge/-%E2%96%B6%20%E5%9C%A8%E7%BA%BF%E8%AF%95%E7%8E%A9-e2667a?style=for-the-badge"></a>
 
-![大星淡双立直以后，牌桌变成星空](docs/screenshots/table-25d-stars.jpg)
+[![最新版本](https://img.shields.io/github/v/release/chaseyun-ai/saki-mahjong?style=flat-square&label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&color=f0a830)](https://github.com/chaseyun-ai/saki-mahjong/releases)
+![角色 65 位](https://img.shields.io/badge/%E8%A7%92%E8%89%B2-65%20%E4%BD%8D-5b8def?style=flat-square)
+![有能力 49 位](https://img.shields.io/badge/%E6%9C%89%E8%83%BD%E5%8A%9B-49%20%E4%BD%8D-9b6bff?style=flat-square)
+![免费 非商业同人](https://img.shields.io/badge/%E5%85%8D%E8%B4%B9-%E9%9D%9E%E5%95%86%E4%B8%9A%E5%90%8C%E4%BA%BA-3aa676?style=flat-square)
+
+[怎么玩](#怎么玩) · [截图](#截图) · [角色一览](#角色一览) · [本地运行](#本地运行) · [English](#english) · [日本語](#日本語)
+
+<img src="docs/screenshots/hero-3d-stars.jpg" alt="3D 牌桌：大星淡双立直以后，桌面变成星空" width="100%">
+
+<sub>3D 视角：大星淡双立直，整张桌面变成星空</sub>
+
+</div>
+
+## 这是什么
+
+一个免费的同人麻将游戏。规则是标准的立直麻将（对标雀魂），不同的是每位角色都带着原作里的能力上桌：
+
+- **宫永咲** 开杠，岭上那张就是和了牌
+- **大星淡** 双立直，桌面变成星空，转角暗杠、杠里自摸
+- **天江衣** 一路打到海底，把最后一张牌从夜里的海里捞上来
+- **宫永照** 越和越大，连续和了停不下来
+
+能力是真的在动牌（只换还没亮出来的牌，不凭空造牌），也会互相克制：照魔镜能看穿别人的能力，佛灭能让一整局的能力失效。
+
+## 怎么玩
+
+1. 打开 **[在线试玩](https://chaseyun-ai.github.io/saki-mahjong/)**
+2. 在部室的白板上选一种玩法：
+
+   | 玩法 | 怎么打 |
+   | --- | --- |
+   | **个人对局** | 选一位角色，和三个电脑打 |
+   | **团体赛** | 四队蛇形选人，先锋到大将五人接力，点数一路传下去 |
+   | **全国大赛** | 选一所学校，东西两区一路打到总决赛；另有个人赛 |
+
+3. 点照片选人，右边报名表上写着她的能力，按「出场」开局
+4. 能力大多自己发动；要自己挑时机的（比如福路美穗子睁右眼、石户霞请神），牌桌上会出现按钮
+
+几个顺手的地方：
+
+- 不想打了就点牌桌右边的「挂机」，电脑替你打，再点一下接回来
+- 右边四个小开关：**理**（自动理牌）、**和**（自动和牌）、**鸣**（不吃碰杠）、**切**（自动摸切）
+- 选人页右上角「设置」里能改局数、起始点数、赤宝牌、对手，也能换视角（2.5D / 3D / 2D）、界面皮肤和音量
+- 每局结算下面有一栏「能力痕迹」，写着这一局牌山被谁的能力动过
+
+> 网页版只在发新版本时更新（版本号看上面的徽章），所以会比仓库里的代码旧一些。想玩最新的，照[本地运行](#本地运行)自己跑起来。
 
 ## 截图
 
-| 麻将部部室（主页） | 选人：按学校、先锋到大将排好 |
-| --- | --- |
-| ![主页](docs/screenshots/home.jpg) | ![选人页](docs/screenshots/select.jpg) |
-| **3D 视角：人物坐在桌边（实验中）** | **2D 平面牌桌：最省电** |
-| ![3D 牌桌](docs/screenshots/table-3d.jpg) | ![2D 牌桌](docs/screenshots/table-2d.jpg) |
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/home.jpg" alt="主页"><br><b>主页</b>：麻将部部室，白板上选玩法；窗外跟着时间变白天、黄昏、夜里</td>
+    <td width="50%"><img src="docs/screenshots/select.jpg" alt="选人页"><br><b>选人</b>：13 所学校按原作出场顺序，先锋到大将排好</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/table-25d-clocks.jpg" alt="2.5D 牌桌"><br><b>2.5D 牌桌（默认）</b>：大星淡的「时间迟滞」，另外三家面前各停着一面表</td>
+    <td><img src="docs/screenshots/table-2d-cutin.jpg" alt="2D 牌桌"><br><b>2D 牌桌（最省电）</b>：能力发动时切进来的睁眼特写</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/takami-harvest.jpg" alt="收获时期"><br><b>涉谷尧深「收获时期」</b>：每局第一张打出的牌被种下，最后一局结成一串，全部回到她手里</td>
+    <td><img src="docs/screenshots/koromo-riichi.jpg" alt="天江衣立直"><br><b>天江衣</b>：立直切入，牌桌上涨起夜里的海</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/table-3d.jpg" alt="3D 牌桌"><br><b>3D 牌桌（实验中）</b>：人物坐在桌边，伸手摸牌打牌</td>
+    <td><img src="docs/screenshots/result-trace.jpg" alt="结算"><br><b>结算</b>：役种、番符、点数，最下面是这一局的能力痕迹</td>
+  </tr>
+</table>
 
 ## 能玩什么
 
-- **三种玩法**：个人对局（选一位，和三个电脑打）、团体赛（四队蛇形选人，先锋到大将五人接力）、全国大赛（选一所学校，东西两区打到总决赛，另有个人赛）
-- **65 位角色、13 所学校，其中 49 位有超能力**。能力只交换还没公开的牌，不凭空造牌；谁先动、谁说了算有一套固定的顺序，所以能力之间会互相克制，比如照魔镜看穿别人、霍亚乌封印能力、佛灭让整场能力失效
-- **规则对标雀魂**：标准役种和役满、番符计分、途中流局。局数、起始点数、赤宝牌、食断、番缚、击飞都能在对局设置里改
-- **三种视角**：2.5D（默认）、3D（人物坐在桌边，实验中）、2D 平面；8 套界面皮肤，另有自动麻将机、原木、深夜、翻牌屏等几种牌桌风格
-- **能力演出**：岭上开花的旋风和百合花瓣、淡的星空和巨引力源、衣的夜海和月亮、照的龙卷风自摸、哩的锁链和钥匙……全部是程序画出来的，不用原作图片
-- **会用能力的电脑**：电脑对手照原作的打法用自己的能力，浩子会针对别人的能力打断，洋榎读得出铳牌
-- **能力痕迹**：每局结算时告诉你，这一局牌山被谁的能力动过
-- **声音**：音效、背景音乐、角色语音的格子都有，语音和音乐可以放自己的文件
-- **素材导入**：头像、立绘、3D 模型（VRM）、语音、音乐都能换成自己的，拖进来自动认出是谁的哪一格（见下面）
+- 🀄 **规则对标雀魂**：标准役种和役满、番符计分、途中流局。局数、起始点数、赤宝牌、食断、番缚、击飞都能改
+- ✨ **65 位角色，49 位有能力**：13 所学校，每校先锋到大将五人。电脑对手照原作的打法用能力，也会想办法打断你的
+- 🎬 **能力演出**：岭上开花的旋风和百合花瓣、淡的星空、衣的夜海和月亮、照的龙卷风自摸……全是程序画的，不用原作图片
+- 👀 **三种视角**：2.5D（默认）、3D（人物坐在桌边，实验中）、2D 平面；8 套界面皮肤，另有自动麻将机、原木、沙滩、草甸、深夜等牌桌风格
+- 🔊 **声音**：音效和提示音都有；背景音乐、角色语音的格子可以放自己的文件
+- 🖼️ **换素材**：头像、立绘、3D 模型、语音、音乐都能换成自己的，拖进来自动认出是谁的哪一格（见[素材导入](#素材导入)）
 
 ## 角色一览
 
-按原作比赛的出场顺序排，和游戏里的选人页一样。「」里是能力名，没写的是没有能力的角色。
+按原作比赛的出场顺序排，和游戏里的选人页一样。名字下面是能力，没写的是没有能力的角色。
 
 | 学校 | 先锋 | 次锋 | 中坚 | 副将 | 大将 |
 | --- | --- | --- | --- | --- | --- |
@@ -52,11 +105,11 @@
 | 临海（东东京） | 辻垣内智叶<br><sub>居合</sub> | 郝慧宇<br><sub>国标</sub> | 雀明华<br><sub>风神</sub> | 梅根·达文<br><sub>决斗</sub> | 涅莉·薇萨拉兹<br><sub>运势·七姐妹</sub> |
 | 有珠山（北海道） | 本内成香 | 桧森誓子 | 岩馆摇杏 | 真屋由晖子<br><sub>左手</sub> | 狮子原爽<br><sub>五色云·神威</sub> |
 
-每位角色的能力具体怎么算、电脑怎么打、特效长什么样，写在 [角色能力和演出详解](docs/abilities.md)。
+每个能力具体怎么算、电脑怎么打、特效长什么样，写在 [角色能力和演出详解](docs/abilities.md)。
 
 ## 本地运行
 
-需要 [Node.js](https://nodejs.org/) 20 或更新的版本。
+想玩最新的代码，或者想改着玩：需要 [Node.js](https://nodejs.org/) 20 或更新的版本。
 
 ```bash
 git clone https://github.com/chaseyun-ai/saki-mahjong.git
@@ -65,36 +118,37 @@ npm install
 npm run dev      # 打开终端里显示的地址
 ```
 
-其他常用命令：
+| 命令 | 做什么 |
+| --- | --- |
+| `npm run dev` | 开本地网页，改了代码马上看到 |
+| `npm run assets` | 直接打开素材导入页（Windows 上双击 `素材导入.bat` 也一样） |
+| `npm test` | 跑规则和整场模拟测试 |
+| `npm run build` | 类型检查，再打包到 `dist/` |
 
-```bash
-npm run assets   # 打开素材导入页（Windows 上双击「素材导入.bat」也一样）
-npm test         # 规则和整场模拟测试
-npm run build    # 类型检查 + 打包到 dist/
-```
-
-背景音乐不在仓库里（授权不允许单独再分发曲子文件），所以自己跑起来没有音乐，别的都一样。平衡测试脚本、代码结构、能力系统怎么接，见 [开发说明](docs/development.md)。
+背景音乐不在仓库里（授权不允许把曲子文件单独再分发），所以自己跑起来没有音乐，别的都一样。代码结构、能力系统怎么接、平衡测试脚本，见 [开发说明](docs/development.md)。
 
 ## 素材导入
 
-想把头像、切入图、技能动画、3D 模型、手模、语音、提示音、背景音乐换成自己的，不用改代码，也不用手动改文件名。不打开这一页，游戏就照原样。
+想把头像、切入图、3D 模型、语音、音乐换成自己的，不用改代码：
 
-- **怎么打开**：点主页左边的拉门；或者设置 → 视觉 → 素材 →「素材导入」；或者在网址后面加 `#assets`；本地开发时双击 `素材导入.bat`（或 `npm run assets`）
-- **先看要什么**：页面上方列出九类素材各用在哪、要几个、什么规格（比如头像每人 3 张、竖图 3:4；背景音乐 5 首），已经换了几个；还能下载一张完整清单（表格），每一格写着建议的文件名。往下按角色逐格看现在用的是什么，点「放进来」或者把文件拖到格子上就换上
-- **放图前先裁**：图放进格子时弹出裁剪框，按这一格的比例框（头像 3:4、睁眼特写 16:5……），拖着挪、拉角改大小、滚轮缩放，图歪了、横了可以左右转 90° 或者拉条微调角度摆正，右边看游戏里大概的样子；不想裁也可以原图放进去。换上的图、对照表里的图也能再裁
-- **头像眨眼**：换上的头像点格子上的「做眨眼」，把两个框挪到两只眼睛上，右边马上看到眨眼的样子，确认后牌桌四角的头像框里这张头像隔几秒眨一下（设置里「头像眨眼」能关）。头像换了要重做一次；没做过的头像不动
-- **睁眼特写用头像图**：素材导入页的「睁眼特写」格子、睁眼特写预览页（网址加 `#eyes`）每个人下面都有「导入头像图」：选一张头像图（或者直接用这个人现有的头像、立绘），框住两只眼睛就换上；还可以顺便把这张图裁一张当头像
-- **拖进来就行**：单个文件、整个文件夹、zip 都可以。照文件名和文件夹名认出是谁的哪一格，中文名、日文名、单名、罗马字都认（比如 `大星淡/立直.wav` 是大星淡的立直语音，`涅莉.vrm` 是涅莉的 3D 模型）。导入前先列一张对照表，认错的可以在下拉框里改
-- **存在哪里**：存在自己的浏览器里（发布的网页版也能用，只影响自己，一个开关就能换回原版）；本地开发时还可以直接写进项目的 `public/custom/`，提交以后所有人都有
-- **素材包**：导出成一个 zip，换电脑、换浏览器时导回去就全部还原
+1. 打开素材导入页：点主页左边的拉门，或者在网址后面加 `#assets`
+2. 把文件、文件夹或 zip 拖进去。照文件名认出是谁的哪一格（中文名、日文名、罗马字都认，比如 `大星淡/立直.wav`），导入前先给你看一张对照表，认错的能改
+3. 图片放进格子前会弹出裁剪框，按这一格的比例框好；头像还能顺手做眨眼
 
-细节见 [开发说明 · 素材导入](docs/development.md#素材导入)。
+换上的素材存在自己的浏览器里，只影响自己，一个开关就能换回原版；也能导出成素材包，换电脑时导回去。本地开发时还可以直接写进项目的 `public/custom/`，提交以后所有人都有。细节见 [开发说明 · 素材导入](docs/development.md#素材导入)。
 
-## 发布
+## 发布网页版
 
-网页版发在 GitHub Pages，只有推版本标签（`v0.2` 这样）时才更新，并自动建一个 Release；平时推 `main` 不会改动网页。具体做法见 [开发说明 · 发布网页版](docs/development.md#发布网页版)。
+网页版放在 GitHub Pages 上，**只在推版本标签时更新**，平时推 `main` 不会改动网页：
 
-## 致谢和素材来源
+```bash
+git tag v0.2
+git push origin v0.2
+```
+
+推上去以后 GitHub Actions 会自动打包、发布到 Pages，再给这个版本建一个 Release。具体设置见 [开发说明 · 发布网页版](docs/development.md#发布网页版)。
+
+## 致谢
 
 - 3D 人物：[VRoid 官方的 CC0 示例模型](https://opengameart.org/content/vroid-studio-cc0-models)改色，选人页的立绘也是用这些模型渲染的
 - 牌面字体：[霞鹜文楷 TC](https://github.com/lxgw/LxgwWenkaiTC)（SIL Open Font License 1.1）
@@ -103,22 +157,22 @@ npm run build    # 类型检查 + 打包到 dist/
 
 ## 免责声明
 
-本项目是《天才麻将少女》（咲-Saki-，原作：小林立）的粉丝同人作品，免费、非商业，与原作者、出版社、动画制作方都没有关系，也没有得到官方授权。角色名称和设定的相关权利归原权利人所有。游戏里没有使用原作的图片和音频。如果权利人认为有不妥的地方，请开一个 [Issue](https://github.com/chaseyun-ai/saki-mahjong/issues) 联系，会尽快处理。
+本项目是《天才麻将少女》（咲-Saki-，原作：小林立）的粉丝同人作品，免费、非商业，和原作者、出版社、动画制作方都没有关系，也没有得到官方授权。角色名称和设定的权利归原权利人所有，游戏里没有用原作的图片和音频。权利人如果觉得有不妥的地方，请开一个 [Issue](https://github.com/chaseyun-ai/saki-mahjong/issues) 联系，会尽快处理。
 
 ---
 
 ## English
 
-**Saki Superpower Mahjong** is a free, fan-made riichi mahjong game you play in the browser, based on *Saki* (咲-Saki-). Pick one of 65 characters from 13 schools, 49 of them with their own superpower: Saki's rinshan kaihou, Awai's double riichi and starry sky, Koromo's haitei raoyue, Teru's consecutive wins, and more. It has single matches, team battles and a national tournament mode, with 2.5D, 3D and 2D tables. The interface is in Chinese.
+**Saki Superpower Mahjong** is a free, fan-made riichi mahjong game you play in the browser, based on *Saki* (咲-Saki-). Pick one of 65 characters from 13 schools, 49 of them with their own superpower: Saki's rinshan kaihou, Awai's double riichi and starry sky, Koromo's haitei raoyue, Teru's consecutive wins, and more. Play single matches, team battles or a national tournament, on a 2.5D, 3D or 2D table. The interface is in Chinese.
 
-**Play now: https://chaseyun-ai.github.io/saki-mahjong/**
+**▶ Play now: https://chaseyun-ai.github.io/saki-mahjong/**
 
-Run locally with `npm install && npm run dev` (Node.js 20+). This is an unofficial fan project, not affiliated with the original author, publisher or anime studios.
+Run it locally with `npm install && npm run dev` (Node.js 20+). This is an unofficial fan project, not affiliated with the original author, publisher or anime studios.
 
 ## 日本語
 
 **超能力麻将**は、『咲-Saki-』のキャラクターの能力を再現した、非公式・非営利のファンメイドのブラウザ麻雀です。13 校 65 人（能力持ちは 49 人）から選べて、宮永咲の嶺上開花、大星淡のダブルリーチと星空、天江衣の海底撈月、宮永照の連続和了などを再現しています。個人戦・団体戦・全国大会モード、2.5D / 3D / 2D の卓があります。ダウンロード不要でブラウザからすぐ遊べます（UI は中国語です）。
 
-**プレイ：https://chaseyun-ai.github.io/saki-mahjong/**
+**▶ プレイ：https://chaseyun-ai.github.io/saki-mahjong/**
 
 原作者・出版社・アニメ制作会社とは関係のない、非公式のファン作品です。
