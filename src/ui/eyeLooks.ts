@@ -6,8 +6,9 @@ import { LOOKS } from '../ui3d/looks';
 // 瞳色、发色默认取 3D 模型染色用的那一份（looks.ts 的 LOOKS），这里只写和默认不一样的。
 // 对着动画截图核过颜色的几个人（咲、照、衣、淡、和、优希）瞳色、发色直接写动画里的。
 
-// 瞳孔：round 圆、slit 竖瞳、ring 瞳孔外一圈光环、star 星形、reticle 准星、spiral 漩涡、none 没有瞳孔（被神附身那种空洞的眼）
-export type Pupil = 'round' | 'slit' | 'ring' | 'star' | 'reticle' | 'spiral' | 'none';
+// 瞳孔：round 圆、slit 竖瞳、ring 瞳孔外一圈光环、star 星形、reticle 准星、spiral 漩涡、none 没有瞳孔（被神附身那种空洞的眼）、
+// flame 瞳孔是一团火（涅莉，火见 eyeFlame.ts）
+export type Pupil = 'round' | 'slit' | 'ring' | 'star' | 'reticle' | 'spiral' | 'none' | 'flame';
 // 高光：twin 一大一小、single 一个大的、star 四角星、moon 月牙、sparkle 大高光加小星星、flower 小花、dull 暗淡的小点、none 没有
 export type Glint = 'twin' | 'single' | 'star' | 'moon' | 'sparkle' | 'flower' | 'dull' | 'none';
 // 眼型：round 圆眼、sharp 吊眼（眼尾上挑）、droopy 垂眼、narrow 细长

@@ -25,7 +25,20 @@ export interface EyeState {
   trail: number; // 0～1，眼尾光尾的长度
   shine: number; // 眼镜反光扫过去的位置，0～1（-1 不画）
   time: number; // 秒，光尾抖动用
+  flames?: FlameHook; // 瞳孔是火的人（涅莉）：每只眼睛画几遍火，见 eyeFlame.ts
+  fire?: number; // 0～1，火烧得多旺：火小了、灭了，平常的瞳孔慢慢露出来
 }
+
+// 眼里的火画在哪一遍：in 在眼眶里（虹膜上面、高光下面）；out 在上眼睑外面（火尖压过睫毛）；free 不裁（眼尾拖的火）
+export type FlamePass = 'in' | 'out' | 'free';
+export interface FlameEye {
+  index: number; // 第几只（0 是画面左边那只）
+  flip: boolean; // 这只眼睛是左右翻过来画的（坐标已经翻过来了，要画回正的自己再翻一次）
+  iris: [number, number, number, number]; // 虹膜中心 x、y，半径 rx、ry（眼睛自己的单位）
+  flick: [number, number]; // 眼尾
+  open: number;
+}
+export type FlameHook = (ctx: CanvasRenderingContext2D, pass: FlamePass, eye: FlameEye) => void;
 
 // ---------- 颜色 ----------
 
@@ -287,6 +300,16 @@ function drawIris(ctx: CanvasRenderingContext2D, look: EyeLook, f: Form, s: EyeS
     case 'none':
       // 没有瞳孔（神附身、出神）：只是一片淡淡的瞳色，高光照画
       break;
+    case 'flame': {
+      // 瞳孔是一团火（涅莉）：火由 EyeState.flames 画在上面；火小了、灭了，平常的瞳孔慢慢露出来
+      const lit = s.flames ? clamp01((s.fire ?? 1) * 2.2) : 0;
+      if (lit < 1) {
+        ctx.globalAlpha = 1 - lit;
+        pupil(0.52, 0.5);
+        ctx.globalAlpha = 1;
+      }
+      break;
+    }
   }
   ctx.restore();
   // 粗黑边
@@ -406,7 +429,7 @@ function lashShape(up: Curve, flick: P, open: number): P[] {
 // 勾线的颜色：深褐，带一点发色
 const inkOf = (look: EyeLook): string => mix('#3a2226', look.hair, 0.22);
 
-function drawEye(ctx: CanvasRenderingContext2D, look: EyeLook, s: EyeState, o: EyeOpts): void {
+function drawEye(ctx: CanvasRenderingContext2D, look: EyeLook, s: EyeState, o: EyeOpts, index = 0): void {
   const f = FORMS[look.shape];
   const open = o.open;
   const up = lerpCurve(f.lower, f.upper, open);
@@ -415,6 +438,7 @@ function drawEye(ctx: CanvasRenderingContext2D, look: EyeLook, s: EyeState, o: E
   ctx.scale(o.flip ? -o.u : o.u, o.u);
   const lash = mix('#1b1220', look.hair, 0.12);
   const ink = inkOf(look);
+  const fire: FlameEye = { index, flip: o.flip, iris: f.iris, flick: f.flick, open };
 
   if (open > 0.02) {
     // 眼白：白的，上半截罩着眼睑的淡蓝灰影子（硬边）
@@ -444,6 +468,8 @@ function drawEye(ctx: CanvasRenderingContext2D, look: EyeLook, s: EyeState, o: E
     clipOpening(ctx, up, low);
     drawIris(ctx, look, f, s, o.flip);
     drawGlint(ctx, look, f, s, o.flip);
+    // 瞳孔里的火压在高光上面：白火和白高光连成一片就看不出火的形状了
+    s.flames?.(ctx, 'in', fire);
     ctx.restore();
   }
 
@@ -498,6 +524,21 @@ function drawEye(ctx: CanvasRenderingContext2D, look: EyeLook, s: EyeState, o: E
     else ctx.moveTo(p[0], y);
   }
   ctx.stroke();
+  // 眼里的火窜出眼眶的那一截：只画在上眼睑外面（压过睫毛）
+  if (s.flames && open > 0.02) {
+    ctx.save();
+    ctx.beginPath();
+    eyePath(ctx, up);
+    ctx.lineTo(4, up.d[1]);
+    ctx.lineTo(4, -8);
+    ctx.lineTo(-4, -8);
+    ctx.lineTo(-4, up.a[1]);
+    ctx.closePath();
+    ctx.clip();
+    s.flames(ctx, 'out', fire);
+    ctx.restore();
+    s.flames(ctx, 'free', fire);
+  }
   ctx.restore();
 }
 
@@ -796,7 +837,7 @@ export function drawEyeShot(ctx: CanvasRenderingContext2D, w: number, h: number,
   if (face) ctx.drawImage(face, 0, 0, w, h);
   const lay = eyeLayout(w, h);
   const eyes: EyeOpts[] = lay.eyes.map((e) => ({ ...e, open: look.only && look.only !== e.side ? 0 : s.open }));
-  for (const e of eyes) drawEye(ctx, look, s, e);
+  eyes.forEach((e, i) => drawEye(ctx, look, s, e, i));
   if (look.trail) for (const e of eyes) if (e.open > 0.05) drawTrail(ctx, look, s, e);
   if (look.glasses) drawGlasses(ctx, look, s, eyes);
   for (const e of eyes) if (e.open > 0.05) drawTwinkle(ctx, look, s, e);
