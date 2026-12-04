@@ -159,6 +159,9 @@ export const LOOKS: Record<string, Look> = {
   yukiko: { model: 'models/vroid-g.v2.glb', hair: '#efe2c0', eyes: '#4a6ab0', hairContrast: 0.6, reveal: 'wave', borrowed: true },
   // 臼泽塞：先占位，借咲的短发模型换成深棕色头发、棕色眼睛
   sae: { model: 'models/vroid-e.v2.glb', hair: '#4a3226', eyes: '#6a4a36', hairContrast: 0.6, reveal: 'wave', borrowed: true },
+  // 「其他」那一页
+  // 荒川憩（三箇牧）：先占位，借咲的短发模型换成红褐色短发、深红褐色眼睛（护士服占位模型做不出来）
+  kei: { model: 'models/vroid-e.v2.glb', hair: '#86463f', eyes: '#7a3a34', hairContrast: 0.6, reveal: 'wave', borrowed: true },
 };
 
 // 牌桌上要用到的全部模型文件（游戏自带的）

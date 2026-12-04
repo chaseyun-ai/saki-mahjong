@@ -2,7 +2,7 @@ import './selectPage.css';
 import { CHARACTERS, type Character } from '../abilities/characters';
 import { NELLY_CLASSIC_TEXT, NELLY_PACE_TEXT, NELLY_REMAKE_TEXT, NELLY_WAVE_TEXT } from '../abilities/nelly';
 import type { MatchSettings } from './matchSetup';
-import { SCHOOLS, membersOf } from './schools';
+import { SCHOOLS, membersOf, schoolOf } from './schools';
 
 // 个人对局页：部室白板上的「白板报名表」（用户 2026-11-19 选的方案 A）。
 // 左边一大张名册纸：上沿一排胶带写着学校，一校一页、每人一张拍立得（没立绘的写名字最后一个字），
@@ -100,8 +100,10 @@ export function rosterPageHtml(p: Pick<SelectParts, 'school' | 'picked' | 'photo
       const url = p.photo(c.id);
       const badge = p.badge(c.id);
       const ability = c.ability?.name ?? '无能力';
-      return `<button class="sr-card${on ? ' on' : ''}" data-pick="${c.id}" aria-pressed="${on}" aria-label="${c.name}，${c.cost} 费：${ability}${on ? '（已选，再点一下出场）' : ''}" style="--c:${c.color};--r:${ROT[k % ROT.length]}deg">
-        <span class="sr-photo"><span class="sr-glyph">${c.name.slice(-1)}</span>${url ? `<img src="${url}" alt="" onerror="this.remove()" />` : ''}</span>
+      // 「其他」那一页几个学校的人放在一起：照片下角贴一条她自己的学校
+      const from = s.others ? schoolOf(c) : null;
+      return `<button class="sr-card${on ? ' on' : ''}" data-pick="${c.id}" aria-pressed="${on}" aria-label="${c.name}${from ? `（${from.name}）` : ''}，${c.cost} 费：${ability}${on ? '（已选，再点一下出场）' : ''}" style="--c:${c.color};--r:${ROT[k % ROT.length]}deg">
+        <span class="sr-photo"><span class="sr-glyph">${c.name.slice(-1)}</span>${url ? `<img src="${url}" alt="" onerror="this.remove()" />` : ''}${from ? `<span class="sr-from" style="--s:${from.color}" aria-hidden="true">${from.short}</span>` : ''}</span>
         <span class="sr-name${c.name.length >= 6 ? ' xlong' : c.name.length >= 5 ? ' long' : ''}">${c.name}</span>
         <span class="sr-ab">${ability}</span>
         <span class="sr-cost" aria-hidden="true">${c.cost}<small>费</small></span>
@@ -111,7 +113,7 @@ export function rosterPageHtml(p: Pick<SelectParts, 'school' | 'picked' | 'photo
     })
     .join('');
   return `<div class="sr-head" style="--s:${s.color}">
-      <h2>${s.name}</h2><span class="sr-region">${s.region ? `${s.region}代表 · ` : ''}先锋到大将</span>
+      <h2>${s.name}</h2><span class="sr-region">${s.others ? '别的学校的选手' : `${s.region ? `${s.region}代表 · ` : ''}先锋到大将`}</span>
       <span class="sr-pager"><button data-ui="school-step" data-d="-1" aria-label="前一所学校">← ${near(-1)}</button><button data-ui="school-step" data-d="1" aria-label="后一所学校">${near(1)} →</button></span>
     </div>
     <div class="sr-grid">${cards}</div>
@@ -141,7 +143,7 @@ function opponentSelect(s: MatchSettings, i: number): string {
 export function entryFormHtml(p: Pick<SelectParts, 'picked' | 'settings' | 'photo' | 'extras'>): string {
   const c = p.picked;
   const url = p.photo(c.id);
-  const region = SCHOOLS.find((s) => s.name === c.school)?.region;
+  const region = schoolOf(c).region;
   // 涅莉：说明照选的版本（运势曲线的快慢版 / 定巡版、盲押、初版）显示
   const desc =
     c.id === 'nelly'

@@ -105,6 +105,10 @@ const ABILITY_LINES: Record<string, VoiceLine[]> = {
   suzu: [{ key: 'burst', label: '爆发', hint: '「来た来た来たー！」', texts: ['爆发'] }],
   kyouko: [{ key: 'disrupt', label: '打乱流向', hint: '「凡人なりに、やらせてもらうで」', texts: ['打乱流向'] }],
   kinue: [{ key: 'pin1', label: '一筒', hint: '「このボールは、止めるで！」', texts: ['一筒'] }],
+  kei: [
+    { key: 'aid', label: '急救', hint: '「まっかせてーぇ」。攒满三针、开局发动时', texts: ['急救'] },
+    { key: 'shot', label: '一针', hint: '她和牌止住别人的连和时（说话拖着长音，笑眯眯的）', texts: ['一针'] },
+  ],
   nelly: [
     { key: 'luck', label: '运势', hint: '「波、来てる」', texts: ['运势'] },
     { key: 'sisters', label: '七姐妹', hint: '「星よ…」', texts: ['七姐妹'] },

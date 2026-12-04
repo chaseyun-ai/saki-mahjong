@@ -1,6 +1,6 @@
 import { CHARACTERS, baseAi, type Character } from '../abilities/characters';
 import { Rng } from '../engine/rng';
-import { SCHOOLS } from '../ui/schools';
+import { schoolOf } from '../ui/schools';
 import { HanchanSim, SOLO_START } from './hanchanSim';
 import type { HandEvent } from './hands';
 
@@ -62,8 +62,8 @@ export interface League {
 }
 
 function schoolInfo(name: string) {
-  const s = SCHOOLS.find((x) => x.name === name);
-  return { short: s?.short ?? name, color: s?.color ?? '#9aa7b0' };
+  const s = schoolOf({ school: name });
+  return { short: s.short, color: s.color };
 }
 
 function playerOf(c: Character): SoloPlayer {

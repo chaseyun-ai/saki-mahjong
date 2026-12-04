@@ -48,6 +48,7 @@ import { satohaAbility } from './satoha';
 import { myeonghwaAbility } from './myeonghwa';
 import { meganAbility } from './megan';
 import { yukikoAbility } from './yukiko';
+import { keiAbility } from './kei';
 import type { Ability } from './types';
 
 export interface AiStyle {
@@ -104,6 +105,7 @@ export interface AiStyle {
   formalTenpai?: boolean; // 桧森誓子：牌山快摸完还没听牌，一鸣就听牌的就鸣（没役也鸣），凑形式听牌
   yakitori?: boolean; // 岩馆摇杏：一场还没和过，进了南场就鸣牌求快和
   gb?: boolean; // 郝慧宇：照国标番种打，先打番种用不到的牌，听牌挑国标番多的；不立直，只在鸣了日麻还有役时鸣，一向听以内照样推
+  stopStreak?: boolean; // 荒川憩：别人连和（同一个人连着和了两局以上）的局，抢和小牌一发止住他：向听多也吃
 }
 
 export interface Character {
@@ -806,6 +808,23 @@ export const CHARACTERS: Character[] = [
     color: '#b8603a',
     ability: kinueAbility,
     ai: { ...baseAi, mistakeRate: 0.04, pin1: true },
+  },
+  // 原作十三校以外的人：选人页放在「其他」那一页（schools.ts），school 照写她自己的学校
+  // 荒川憩：北大阪三箇牧高中二年级，去年个人赛全国第二（一年级）。三箇牧团体赛输给千里山，只打个人赛
+  {
+    id: 'kei',
+    cost: 4,
+    name: '荒川憩',
+    school: '三箇牧高中',
+    color: '#f28b7d',
+    ability: keiAbility,
+    // 急救：攒满针、开局发动；一针：她和牌止住别人的连和
+    skillArts: [
+      { id: 'aid', name: '急救', hint: '攒满三针、开局发动时放这一段' },
+      { id: 'shot', name: '一针', label: '一针（止住连和）', hint: '她和牌止住别人的连和时放' },
+    ],
+    // 全国第二，几乎不失误；PSP 里攻 4 守 1：听了牌就推，有人立直也不收。别人连和时鸣牌抢和小牌
+    ai: { ...baseAi, mistakeRate: 0.02, pushTenpai: true, stopStreak: true },
   },
 ];
 

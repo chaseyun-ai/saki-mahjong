@@ -1,6 +1,7 @@
 import { AWAI } from '../abilities/awai';
 import { KOROMO, MOON_PHASES } from '../abilities/koromo';
 import { TOKA } from '../abilities/toka';
+import { KEI } from '../abilities/kei';
 import type { Game, GameEvent } from '../engine/game';
 import { TileId, kindOf } from '../engine/tiles';
 import { waitInfo } from './waitInfo';
@@ -231,6 +232,8 @@ const NOTE_TEXT: Record<string, (who: string) => string> = {
   'kana-背水': (who) => `${who}的点数不到一万点：背水一战，配牌、进张变顺。`,
   'kaori-新手运': (who) => `${who}的新手运：配牌直接是役满的听牌。`,
   'kinue-一筒': (who) => `${who}手里有一筒：又摸到一筒。`,
+  'kei-急救': (who) => `${who}攒了 ${KEI.loud} 针以上：急救，这一局配牌、进张顺很多。`,
+  'kei-一针': (who) => `${who}和了牌，一发止住了别人的连和：一针。攒的针全部用掉。`,
   'haru-快和': (who) => `有人立直了，${who}只想快点结束：摸到一张小和了牌。`,
   'kasumi-请神': (who) => `${who}落后了，请神上身。之后整场都不会退。`,
   ...Object.fromEntries(
@@ -279,6 +282,7 @@ export function traceLine(x: TraceEntry, name: (seat: number) => string, tile: (
     if (x.ability === 'awai' && x.text === null) html += '她在等转角暗杠，和了牌先往后放一放。';
     if (x.ability === 'kuro' && x.text === null) html += '她打出过宝牌，宝牌再也不来了。';
     if (x.ability === 'rii' && x.text === null) html += '她缚了番，牌往缚的番数上靠。';
+    if (x.ability === 'kei' && x.text === null) html += '她进张本来就顺一点，别家每和一次她攒一针，越攒越顺。';
   }
   if (x.madeWin) html += '这一张正好和了。';
   if (x.lostWin) html += `被换走的那张，本来能让${who}直接自摸。`;

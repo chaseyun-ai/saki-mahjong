@@ -61,6 +61,7 @@ import { huiyuAlts, huiyuBar, huiyuCard, huiyuCards, huiyuMissedRon, huiyuReady,
 import { playGlitch, playRebuild, playShatter } from './sketchFx';
 import { playNetWipe } from './netFx';
 import { kuroLost } from '../abilities/kuro';
+import { keiStopped } from '../abilities/kei';
 import { angelDanger, nodokaAngel } from '../abilities/nodoka';
 import { tokaChisui } from '../abilities/toka';
 import { ryuukaDanger, ryuukaGuided, ryuukaMugoku, ryuukaPillow, ryuukaRoute, ryuukaRouteAt, ryuukaSeeking, ryuukaSensesTenpai, ryuukaSetRoute } from '../abilities/ryuuka';
@@ -135,7 +136,7 @@ import { VoiceCue, cueKeys } from './voiceLines';
 import { TeamFlow } from './teamFlow';
 import { CONSOLE_SHAPES, type ConsoleShapeId, TABLE_STYLES, THEMES, type TableStyleId, ThemeId, currentConsoleShape, currentTableStyle, currentTheme, setConsoleShape, setTableStyle, setTheme, tableColors } from './theme';
 import { lastDeltas, lastWinners, winCounts } from './winTally';
-import { SCHOOLS, membersOf, saveSchool, savedSchool } from './schools';
+import { OTHERS, SCHOOLS, membersOf, saveSchool, savedSchool } from './schools';
 import { POSITIONS, TEAM_START, TeamRun, dealerStopAt } from '../team/team';
 import { CanRon, SeenStep, canRonNow, cloneGame, readSteps, rehearsalOver } from './foresee';
 import { DEFAULT_SETTINGS, MatchSettings, SKILL_ALPHA, SKILL_KEYS, TABLE_MODES, TOP_HAND_ALPHA, TOP_HAND_SCALE, TOP_HAND_TILT, TableMode, loadSettings, loadTableMode, matchPanelHtml, panelHtml, parseTarget, pickOpponents, rowHtml, rulesOf, saveSettings, saveTableMode, setOption, settingRows, visualPanelHtml } from './matchSetup';
@@ -228,6 +229,9 @@ const GB_GOLD = '#e6b422';
 // 智叶的刀光开始后多久出「自摸」「荣和」；和牌的字出来以后多久出「斬」（毫秒）
 const IAI_SLASH_MS = 900;
 const IAI_ZAN_MS = 1100;
+// 荒川憩：和牌的字出来以后多久出「一针」，之后结算再等多久（毫秒）
+const KEI_SHOT_MS = 1000;
+const KEI_SHOT_HOLD_MS = 1600;
 
 interface Toast {
   id: number;
@@ -412,7 +416,8 @@ export class App {
     private openLab: () => void,
     // 网址加 #takami（或测试页里写了 <meta name="saki-start" content="takami">）：直接打开收获时期测试的窗口；
     // #nelly-fire（content="nelly-fire"）：涅莉眼中的火测试的窗口
-    start?: 'takami-test' | 'nelly-fire-test',
+    // #kei（content="kei"）：荒川憩试玩，直接到选人页「其他」那一页、选好荒川憩
+    start?: 'takami-test' | 'nelly-fire-test' | 'kei-test',
   ) {
     this.root = root;
     this.faceFx = new FaceFx(root, () => this.settings.faceFx);
@@ -477,6 +482,10 @@ export class App {
     } else if (start === 'nelly-fire-test') {
       this.renderSelect();
       this.openPanel('nellyFireTest');
+    } else if (start === 'kei-test') {
+      this.school = OTHERS;
+      this.picked = 'kei';
+      this.renderSelect();
     } else this.renderTitle();
     // 视觉设置里选的过场动画
     setTransitionStyle(this.settings.xfade);
@@ -1851,6 +1860,8 @@ export class App {
       }
       // 白水哩的钥匙：锁链变金汇成钥匙 / 崩断，在结算时放（见 roundEnd），这里不放切入
       if (e.ability === 'rii') return;
+      // 荒川憩止住别人连和的「一针」：在结算时、「自摸」「荣和」的字后面放（见 roundEnd 的 shotWinFx）
+      if (e.ability === 'kei' && e.text === '一针') return;
       // 智叶：拔刀是悄悄换的（鞘里的听牌谁也察觉不到），和牌时才见刀光；「斬」在结算时放（见 roundEnd）。看破只出一行小字
       if (e.ability === 'satoha') {
         if (e.text === '看破') this.toast(e.seat, e.text, false);
@@ -2028,6 +2039,8 @@ export class App {
         if (this.gbWinFx(w)) continue;
         // 智叶没立直和牌：先一道刀光；结束了别人的连庄出「斬」
         if (this.iaiWinFx(w)) continue;
+        // 荒川憩止住了别人的连和：「自摸」「荣和」之后出「一针」
+        if (this.shotWinFx(w)) continue;
         // 明华唱着歌和牌：一阵风吹过整张桌子
         if (this.fuujinWinFx(w)) continue;
         // 梅根决斗打中了：一声枪响
@@ -3421,6 +3434,27 @@ export class App {
         if (at) zanFx(at, this.chars[cut].name);
       }, wait + IAI_ZAN_MS);
     }
+    return true;
+  }
+
+  // 荒川憩和牌止住了别人的连和：先照常出「自摸」「荣和」，字过去以后出「一针」（素材页“一针”那格有动画就放那段），
+  // 被止住的那一家出一行「连和止住了」。结算等「一针」放完再出来
+  private shotWinFx(w: WinInfo): boolean {
+    const g = this.game!;
+    const c = this.chars[w.seat];
+    if (c?.id !== 'kei') return false;
+    const stopped = keiStopped(g, w.seat);
+    if (stopped === null) return false;
+    this.bigFx(w.seat, w.from === null ? '自摸' : '荣和', 'win');
+    this.riiHold = Math.max(this.riiHold, Date.now() + KEI_SHOT_MS + KEI_SHOT_HOLD_MS);
+    window.setTimeout(() => {
+      if (this.game !== g) return;
+      playChime(this.sayAbility(w.seat, '一针') ? VOICED_CUE : 1);
+      this.toast(stopped, '连和止住了', false);
+      const art = skillArt(c.id, 'shot');
+      if (art && this.cutins?.show({ pos: POS[w.seat], id: c.id, color: c.color, word: '一针', kind: 'ability', art, glyph: c.name.slice(-1) })) return;
+      if (!this.cutin(w.seat, '一针', 'ability')) this.toast(w.seat, '一针', false);
+    }, KEI_SHOT_MS);
     return true;
   }
 

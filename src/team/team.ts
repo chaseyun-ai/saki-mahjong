@@ -21,7 +21,7 @@ export const TEAMS = [
 ];
 
 // 电脑选人时同一档里的偏好（前面的先挑）；没写的排在后面，替补最后
-const AI_PREF = ['teru', 'koromo', 'komaki', 'awai', 'shizuno', 'takami', 'saki', 'toyone', 'shiromi', 'sawaya', 'aislinn', 'satoha', 'myeonghwa', 'nelly', 'hisa', 'toki', 'ryuuka', 'momo', 'yuuki', 'sera', 'sae', 'megan', 'yukiko', 'suzu', 'rii', 'toka', 'hatsumi', 'kasumi', 'mihoko', 'sumire', 'hiroe', 'seiko', 'yumi', 'hiroko', 'kana', 'huiyu', 'kinue', 'jun', 'kuro', 'arata', 'haru', 'yu', 'nodoka', 'ako', 'kyouko', 'mako', 'himeko', 'kurumi', 'kirame', 'kaori', 'tomoki', 'hajime', 'tomoe', 'izumi', 'sumiyo', 'mutsuki', 'satomi', 'miharu', 'seika', 'mieko', 'hitomi', 'yuuko', 'naruka', 'chikako', 'yuan'];
+const AI_PREF = ['teru', 'koromo', 'komaki', 'awai', 'shizuno', 'takami', 'saki', 'toyone', 'shiromi', 'sawaya', 'aislinn', 'satoha', 'myeonghwa', 'nelly', 'hisa', 'toki', 'kei', 'ryuuka', 'momo', 'yuuki', 'sera', 'sae', 'megan', 'yukiko', 'suzu', 'rii', 'toka', 'hatsumi', 'kasumi', 'mihoko', 'sumire', 'hiroe', 'seiko', 'yumi', 'hiroko', 'kana', 'huiyu', 'kinue', 'jun', 'kuro', 'arata', 'haru', 'yu', 'nodoka', 'ako', 'kyouko', 'mako', 'himeko', 'kurumi', 'kirame', 'kaori', 'tomoki', 'hajime', 'tomoe', 'izumi', 'sumiyo', 'mutsuki', 'satomi', 'miharu', 'seika', 'mieko', 'hitomi', 'yuuko', 'naruka', 'chikako', 'yuan'];
 // 电脑按偏好挑的概率，不然从这一档剩下的人里随便挑一个
 const AI_BEST = 0.6;
 
@@ -36,7 +36,8 @@ export const TIER_ORDER = [
   // 5 费
   'awai', 'teru', 'nelly', 'koromo', 'saki', 'komaki', 'sawaya',
   // 4 费
-  'yuuki', 'satoha', 'myeonghwa', 'aislinn', 'hatsumi', 'toyone', 'shizuno', 'toki',
+  // 荒川憩后加的：随机对手 200 半庄平均顺位 1.84，排在优希（1.66）和智叶（1.89）之间
+  'yuuki', 'kei', 'satoha', 'myeonghwa', 'aislinn', 'hatsumi', 'toyone', 'shizuno', 'toki',
   // 3 费
   'ryuuka', 'rii', 'arata', 'momo', 'yu', 'kuro', 'megan', 'toka', 'yumi', 'yukiko', 'hiroe', 'ako', 'hisa', 'mihoko',
   // 2 费

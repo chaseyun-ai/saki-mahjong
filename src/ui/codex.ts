@@ -3,7 +3,7 @@ import { CHARACTERS, type Character } from '../abilities/characters';
 import { POSITIONS } from '../team/team';
 import { portraitUrl } from '../ui3d/looks';
 import { type HomeTod, TODS, imgOf, timeOfDay } from './home';
-import { SCHOOLS, membersOf } from './schools';
+import { SCHOOLS, membersOf, schoolOf } from './schools';
 import { playFlip } from './sound';
 
 // 角色图鉴（主页的收音机进来）：部室里摊开一本笔记本。左页按学校翻，一页贴着这个学校五个人的小照片；
@@ -29,19 +29,19 @@ function photo(c: Character): string {
 }
 
 function positionOf(c: Character): string {
-  const lineup = SCHOOLS.find((s) => s.name === c.school)?.lineup ?? [];
+  const lineup = SCHOOLS.find((s) => s.name === c.school && !s.others)?.lineup ?? [];
   const i = lineup.indexOf(c.id);
   return i >= 0 ? POSITIONS[i] : '';
 }
 
 function detailHtml(c: Character): string {
-  const school = SCHOOLS.find((s) => s.name === c.school);
+  const school = schoolOf(c);
   const pos = positionOf(c);
   const desc = c.ability ? c.ability.description : (c.note ?? '不靠能力，只靠扎实的牌效和防守。');
   return `<article class="cx-detail" style="--c:${c.color}" aria-live="polite">
     <div class="cx-polaroid">${photo(c)}<i class="cx-tape" aria-hidden="true"></i><span class="cx-cost" title="团体赛选人的费用档位">${c.cost}<small>费</small></span></div>
     <div class="cx-info">
-      <p class="cx-school">${esc(c.school)}${school?.region ? ` · ${esc(school.region)}代表` : ''}${pos ? ` · ${pos}` : ''}</p>
+      <p class="cx-school">${esc(c.school)}${school.region ? ` · ${esc(school.region)}代表` : ''}${pos ? ` · ${pos}` : ''}</p>
       <h2 class="cx-name${c.name.length >= 5 ? ' long' : ''}">${esc(c.name)}</h2>
     </div>
     <h3 class="cx-ability">${c.ability ? esc(c.ability.name) : '无能力'}</h3>
@@ -49,11 +49,13 @@ function detailHtml(c: Character): string {
   </article>`;
 }
 
+// 「其他」那一页几个学校的人放在一起：小字前面写她自己的学校
 function gridHtml(school: string, picked: string): string {
+  const others = !!SCHOOLS.find((s) => s.name === school)?.others;
   return membersOf(school)
     .map(
       (c, i) => `<button class="cx-card${c.id === picked ? ' on' : ''}" data-codex="pick" data-id="${c.id}" style="--c:${c.color};--r:${((i * 37) % 7) - 3}deg" aria-pressed="${c.id === picked}">
-        ${photo(c)}<b>${esc(c.name)}</b><small>${c.ability ? esc(c.ability.name) : '无能力'}</small></button>`,
+        ${photo(c)}<b>${esc(c.name)}</b><small>${others ? `${esc(schoolOf(c).short)} · ` : ''}${c.ability ? esc(c.ability.name) : '无能力'}</small></button>`,
     )
     .join('');
 }
@@ -71,7 +73,7 @@ export function mountCodex(root: HTMLElement, exit: () => void): void {
     <header class="cx-top">
       <button class="cx-back" data-codex="back">← 回部室</button>
       <h1>角色图鉴</h1>
-      <span class="cx-count">${SCHOOLS.length} 所学校 · ${CHARACTERS.length} 人</span>
+      <span class="cx-count">${new Set(CHARACTERS.map((c) => c.school)).size} 所学校 · ${CHARACTERS.length} 人</span>
     </header>
     <div class="cx-book">
       <section class="cx-page cx-left" aria-label="学校和角色">
@@ -91,7 +93,8 @@ export function mountCodex(root: HTMLElement, exit: () => void): void {
   const drawLeft = (): void => {
     const s = SCHOOLS.find((x) => x.name === school);
     tabs.innerHTML = tabsHtml(school);
-    head.innerHTML = `${esc(school)}<small>${s?.region ? `${esc(s.region)}代表 · ` : ''}${membersOf(school).length} 人</small>`;
+    const sub = s?.others ? '别的学校 · ' : s?.region ? `${esc(s.region)}代表 · ` : '';
+    head.innerHTML = `${esc(school)}<small>${sub}${membersOf(school).length} 人</small>`;
     head.style.setProperty('--s', s?.color ?? '#999');
     grid.innerHTML = gridHtml(school, picked);
   };

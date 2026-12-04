@@ -57,8 +57,16 @@ function show(page: Page): void {
 
 // 收获时期测试页：网址加 #takami，或者页面里写了 <meta name="saki-start" content="takami">（发布的测试页用）；
 // 涅莉眼中的火测试页：#nelly-fire，或者 <meta name="saki-start" content="nelly-fire">
+// 荒川憩试玩页：#kei，或者 <meta name="saki-start" content="kei">（直接到选人页「其他」那一页）
 const startMeta = (v: string) => !!document.querySelector(`meta[name="saki-start"][content="${v}"]`);
-const testStart = location.hash === '#takami' || startMeta('takami') ? 'takami-test' : location.hash === '#nelly-fire' || startMeta('nelly-fire') ? 'nelly-fire-test' : undefined;
+const testStart =
+  location.hash === '#takami' || startMeta('takami')
+    ? 'takami-test'
+    : location.hash === '#nelly-fire' || startMeta('nelly-fire')
+      ? 'nelly-fire-test'
+      : location.hash === '#kei' || startMeta('kei')
+        ? 'kei-test'
+        : undefined;
 show(testStart ? 'game' : pageOf(location.hash));
 // 手动改网址进出调试场景时，整页重新加载
 window.addEventListener('hashchange', () => location.reload());

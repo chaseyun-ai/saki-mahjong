@@ -90,6 +90,8 @@ const OVERRIDES: Record<string, Partial<EyeLook>> = {
   kuro: { glow: '#ff8a5c' },
   // 高鸭穏乃：深山
   shizuno: { glow: '#a8dc8c' },
+  // 荒川憩：急救。一直笑眯眯的垂眼，护士的粉色光（去年个人赛全国第二，“怪物”那一级）
+  kei: { shape: 'droopy', glint: 'sparkle', glow: '#ffb8c6', trail: true },
   // 郝慧宇：国标（不在 LOOKS 里，颜色写在这）
   huiyu: { iris: '#3a2a26', hair: '#1c1a1e', shape: 'sharp', glow: '#ffcf5a' },
 };

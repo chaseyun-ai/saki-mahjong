@@ -37,6 +37,7 @@ const ALIASES: Record<string, string[]> = {
   koromo: ['amae'],
   hiroe: ['atagohiroe'],
   kinue: ['atagokinue', '绢恵', '絹恵', '绢惠'],
+  kei: ['arakawakei', 'arakawa', 'あらかわけい', '荒川', 'ケイ'],
   mihoko: ['fukuji'],
   nelly: ['vilsaladze', 'virsaladze', 'ネリー', '涅莉'],
   sawaya: ['shishihara'],

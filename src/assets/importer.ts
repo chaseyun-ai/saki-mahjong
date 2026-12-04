@@ -1,6 +1,6 @@
 import './importer.css';
 import { CHARACTERS } from '../abilities/characters';
-import { SCHOOLS, membersOf } from '../ui/schools';
+import { SCHOOLS, membersOf, schoolOf } from '../ui/schools';
 import { defaultCutinArt, defaultPortraitUrl, defaultPowerPortraitUrl, portraitUrl, skinOf } from '../ui3d/looks';
 import { audio } from '../ui/audioBus';
 import { VOICE_MAX_SECONDS, previewVoiceBytes, stopVoices } from '../ui/voice';
@@ -917,7 +917,7 @@ export class AssetImporter {
 
   private slotsHtml(owner: string, map: Map<string, Placed>): string {
     const c = WHO.find((x) => x.id === owner);
-    const school = c ? SCHOOLS.find((s) => s.name === c.school)?.short : '';
+    const school = c ? schoolOf(c).short : '';
     const all = this.progress(owner, null, map);
     const head = `<header class="imp-slots-head" style="--c:${ownerColor(owner)}">
         <div><h3>${esc(owner === GLOBAL ? '提示音、手模' : ownerName(owner))}${school ? `<small>${esc(school)}</small>` : ''}</h3>

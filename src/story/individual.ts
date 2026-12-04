@@ -109,7 +109,7 @@ export class IndividualFlow {
           return `<button class="ip-who${on ? ' on' : ''}" data-solo="pick" data-id="${c.id}" aria-pressed="${on}" title="${esc(c.name)}（${c.cost} 费）">${rep}<span class="ip-face" style="--c:${c.color}"><span>${c.name.slice(-1)}</span><img src="${portraitUrl(c.id, 'neutral')}" alt="" onerror="this.remove()" /></span><small>${esc(c.name)}</small></button>`;
         })
         .join('');
-      return `<div class="ip-school" style="--s:${s.color}"><h4>${esc(s.short)}<small>${s.region ? `${s.region}代表` : ''}</small></h4><div class="ip-who-row">${who}</div></div>`;
+      return `<div class="ip-school" style="--s:${s.color}"><h4>${esc(s.short)}<small>${s.others ? '别的学校' : s.region ? `${s.region}代表` : ''}</small></h4><div class="ip-who-row">${who}</div></div>`;
     }).join('');
     const l = this.l;
     const last = l?.podium ? `<p class="np-last">上一届冠军：${esc(l.players[l.podium[0]].name)}${l.podium[0] === l.mine ? '（就是你！）' : `；${esc(l.players[l.mine].name)}第 ${myPlace(l)} 名`}</p>` : '';

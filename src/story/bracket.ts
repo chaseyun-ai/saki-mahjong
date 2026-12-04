@@ -77,8 +77,8 @@ function virtualEntrant(v: (typeof VIRTUAL_SCHOOLS)[number]): Entrant {
   return { name: v.name, short: v.short, color: v.color, mine: false, minor: true, ids: POSITIONS.map((_, p) => `npc-${v.short}-${p}`), lineup: POSITIONS.map((p) => `${v.short}${p}`), power: POSITIONS.map(() => 1) };
 }
 
-// 能报名的学校：有角色的原作学校
-export const PLAYABLE_SCHOOLS = SCHOOLS.filter((s) => membersOf(s.name).length > 0).map((s) => s.name);
+// 能报名的学校：有角色的原作学校（「其他」那一页不是一支队伍，不算）
+export const PLAYABLE_SCHOOLS = SCHOOLS.filter((s) => !s.others && membersOf(s.name).length > 0).map((s) => s.name);
 
 // 全国抽签：16 校打乱，前 8 校东区、后 8 校西区，每区按顺序四校一桌
 export function createBracket(seed: number, mine: string): Bracket {

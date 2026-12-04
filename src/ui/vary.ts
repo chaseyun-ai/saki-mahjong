@@ -124,6 +124,7 @@ const PACES: Record<string, Partial<Pace>> = {
   yu: { speed: 1.1 }, // 怕冷，慢吞吞的
   toki: { speed: 1.15 }, // 身体弱，一巡先见要看一眼
   komaki: { speed: 1.15, spread: 1.3 }, // 睡着的时候慢，神降了以后快
+  kei: { speed: 1.05, spread: 0.8 }, // 说话拖着长音，手上不慌
 };
 
 export function paceOf(id: string): Pace {
@@ -246,6 +247,7 @@ const HABIT_OF: Record<string, keyof typeof HABITS> = {
   himeko: 'gentle',
   naruka: 'gentle',
   aislinn: 'gentle',
+  kei: 'gentle', // 一直笑眯眯的
   yuuki: 'rough', // 东场一路冲
   kana: 'rough',
   satomi: 'rough',

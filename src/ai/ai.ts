@@ -40,6 +40,7 @@ import { tokaChisui } from '../abilities/toka';
 import { kaoriYakuman } from '../abilities/kaori';
 import { hirokoBias, hirokoDisrupt } from '../abilities/hiroko';
 import { haruRush } from '../abilities/haru';
+import { keiStreaker } from '../abilities/kei';
 import { aislinnAiBrush, aislinnExtra, aislinnPlan } from '../abilities/aislinn';
 import { SAKI, bloomGap, sakiAwaiFeed, sakiKanAhead, sakiKanOk, sakiLine, sakiLineShanten } from '../abilities/saki';
 import { HUIYU, type HuiyuPlan, huiyuCallOk, huiyuMinFanOn, huiyuMissingAfter, huiyuPlan, huiyuWaitFans } from '../abilities/huiyu';
@@ -1706,7 +1707,9 @@ function chooseCall(g: Game, seat: number, legal: Action[], style: AiStyle): Act
     // 姬子坐庄去够后面本场的钥匙：先和小牌连庄
     himekoChase(g, seat, style) ||
     // 摇杏：一场还没和过，进了南场就鸣牌求快和（不想一局都没和）
-    (!!style.yakitori && g.roundWind >= 1 && !wonThisGame(g, seat));
+    (!!style.yakitori && g.roundWind >= 1 && !wonThisGame(g, seat)) ||
+    // 憩：别人连和起来了，抢和小牌一发止住
+    (!!style.stopStreak && !sealedMe && keiStreaker(g, seat) !== null);
 
   // 照没起胡：役牌能碰就碰（不退向听），先和一个 1000 点
   const teruStart = style.streak && TERU.mode === 'points' && TERU.cheapStart && !sealedMe && teruMirrored(g, seat) && teruLadder(g, seat).level === 0;

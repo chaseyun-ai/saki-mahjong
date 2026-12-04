@@ -1,5 +1,5 @@
 import { CHARACTERS, type Character } from '../abilities/characters';
-import { APPEARANCE, SCHOOLS, membersOf } from './schools';
+import { APPEARANCE, SCHOOLS, membersOf, schoolOf } from './schools';
 import { SkinSlot, cutinArt, defaultCutinArt, defaultPortraitUrl, defaultPowerPortraitUrl, portraitUrl, powerPortraitUrl, setSkins, skinOf } from '../ui3d/looks';
 import { VOICE_MAX_SECONDS, VoiceFileError, clipFromFile, forgetVoicePack, previewVoiceBytes, setVoiceRefs } from './voice';
 import { matchVoiceFile, voiceSlotsOf } from './voiceLines';
@@ -240,7 +240,7 @@ export class SkinEditor {
     const hit = (c: Character, school: string) => !q || c.name.includes(q) || c.id.includes(q) || school.includes(q);
     const groups = SCHOOLS.map((s) => {
       const all = membersOf(s.name);
-      const shown = all.filter((c) => hit(c, s.name));
+      const shown = all.filter((c) => hit(c, s.name) || hit(c, c.school));
       if (!shown.length) return '';
       const n = all.reduce((sum, c) => sum + ownCount(c), 0);
       const items = shown
@@ -254,7 +254,7 @@ export class SkinEditor {
         })
         .join('');
       return `<section class="skin-group" style="--c:${s.color}">
-          <h3 class="skin-group-head"><b>${s.short}</b><small>${s.region}</small>${n ? `<span class="skin-count" title="这个学校已换 ${n} 张">${n}</span>` : ''}</h3>
+          <h3 class="skin-group-head"><b>${s.short}</b><small>${s.others ? '别的学校' : s.region}</small>${n ? `<span class="skin-count" title="这个学校已换 ${n} 张">${n}</span>` : ''}</h3>
           ${items}
         </section>`;
     }).join('');
@@ -266,8 +266,8 @@ export class SkinEditor {
     const box = this.root.querySelector<HTMLElement>('.skin-detail');
     const c = CHARACTERS.find((x) => x.id === this.sel);
     if (!box || !c) return;
-    const school = SCHOOLS.find((s) => s.name === c.school);
-    const at = school?.lineup.indexOf(c.id) ?? -1;
+    const school = schoolOf(c);
+    const at = SCHOOLS.find((s) => s.name === c.school && !s.others)?.lineup.indexOf(c.id) ?? -1;
     const slots = slotsOf(c);
     const own = ownCount(c);
     const off = this.busy ? ' disabled' : '';

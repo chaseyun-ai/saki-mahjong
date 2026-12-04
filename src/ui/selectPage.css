@@ -250,6 +250,18 @@
   line-height: 1;
 }
 .sr-cost small { font-size: 10px; }
+/* 「其他」那一页：照片左下角贴一小条，写她自己的学校 */
+.sr-from {
+  position: absolute;
+  left: 0;
+  bottom: 7px;
+  padding: 1px 8px 1px 6px;
+  background: color-mix(in srgb, var(--s) 70%, #fff8f0);
+  color: #2b1b1c;
+  font-size: 12px;
+  line-height: 1.45;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
 .sr-badge {
   position: absolute;
   left: 4px;
