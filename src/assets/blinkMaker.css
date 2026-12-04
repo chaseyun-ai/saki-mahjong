@@ -85,6 +85,75 @@
   background: #8a8490;
 }
 
+/* 眼里有火的人：大图上照游戏里一样烧着（.bm-burn，不挡手），框里一个圆圈拖到瞳孔上（圆圈正中是火苗底下那一团） */
+.bm-burn {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+
+.bm-fire {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  transform: translate(-50%, -50%);
+  border: 1.5px solid rgba(255, 238, 205, 0.95);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.55),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.35);
+  cursor: grab;
+  touch-action: none;
+}
+
+/* 能抓的地方比圆圈大一点（再大就把框里能拖着挪框的地方占满了） */
+.bm-fire::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+}
+
+.bm-fire::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 3px;
+  height: 3px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+.bm-stage.dragging .bm-fire {
+  cursor: grabbing;
+}
+
+.bm-eye:not(.on) .bm-fire {
+  opacity: 0.8;
+}
+
+.bm-fire-looks {
+  align-items: center;
+}
+
+.bm-fire-looks span {
+  font-size: 12px;
+  color: var(--ink-quiet, #aaa);
+  margin-right: 2px;
+}
+
+/* 只标位置（能力发动头像、懵逼）：右边只有头像框，放在正中 */
+.bm-marks .bm-top {
+  grid-template-columns: 1fr;
+  justify-items: center;
+}
+
 .bm-h.nw { left: 0; top: 0; cursor: nwse-resize; }
 .bm-h.ne { right: 0; top: 0; cursor: nesw-resize; }
 .bm-h.sw { left: 0; bottom: 0; cursor: nesw-resize; }

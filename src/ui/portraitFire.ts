@@ -1,14 +1,18 @@
 import './portraitFire.css';
 import { loadMarks } from '../assets/blinkMaker';
-import { blinkArt, skinOf } from '../ui3d/looks';
-import { type EyeBox, FLAME_TONES, Flame, drawFlameOnEye } from './eyeFlame';
+import type { EyeMark } from '../assets/slots';
+import { type SkinSlot, blinkArt, skinOf } from '../ui3d/looks';
+import { type EyeBox, FLAME_TONES, Flame, type LidState, drawEyeFires } from './eyeFlame';
 import type { FireView } from './nellyFire';
 
 // 头像框上的眼中火（涅莉）：头像框里盖一层透明画布，在头像的两只眼睛上现画火（eyeFlame.ts），2D、2.5D、俯视 2D 都是这一套。
 //
-// 眼睛在哪：照「做眨眼」——在这个浏览器里框过眼睛的直接用框（blinkMaker.ts 记在 localStorage 的那份）；
-// 没有框的记录（素材包搬过来的、试玩页里的）就看做好的闭眼图：闭眼图是透明底、只有两只眼睛那里有东西，那两块就是眼睛。
-// 头像没做过眨眼就不知道眼睛在哪，头像上不画（睁眼特写、3D 照常有火）；只显示一个字（没换头像）的头像框，火点在字上面。
+// 眼睛在哪：照头像框里正放着的那张图自己身上的记号（素材导入页「做眨眼」「标火的位置」时框的，slots.ts 的 EyeMark）：
+// 「头像」「能力发动头像」「懵逼」各是各的，换了图记号就跟着旧图没了，不会点到别的图的眼睛上。
+// 「头像」没有记号（这以前做的眨眼）：先看这个浏览器里做眨眼时记下的框（blinkMaker.ts 的 localStorage），再看闭眼图
+// （透明底、只有两只眼睛那里有东西，那两块就是眼睛）。别的图没标过就不画（素材导入页那一格上会说还没标）；
+// 只显示一个字（没换头像）的头像框，火点在字上面。
+// 头像眨眼（faceFx.ts 盖上半闭、闭眼的图）：火跟着合上（eyeFlame.ts 的 drawEyeFires）。
 //
 // 牌桌每有一点动静就整个重画（innerHTML）：重画时 html() 先放一个占位的 <canvas>，重画完（同一轮的微任务里）
 // 换成一直画着的那一块，所以火不会因为重画闪一下、也不会从头烧起。火每帧自己画（requestAnimationFrame），头像框不在了就停。
@@ -161,7 +165,7 @@ export class PortraitFire {
       return;
     }
     if (!img.naturalWidth || !e.src) return;
-    const eyes = eyesOf(e.id, e.src);
+    const eyes = eyesOf(e.id, e.src, img.naturalWidth, img.naturalHeight);
     if (!eyes) return;
     // 和头像那张图一样铺：铺满（cover）、照 object-position 裁
     const nw = img.naturalWidth;
@@ -171,15 +175,8 @@ export class PortraitFire {
     ctx.translate((W - nw * k) * px, (H - nh * k) * py);
     // 头像正在眨眼（faceFx.ts 盖上了半闭眼、闭眼的图）：火跟着眼睛合上
     const lid = box.querySelector<HTMLImageElement>(':scope > img.ffx.on');
-    if (lid) {
-      if (!lid.dataset.ffx?.endsWith(':half')) return;
-      ctx.globalAlpha = 0.4;
-    }
-    const order = eyes.map((b, i) => ({ b, i })).sort((a, b) => a.b.x - b.b.x);
-    order.forEach(({ b, i }, j) => {
-      const f = e.flames[i % e.flames.length];
-      if (f.alive()) drawFlameOnEye(ctx, f, b, k, j === 0 ? -1 : 1, f.time, H < 90 ? 8 : 9);
-    });
+    const state: LidState = !lid ? 'open' : lid.dataset.ffx?.endsWith(':half') ? 'half' : 'shut';
+    drawEyeFires(ctx, e.flames, eyes, k, state, H < 90 ? 8 : 9);
   }
 }
 
@@ -225,32 +222,48 @@ function pct(v: string): number {
 
 // ---------- 头像上两只眼睛在哪 ----------
 
-const eyeCache = new Map<string, EyeBox[] | null | 'pending'>();
+// 头像框里会放的几张图：平时的头像、能力发动、懵逼（app.ts 的 seatFrameHtml 照情形挑一张）
+export const FIRE_SLOTS: SkinSlot[] = ['face', 'power', 'blank'];
 
-// 头像框里这张图（src）上两只眼睛的框（图的像素坐标）；不知道、还在算是 null
-export function eyesOf(id: string, src: string): EyeBox[] | null {
-  const face = skinOf(id, 'face');
-  if (!face || face.video || face.url !== src) return null;
-  const key = `${id}|${src}`;
-  const hit = eyeCache.get(key);
-  if (hit !== undefined) return hit === 'pending' ? null : hit;
-  const marks = face.sig ? loadMarks(id, face.sig) : null;
-  if (marks && marks.eyes.length === 2) {
-    eyeCache.set(key, marks.eyes);
-    return marks.eyes;
-  }
-  const blink = blinkArt(id);
-  if (!blink || blink.face !== src) {
-    eyeCache.set(key, null);
+// 图上的记号（图的几成）换成这张图的像素
+export const eyesInPx = (eyes: EyeMark[], w: number, h: number): EyeBox[] => eyes.map((e) => ({ ...e, x: e.x * w, y: e.y * h, w: e.w * w, h: e.h * h }));
+
+// 每帧都要问：同一张图同样大小换算过一次就记着
+const pxCache = new WeakMap<EyeMark[], { w: number; h: number; px: EyeBox[] }>();
+function marksInPx(eyes: EyeMark[], w: number, h: number): EyeBox[] {
+  const hit = pxCache.get(eyes);
+  if (hit && hit.w === w && hit.h === h) return hit.px;
+  const px = eyesInPx(eyes, w, h);
+  pxCache.set(eyes, { w, h, px });
+  return px;
+}
+
+// 闭眼图里读出来的眼睛（照闭眼图的网址存；重做了眨眼网址就变了）
+const shutCache = new Map<string, EyeBox[] | null | 'pending'>();
+
+// 头像框里这张图（src，原图 w×h 像素）上两只眼睛的框（图的像素坐标）；不知道、还在算是 null
+export function eyesOf(id: string, src: string, w: number, h: number): EyeBox[] | null {
+  for (const slot of FIRE_SLOTS) {
+    const art = skinOf(id, slot);
+    if (!art || art.video || art.url !== src) continue;
+    if (art.eyes?.length) return marksInPx(art.eyes, w, h);
+    if (slot !== 'face') return null;
+    // 以前做的眨眼：这个浏览器里记下的框，再不行看闭眼图
+    const marks = art.sig ? loadMarks(id, art.sig) : null;
+    if (marks?.eyes.length) return marks.eyes;
+    const blink = blinkArt(id);
+    if (!blink || blink.face !== src) return null;
+    const hit = shutCache.get(blink.shut);
+    if (hit !== undefined) return hit === 'pending' ? null : hit;
+    shutCache.set(blink.shut, 'pending');
+    void readShut(blink.shut).then((eyes) => shutCache.set(blink.shut, eyes));
     return null;
   }
-  eyeCache.set(key, 'pending');
-  void readShut(blink.shut).then((eyes) => eyeCache.set(key, eyes));
   return null;
 }
 
-// 读闭眼图：缩到长边 512 以内看哪里不透明
-async function readShut(url: string): Promise<EyeBox[] | null> {
+// 读闭眼图：缩到长边 512 以内看哪里不透明（素材导入页「做眨眼」也用它：以前做的眨眼没记下框时，照闭眼图接着改）
+export async function readShut(url: string): Promise<EyeBox[] | null> {
   try {
     const img = new Image();
     img.crossOrigin = 'anonymous';

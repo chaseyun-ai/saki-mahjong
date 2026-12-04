@@ -74,7 +74,7 @@ function push(layer: 'mine' | 'project', placed: Placed[]): void {
       continue;
     }
     if (p.entry.media === 'image' || p.entry.media === 'video') {
-      const art: SkinArt = { url: p.url, w: p.entry.w ?? 3, h: p.entry.h ?? 4, sig: artSig(p.entry), ...(p.entry.media === 'video' ? { video: true } : {}), ...(p.entry.base ? { base: p.entry.base } : {}) };
+      const art: SkinArt = { url: p.url, w: p.entry.w ?? 3, h: p.entry.h ?? 4, sig: artSig(p.entry), ...(p.entry.media === 'video' ? { video: true } : {}), ...(p.entry.base ? { base: p.entry.base } : {}), ...(p.entry.eyes ? { eyes: p.entry.eyes } : {}) };
       (skins[p.owner] ??= {})[p.slot as SkinSlot] = art;
     }
   }

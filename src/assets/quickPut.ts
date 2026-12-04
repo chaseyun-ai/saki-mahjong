@@ -2,7 +2,7 @@ import { defaultCutinArt, defaultPortraitUrl, skinOf } from '../ui3d/looks';
 import type { CropSource } from './cropper';
 import { devAvailable, devDelete, devPut } from './devApi';
 import { type Placed, mineAssets, projectAssets, reloadMine, reloadProject } from './layers';
-import { type Entry, fileOf } from './slots';
+import { type Entry, type EyeMark, fileOf } from './slots';
 import { type Sniffed, sniff } from './sniff';
 import { deleteMine, putMine } from './store';
 
@@ -28,7 +28,7 @@ export async function importTarget(): Promise<Target> {
 }
 
 // 清单里的一条：存成 <主人>/<格子>.<扩展名>，name 是原来的文件名（给人看）
-export function entryOf(owner: string, slot: string, s: Sniffed, name?: string, base?: string): Entry {
+export function entryOf(owner: string, slot: string, s: Sniffed, name?: string, base?: string, eyes?: EyeMark[]): Entry {
   return {
     file: fileOf(owner, slot, s.ext),
     mime: s.mime,
@@ -38,6 +38,7 @@ export function entryOf(owner: string, slot: string, s: Sniffed, name?: string, 
     ...(s.model?.vrm != null ? { vrm: s.model.vrm } : {}),
     ...(name ? { name } : {}),
     ...(base ? { base } : {}),
+    ...(eyes?.length ? { eyes } : {}),
   };
 }
 

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { VRM } from '@pixiv/three-vrm';
 import type { SlamStyle } from './slamMath';
+import type { EyeMark } from '../assets/slots';
 
 // 每个角色用哪个底模，以及头发、眼睛要染成什么颜色。
 // 底模是 VRoid 官方的 CC0 示例模型（见 README），颜色在加载后直接改贴图，不用另存模型。
@@ -222,6 +223,7 @@ export interface SkinArt {
   video?: boolean; // 视频（MP4、WebM），不是图
   sig?: string; // 这个文件的记号（大小、宽高，slots.ts 的 artSig）：照着某张头像做出来的图靠它认是不是还对得上
   base?: string; // 照着哪张头像做的（那张头像的 sig）。自己画的闭眼图没有
+  eyes?: EyeMark[]; // 这张图上的眼睛（做眨眼、标火的位置时框的，slots.ts 的 EyeMark）
 }
 export type Skins = Record<string, Partial<Record<SkinSlot, SkinArt>>>;
 export type SkinLayer = 'mine' | 'playtest' | 'project';

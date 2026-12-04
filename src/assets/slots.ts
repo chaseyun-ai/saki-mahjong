@@ -185,6 +185,55 @@ export interface Entry {
   vrm?: 0 | 1;
   name?: string; // 原来的文件名，只是给人看
   base?: string; // 照着同一个人的「头像」做出来的图（眨眼的闭眼、半闭眼）：当时那张头像的记号（artSig）。头像换了就对不上，游戏里不再用
+  eyes?: EyeMark[]; // 这张图上的眼睛（「做眨眼」「标火的位置」时框的）：跟着这张图走，换了图就没了，不会对到别的图上
+}
+
+// 图上的一只眼睛。框（x、y、w、h）是图的几成（0～1，图缩小了、换了分辨率也对得上）：上睫毛到下眼睑、内眼角到外眼角，
+// 做眨眼照它闭眼。fx、fy：眼里的火（涅莉）火苗底下那一团在框里的哪儿（框的几成，默认横着正中、竖着偏下一点），
+// fs：火多大（1 是照框的大小）
+export interface EyeMark {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  fx?: number;
+  fy?: number;
+  fs?: number;
+}
+
+// 火在框里的默认位置、大小
+export const FIRE_AT = { fx: 0.5, fy: 0.6, fs: 1 } as const;
+export const FIRE_SIZE = { min: 0.5, max: 1.8 } as const;
+
+// 框好的眼睛（图的像素，w×h 的图）换成图的几成，存到图身上。留五位小数（4096 宽的图也差不到半个像素）
+const r5 = (v: number) => Math.round(v * 1e5) / 1e5;
+export function eyesFromPx(eyes: EyeMark[], w: number, h: number): EyeMark[] {
+  return eyes.map((e) => ({
+    x: r5(e.x / w),
+    y: r5(e.y / h),
+    w: r5(e.w / w),
+    h: r5(e.h / h),
+    ...(e.fx !== undefined ? { fx: r5(e.fx) } : {}),
+    ...(e.fy !== undefined ? { fy: r5(e.fy) } : {}),
+    ...(e.fs !== undefined ? { fs: r5(e.fs) } : {}),
+  }));
+}
+
+// 清单里读回来的眼睛记号：一到两只，数都得对；不对就当没有
+export function cleanEyes(v: unknown): EyeMark[] | undefined {
+  if (!Array.isArray(v) || v.length < 1 || v.length > 2) return undefined;
+  const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
+  const out: EyeMark[] = [];
+  for (const e of v as Record<string, unknown>[]) {
+    if (!e || !num(e.x) || !num(e.y) || !num(e.w) || !num(e.h)) return undefined;
+    if (e.w <= 0 || e.h <= 0 || e.x < -0.01 || e.y < -0.01 || e.x + e.w > 1.01 || e.y + e.h > 1.01) return undefined;
+    const m: EyeMark = { x: e.x, y: e.y, w: e.w, h: e.h };
+    if (num(e.fx)) m.fx = Math.max(0, Math.min(1, e.fx));
+    if (num(e.fy)) m.fy = Math.max(0, Math.min(1, e.fy));
+    if (num(e.fs)) m.fs = Math.max(FIRE_SIZE.min, Math.min(FIRE_SIZE.max, e.fs));
+    out.push(m);
+  }
+  return out;
 }
 
 // 一个文件的记号：大小和宽高。同一格换了文件，记号跟着变
@@ -218,6 +267,7 @@ export function parseManifest(x: unknown): Manifest | null {
         ...(e.vrm === 0 || e.vrm === 1 ? { vrm: e.vrm } : {}),
         ...(typeof e.name === 'string' ? { name: e.name.slice(0, 200) } : {}),
         ...(typeof e.base === 'string' && SAFE_SIG.test(e.base) ? { base: e.base } : {}),
+        ...(cleanEyes(e.eyes) ? { eyes: cleanEyes(e.eyes) } : {}),
       };
     }
   }

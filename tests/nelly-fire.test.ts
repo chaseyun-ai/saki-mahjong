@@ -2,11 +2,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CHARACTERS } from '../src/abilities/characters';
 import { NELLY_FIRE, NELLY_WAVE, nellyCurve, nellyFire } from '../src/abilities/nelly';
 import { Game } from '../src/engine/game';
-import { FLAME_TONES, Flame } from '../src/ui/eyeFlame';
+import { FLAME_TONES, Flame, drawEyeFires, drawFlameOnEye, fireSpot } from '../src/ui/eyeFlame';
 import { eyeLookOf } from '../src/ui/eyeLooks';
 import { NELLY_FIRE_SHOW, fireFlares, fireView } from '../src/ui/nellyFire';
 import { FIRE_MODES, fireTestNote } from '../src/ui/nellyFireTest';
-import { eyesFromShut } from '../src/ui/portraitFire';
+import { eyesFromShut, eyesInPx, eyesOf } from '../src/ui/portraitFire';
+import { setSkinLayer } from '../src/ui3d/looks';
+import { eyesFromPx } from '../src/assets/slots';
 
 // 涅莉眼中的火：这一局的运势换成多大的火（abilities/nelly.ts 的 nellyFire）、画面上给谁看成什么样（ui/nellyFire.ts）、
 // 头像框照闭眼图找眼睛（ui/portraitFire.ts）、火本身灭了会冒烟、烟散了才算完（ui/eyeFlame.ts）
@@ -151,6 +153,115 @@ describe('涅莉眼中的火：头像框照闭眼图找眼睛', () => {
       { x: 150, y: 20, w: 4, h: 4 },
     ]))).toBeNull();
     expect(eyesFromShut(shut(200, 160, []))).toBeNull();
+  });
+});
+
+describe('涅莉眼中的火：眼睛和火的位置记在每张图自己身上', () => {
+  afterEach(() => {
+    setSkinLayer('project', {});
+    setSkinLayer('mine', {});
+    vi.unstubAllGlobals();
+  });
+
+  // 素材导入页标好的（图的几成）：头像的火往左下挪了一点、大一点；能力发动头像是另一张图，眼睛在别处
+  const face = { url: 'custom/nelly/face.png?v=9', w: 400, h: 500, sig: '9:400x500', eyes: [{ x: 0.2, y: 0.3, w: 0.15, h: 0.08, fx: 0.4, fy: 0.7, fs: 1.2 }, { x: 0.6, y: 0.3, w: 0.15, h: 0.08 }] };
+  const power = { url: 'custom/nelly/power.png?v=7', w: 800, h: 800, sig: '7:800x800', eyes: [{ x: 0.1, y: 0.2, w: 0.1, h: 0.05 }, { x: 0.5, y: 0.2, w: 0.1, h: 0.05 }] };
+
+  it('头像框里放的是哪张图就用哪张图上的记号，换成这张图的像素', () => {
+    setSkinLayer('project', { nelly: { face, power } });
+    expect(eyesOf('nelly', face.url, 400, 500)![0]).toMatchObject({ x: 80, y: 150, w: 60, h: 40, fx: 0.4, fy: 0.7, fs: 1.2 });
+    expect(eyesOf('nelly', power.url, 800, 800)![1]).toMatchObject({ x: 400, y: 160, w: 80, h: 40 });
+    // 图缩小了、换了分辨率也照几成算
+    expect(eyesOf('nelly', face.url, 200, 250)![0]).toMatchObject({ x: 40, y: 75, w: 30, h: 20 });
+    expect(eyesInPx(face.eyes, 400, 500)[1]).toEqual({ x: 240, y: 150, w: 60, h: 40 });
+  });
+
+  it('框好的眼睛（像素）存成图的几成，读回来还是那几个像素；火的位置、大小原样带着', () => {
+    const px = [{ x: 183, y: 159, w: 54, h: 48, fx: 0.42453, fy: 0.53478, fs: 1.15 }, { x: 284, y: 158, w: 53, h: 46 }];
+    const marks = eyesFromPx(px, 512, 512);
+    expect(marks[0]).toEqual({ x: 0.35742, y: 0.31055, w: 0.10547, h: 0.09375, fx: 0.42453, fy: 0.53478, fs: 1.15 });
+    expect(marks[1]).toEqual({ x: 0.55469, y: 0.30859, w: 0.10352, h: 0.08984 });
+    const back = eyesInPx(marks, 512, 512);
+    back.forEach((b, i) => (['x', 'y', 'w', 'h'] as const).forEach((k) => expect(b[k]).toBeCloseTo(px[i][k], 1)));
+    // 存的时候图缩成一半：照几成换回来就是一半
+    expect(eyesInPx(marks, 256, 256)[0].x).toBeCloseTo(91.5, 1);
+  });
+
+  it('没标过的图不画火：懵逼不借头像的记号，换了头像旧记号也不跟过去', () => {
+    const blank = { url: 'custom/nelly/blank.png?v=5', w: 400, h: 500, sig: '5:400x500' };
+    setSkinLayer('project', { nelly: { face, blank } });
+    expect(eyesOf('nelly', blank.url, 400, 500)).toBeNull();
+    // 头像框里的不是换上的哪一张
+    expect(eyesOf('nelly', 'custom/nelly/old.png', 400, 500)).toBeNull();
+    // 这个浏览器里换了头像（盖过项目里的），新图还没标
+    setSkinLayer('mine', { nelly: { face: { url: 'blob:new', w: 400, h: 500, sig: '11:400x500' } } });
+    expect(eyesOf('nelly', 'blob:new', 400, 500)).toBeNull();
+    expect(eyesOf('nelly', face.url, 400, 500)).toBeNull();
+    // 能力发动头像没换：头像框里放的就是头像那张，照头像的
+    setSkinLayer('mine', {});
+    setSkinLayer('project', { nelly: { face } });
+    expect(eyesOf('nelly', face.url, 400, 500)).toHaveLength(2);
+  });
+
+  it('以前做的眨眼（框只记在这个浏览器里）：同一张头像照那时框的；拖出框的火收回框里', () => {
+    const saved = JSON.stringify({ nelly: { sig: '3:300x300', eyes: [{ x: 10, y: 20, w: 30, h: 12 }, { x: 60, y: 20, w: 30, h: 12, fx: 2, fy: -1, fs: 9 }], tune: { line: 0, bow: 0, thick: 0 } } });
+    vi.stubGlobal('localStorage', { getItem: (k: string) => (k === 'saki-blink-marks' ? saved : null), setItem: () => {} });
+    setSkinLayer('project', { nelly: { face: { url: 'f.png', w: 300, h: 300, sig: '3:300x300' } } });
+    const e = eyesOf('nelly', 'f.png', 300, 300)!;
+    expect(e[0]).toEqual({ x: 10, y: 20, w: 30, h: 12 });
+    expect(e[1]).toMatchObject({ fx: 1, fy: 0, fs: 1.8 });
+    // 头像换了（记号不一样）就不算数
+    setSkinLayer('project', { nelly: { face: { url: 'g.png', w: 300, h: 300, sig: '4:300x300' } } });
+    expect(eyesOf('nelly', 'g.png', 300, 300)).toBeNull();
+  });
+});
+
+describe('涅莉眼中的火：照框画火、跟着眨眼合上', () => {
+  const fakeCtx = () => {
+    const c = { save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), closePath: vi.fn(), clip: vi.fn() };
+    return c as typeof c & CanvasRenderingContext2D;
+  };
+  const lit = (seed: number) => {
+    const f = new Flame({ seed });
+    f.set(1, true);
+    return f;
+  };
+
+  it('火苗底下那一团默认在框里横着正中、竖着六成；标过就照标的', () => {
+    expect(fireSpot({ x: 10, y: 20, w: 40, h: 10 })).toEqual([30, 26]);
+    expect(fireSpot({ x: 10, y: 20, w: 40, h: 10, fx: 0.25, fy: 0.5 })).toEqual([20, 25]);
+  });
+
+  it('火多大照框的高，再乘标的大小', () => {
+    const draw = vi.spyOn(Flame.prototype, 'draw').mockImplementation(() => {});
+    const f = lit(1);
+    drawFlameOnEye(fakeCtx(), f, { x: 0, y: 0, w: 100, h: 40 }, 1, 1, 0, 0);
+    drawFlameOnEye(fakeCtx(), f, { x: 0, y: 0, w: 100, h: 40, fs: 1.5 }, 1, 1, 0, 0);
+    const [a, b] = draw.mock.calls;
+    expect(b[3] / a[3]).toBeCloseTo(1.5);
+    expect(b[4] / a[4]).toBeCloseTo(1.5);
+  });
+
+  it('睁着两只眼睛各一团；半闭眼只露眼皮底下那一截；闭上不画', () => {
+    const draw = vi.spyOn(Flame.prototype, 'draw').mockImplementation(() => {});
+    const flames = [lit(1), lit(2)];
+    const eyes = [{ x: 200, y: 50, w: 60, h: 30 }, { x: 40, y: 50, w: 60, h: 30 }];
+    const open = fakeCtx();
+    drawEyeFires(open, flames, eyes, 1, 'open');
+    expect(draw).toHaveBeenCalledTimes(2);
+    expect(open.clip).not.toHaveBeenCalled();
+    draw.mockClear();
+    const half = fakeCtx();
+    drawEyeFires(half, flames, eyes, 1, 'half');
+    expect(draw).toHaveBeenCalledTimes(2);
+    expect(half.clip).toHaveBeenCalledTimes(2);
+    // 眼皮的边在框的中间那一段：比框顶低，比框底高
+    const mids = half.lineTo.mock.calls.filter(([x]) => x > 40 && x < 100).map(([, y]) => y);
+    expect(Math.min(...mids)).toBeGreaterThan(50);
+    expect(Math.max(...mids)).toBeLessThan(80);
+    draw.mockClear();
+    drawEyeFires(fakeCtx(), flames, eyes, 1, 'shut');
+    expect(draw).not.toHaveBeenCalled();
   });
 });
 

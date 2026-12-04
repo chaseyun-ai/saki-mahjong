@@ -174,6 +174,37 @@ describe('素材包：清单', () => {
     expect(m.assets.awai.face.base).toBeUndefined();
   });
 
+  it('图上标的眼睛（和火的位置）：清单里留着，火收回框里、大小收进范围；写得不对的整条丢掉', () => {
+    const eyes = [
+      { x: 0.2, y: 0.3, w: 0.15, h: 0.08, fx: 1.4, fy: 0.6, fs: 5 },
+      { x: 0.6, y: 0.3, w: 0.15, h: 0.08 },
+    ];
+    const img = (e: unknown) => ({ file: 'nelly/face.png', mime: 'image/png', media: 'image', size: 9, w: 400, h: 500, eyes: e });
+    const m = parseManifest({
+      format: 'saki-mahjong-assets',
+      version: 1,
+      assets: {
+        nelly: {
+          face: img(eyes),
+          power: img([{ x: 0.5, y: 0.5, w: 0.7, h: 0.1 }]), // 出了图
+          blank: img([eyes[0], eyes[1], eyes[1]]), // 三只
+          win: img([{ x: 0.1, y: 0.1, w: Number.NaN, h: 0.1 }]),
+          call: img('<b>'),
+        },
+      },
+    })!;
+    expect(m.assets.nelly.face.eyes).toEqual([{ x: 0.2, y: 0.3, w: 0.15, h: 0.08, fx: 1, fy: 0.6, fs: 1.8 }, eyes[1]]);
+    for (const slot of ['power', 'blank', 'win', 'call']) expect(m.assets.nelly[slot].eyes).toBeUndefined();
+    expect(m.assets.nelly.power.file).toBe('nelly/face.png');
+  });
+
+  it('素材包里带着图上标的眼睛：导出再导入还在', async () => {
+    const eyes = [{ x: 0.2, y: 0.3, w: 0.15, h: 0.08, fx: 0.4, fy: 0.7, fs: 1.2 }];
+    const files = [{ owner: 'nelly', slot: 'power', entry: { file: 'nelly/power.png', mime: 'image/png', media: 'image' as const, size: 3, w: 400, h: 500, eyes }, data: new Uint8Array([1, 2, 3]) }];
+    const back = await readPack(buildPack(files));
+    expect(back.files[0].entry.eyes).toEqual(eyes);
+  });
+
   it('素材包里带着眨眼的两张：导出再导入，记号还在', async () => {
     const files = [
       { owner: 'awai', slot: 'face', entry: { file: 'awai/face.png', mime: 'image/png', media: 'image' as const, size: 3, w: 600, h: 800 }, data: new Uint8Array([1, 2, 3]) },

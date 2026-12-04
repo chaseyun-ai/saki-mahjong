@@ -13,6 +13,7 @@
 // （瞳孔的位置），r 是那一团的半径，h 是从中心到火尖的高度。往上是 -y。
 
 import type { FlameHook } from './eyeDraw';
+import { DEFAULT_TUNE, HALF_AT, lidEdge } from '../assets/blinkGen';
 
 export type FlameStyle = 'pupil' | 'rise' | 'trail';
 export type FlamePalette = 'white' | 'red' | 'purple' | 'gold';
@@ -504,22 +505,31 @@ export function drawFlameTrail(ctx: CanvasRenderingContext2D, f: Flame, x: numbe
 
 // ---------- 头像框上：照眼睛的框画两团火 ----------
 
-// 眼睛的框（头像图的像素坐标）：上睫毛到下眼睑、内眼角到外眼角，和「做眨眼」框的一样
+// 眼睛的框（头像图的像素坐标）：上睫毛到下眼睑、内眼角到外眼角，和「做眨眼」框的一样。
+// fx、fy 是火苗底下那一团在框里的哪儿（框的几成），fs 是火多大；没有就是横着正中、竖着偏下一点（上面是睫毛）、1
 export interface EyeBox {
   x: number;
   y: number;
   w: number;
   h: number;
+  fx?: number;
+  fy?: number;
+  fs?: number;
 }
 
-// 在头像图上画：k 是图的像素到画布像素的比例。box 的瞳孔在框里偏下一点（上面是睫毛）。
+// 火苗底下那一团在头像图上的哪儿（像素坐标）
+export const fireSpot = (box: EyeBox): [number, number] => [box.x + box.w * (box.fx ?? 0.5), box.y + box.h * (box.fy ?? 0.6)];
+
+// 在头像图上画：k 是图的像素到画布像素的比例。
 // 太小的头像框上火照比例会只有一两个像素，看不出来：火苗至少画 minPx 那么高
 export function drawFlameOnEye(ctx: CanvasRenderingContext2D, f: Flame, box: EyeBox, k: number, outward: number, t: number, minPx = 9): void {
-  const cx = (box.x + box.w * 0.5) * k;
-  const cy = (box.y + box.h * 0.6) * k;
+  const [sx, sy] = fireSpot(box);
+  const cx = sx * k;
+  const cy = sy * k;
   const size = STYLE_SIZE[f.style];
-  let h = box.h * 0.95 * k * size;
-  let r = box.h * 0.17 * k;
+  const fs = box.fs ?? 1;
+  let h = box.h * 0.95 * k * size * fs;
+  let r = box.h * 0.17 * k * fs;
   if (h < minPx * size) {
     const up = (minPx * size) / h;
     h *= up;
@@ -527,6 +537,37 @@ export function drawFlameOnEye(ctx: CanvasRenderingContext2D, f: Flame, box: Eye
   }
   if (f.style === 'trail') drawFlameTrail(ctx, f, (box.x + (outward > 0 ? box.w * 0.92 : box.w * 0.08)) * k, cy - r * 0.6, Math.max(box.w * 1.1 * k, minPx * 1.4), outward, t, f.tone);
   f.draw(ctx, cx, cy, r, h);
+}
+
+// 头像这一刻眨到哪了（faceFx.ts 的眨眼）：睁着、半闭、闭上
+export type LidState = 'open' | 'half' | 'shut';
+
+// 头像上两只眼睛的火：头像框（portraitFire.ts）和「做眨眼」的预览（blinkMaker.ts）都照这个画，眨眼时一样合上。
+// eyes 和 flames 一一对应（flames 不够就轮着用）；画面左边那只的火尾往左拖。
+// 半闭眼那一格：上眼皮盖下来，火只露出眼皮底下那一截（眼皮的边照「做眨眼」的半闭眼：blinkGen.ts 的 lidEdge）；闭上就不画
+export function drawEyeFires(ctx: CanvasRenderingContext2D, flames: Flame[], eyes: EyeBox[], k: number, lid: LidState, minPx = 9): void {
+  if (lid === 'shut' || !flames.length) return;
+  const order = eyes.map((b, i) => ({ b, i })).sort((a, b) => a.b.x - b.b.x);
+  order.forEach(({ b, i }, j) => {
+    const f = flames[i % flames.length];
+    if (!f.alive()) return;
+    ctx.save();
+    if (lid === 'half') {
+      // 眼皮的边：一条两头落在眼角上的弧，往两边多伸出去一点；底下那一大块露着
+      ctx.beginPath();
+      const N = 12;
+      const edge = (u: number) => (b.y + b.h * lidEdge(Math.max(0, Math.min(1, u)), HALF_AT, DEFAULT_TUNE)) * k;
+      ctx.moveTo((b.x - b.w) * k, edge(0));
+      for (let n = 0; n <= N; n++) ctx.lineTo((b.x + (b.w * n) / N) * k, edge(n / N));
+      ctx.lineTo((b.x + b.w * 2) * k, edge(1));
+      ctx.lineTo((b.x + b.w * 2) * k, (b.y + b.h * 4) * k);
+      ctx.lineTo((b.x - b.w) * k, (b.y + b.h * 4) * k);
+      ctx.closePath();
+      ctx.clip();
+    }
+    drawFlameOnEye(ctx, f, b, k, j === 0 ? -1 : 1, f.time, minPx);
+    ctx.restore();
+  });
 }
 
 // ---------- 睁眼特写里：照虹膜画（eyeDraw.ts 的 EyeState.flames） ----------
