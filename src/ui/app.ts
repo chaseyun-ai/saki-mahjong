@@ -77,6 +77,8 @@ import { riichiTsumoStage } from './riiStage';
 import { RinshanTier, rinshanStage, rinshanTestPanelHtml } from './sakiStage';
 import { slamStage, slamTestPanelHtml } from './slamStage';
 import { playToHarvestEve, takamiTestBar, takamiTestPanelHtml } from './takamiTest';
+import { MomoFrames } from './momoFrame';
+import { momoTestBar, momoTestStop, playToMomoTurn } from './momoTest';
 import { koromoSea } from './koromoSea';
 import { SEA_TEST_OPPONENTS, koromoSeaStage } from './waterStage';
 import { padlockArrive, playPadlock } from './riiPadlock';
@@ -304,6 +306,8 @@ export class App {
   // 桃子：这一局已经隐身的座位；正在淡掉的座位（开始的时刻）
   private gone = new Set<number>();
   private vanishAt = new Map<number, number>();
+  // 桃子隐身时她的头像框也隐身，指着浮出来（momoFrame.ts）
+  private momoFrames!: MomoFrames;
   // 25d：3D 牌桌、不坐人物，从上往下看（默认）；3d：坐着人物的实验版；2d：网页画的平面牌桌；
   // top：俯视 2D（试做），还是 2.5D 那张牌桌，镜头转到正上方，像 2D 一样平铺但牌和牌山带点立体
   private mode: TableMode = loadTableMode();
@@ -406,10 +410,12 @@ export class App {
     root: HTMLElement,
     private openLab: () => void,
     // 网址加 #takami（或测试页里写了 <meta name="saki-start" content="takami">）：直接打开收获时期测试的窗口
-    start?: 'takami-test',
+    // 网址加 #momo（或 <meta name="saki-start" content="momo">）：直接开东横桃子的隐身测试
+    start?: 'takami-test' | 'momo-test',
   ) {
     this.root = root;
     this.faceFx = new FaceFx(root, () => this.settings.faceFx);
+    this.momoFrames = new MomoFrames(root);
     root.addEventListener('click', (e) => this.onClick(e));
     // 郝慧宇配牌后选番种的滚轮：转到哪一行就选哪个（不重画画面，转起来有动画）
     bindGbWheel(root, (id) => {
@@ -467,7 +473,8 @@ export class App {
     if (start === 'takami-test') {
       this.renderSelect();
       this.openPanel('takamiTest');
-    } else this.renderTitle();
+    } else if (start === 'momo-test') this.startMomoTest(false);
+    else this.renderTitle();
     // 视觉设置里选的过场动画
     setTransitionStyle(this.settings.xfade);
     // 声音设置那页顶上点「对局」「视觉」：换回这边的面板
@@ -501,6 +508,8 @@ export class App {
     this.harvestAwait = null;
     this.takamiBarStop?.();
     this.takamiBarStop = null;
+    this.momoBarStop?.();
+    this.momoBarStop = null;
     this.game = null;
     stopVoices();
     this.cutins?.clear();
@@ -665,6 +674,10 @@ export class App {
     this.root.querySelector('.sel-more-menu')?.insertAdjacentHTML('beforeend', '<button data-ui="awai-cutin-test">大星淡 · 连招特写测试（淡坐对家）</button>');
     // 涉谷尧深的收获时期：电脑替四家打到南三局收场，点「下一局」就演
     this.root.querySelector('.sel-more-menu')?.insertAdjacentHTML('beforeend', '<button data-ui="takami-test">涉谷尧深 · 收获时期测试</button>');
+    // 东横桃子的隐身：电脑打到她快隐身的时候停下，看头像框跟着隐身、指着浮出来
+    this.root
+      .querySelector('.sel-more-menu')
+      ?.insertAdjacentHTML('beforeend', '<button data-ui="momo-test" data-v="opp">东横桃子 · 隐身测试（她坐对家）</button><button data-ui="momo-test" data-v="self">东横桃子 · 隐身测试（自己打她）</button>');
     this.fitDesc();
     // 能换素材的人（页面主人）在视觉设置里多一行“角色素材”
     void canEditSkins().then((ok) => {
@@ -965,6 +978,38 @@ export class App {
   }
 
   private pendingTakamiTest: number | null = null;
+
+  // 「东横桃子 · 隐身测试」：看她隐身时头像框也跟着隐身（momoTest.ts）。别家坐三位没有能力的人、不击飞。
+  // self：自己打桃子，停在轮到你打隐身的那一张；不然她坐对家，挂机看她打两巡隐身
+  private startMomoTest(self: boolean): void {
+    const rel = self ? 0 : 2;
+    const seat = (this.me + rel) % 4;
+    const momo = CHARACTERS.find((c) => c.id === 'momo')!;
+    const fill = ['hajime', 'tomoki', 'izumi'].map((id) => CHARACTERS.find((c) => c.id === id)!);
+    const players = [0, 1, 2, 3].map((s) => (s === seat ? momo : fill.shift()!));
+    const st = this.settings;
+    for (let tries = 0; tries < 30; tries++) {
+      const seed = Math.floor(Math.random() * 2 ** 31);
+      const game = new Game({
+        seed,
+        format: st.length,
+        startScore: st.start,
+        rules: { ...rulesOf(st), tobi: false },
+        firstDealer: Math.floor(Math.random() * 4),
+        players: players.map((c, i) => ({ name: c.name, ability: i === seat ? c.ability : null, manual: i === this.me && self })),
+      });
+      if (!playToMomoTurn(game, seat, momoTestStop(self), (g, s) => chooseAction(g, s, players[s].ai))) continue;
+      this.team = null;
+      this.soloMatch = null;
+      this.auto = !self;
+      this.pendingMomoTest = self;
+      this.beginGame(players, game);
+      return;
+    }
+  }
+
+  private pendingMomoTest: boolean | null = null;
+  private momoBarStop: (() => void) | null = null;
   // 收获时期测试开着：牌桌上方那一条的收尾
   private takamiBarStop: (() => void) | null = null;
 
@@ -1040,6 +1085,17 @@ export class App {
     this.takamiBarStop = null;
     const takamiRel = this.pendingTakamiTest;
     this.pendingTakamiTest = null;
+    this.momoBarStop?.();
+    this.momoBarStop = null;
+    const momoSelf = this.pendingMomoTest;
+    this.pendingMomoTest = null;
+    if (momoSelf !== null)
+      this.momoBarStop = momoTestBar(momoSelf, (self) =>
+        transition(() => {
+          this.teardown();
+          this.startMomoTest(self);
+        }),
+      );
     if (takamiRel !== null) this.takamiBarStop = takamiTestBar(() =>
         transition(() => {
           this.teardown();
@@ -1064,6 +1120,7 @@ export class App {
     // 随机微变化（落桌声、电脑想多久、出牌动作、牌河）：种子跟着牌局走，设置里能关
     vary.reset(game.seed, this.settings.vary);
     this.trace = new AbilityTrace(this.game);
+    this.momoFrames.reset();
     this.game.onEvent((e) => this.onGameEvent(e));
     gameMusic(game, this.finale());
     this.toasts = [];
@@ -2823,8 +2880,9 @@ export class App {
     const face = mine
       ? `<img src="${powerPortraitUrl(c.id)}" alt="" onerror="this.remove()" /><span class="halo"></span>`
       : '<span class="sil"></span><span class="noimg">NO IMAGE</span>';
+    const mf = this.momoFrames.attrs(g, s, this.me);
     return `
-      <div class="net-card ${POS[s]}${active}${mine ? ' mine' : ''}" data-seat="${s}">
+      <div class="net-card ${POS[s]}${active}${mine ? ' mine' : ''}${mf.cls}" data-seat="${s}"${mf.css ? ` style="${mf.css.slice(1)}"` : ''}>
         <div class="net-name">${mine ? 'のどっち' : c.name}</div>
         <div class="portrait">${face}${this.waterHtml(s)}${this.tokiEnergyHtml(s)}${this.sumireMark(s)}${this.badgeHtml(s)}${this.bulbHtml(s)}${this.fjHtml(s)}${this.mgHtml(s)}${this.distHtml(s)}${this.mirrorHtml(s)}${this.lensMark(s)}${this.riiLockHtml(s, 'net')}</div>
         ${this.towerHtml(s)}${mine ? this.bladeBarHtml() : ''}
@@ -3711,6 +3769,10 @@ export class App {
       this.openPanel('takamiTest');
       return;
     }
+    if (el.dataset.ui === 'momo-test') {
+      this.startMomoTest(el.dataset.v === 'self');
+      return;
+    }
     if (el.dataset.ui === 'takami-test-go') {
       this.panel = null;
       this.startTakamiTest(Number(el.dataset.v ?? 0));
@@ -4239,7 +4301,8 @@ export class App {
       : [1, 2, 3]
           .map((s) => {
             const c = this.chars[s];
-            return `<div class="nameplate float ${POS[s]}" data-seat="${s}" style="--c:${c.color}"><div class="avatar">${c.name.slice(-1)}${this.sumireMark(s)}${this.bulbHtml(s)}${this.fjHtml(s)}${this.mgHtml(s)}${this.distHtml(s)}${this.mirrorHtml(s)}${this.lensMark(s)}${this.riiLockHtml(s, 'plate')}</div><div><div class="pname">${this.seatLabel(s)}</div><div class="pability">${this.blockedText(s) ?? (c.ability?.name ?? '无能力')}</div></div>${this.towerHtml(s)}</div>`;
+            const mf = this.momoFrames.attrs(g, s, this.me);
+            return `<div class="nameplate float ${POS[s]}${mf.cls}" data-seat="${s}" style="--c:${c.color}${mf.css}"><div class="avatar">${c.name.slice(-1)}${this.sumireMark(s)}${this.bulbHtml(s)}${this.fjHtml(s)}${this.mgHtml(s)}${this.distHtml(s)}${this.mirrorHtml(s)}${this.lensMark(s)}${this.riiLockHtml(s, 'plate')}</div><div><div class="pname">${this.seatLabel(s)}</div><div class="pability">${this.blockedText(s) ?? (c.ability?.name ?? '无能力')}</div></div>${this.towerHtml(s)}</div>`;
           })
           .join('');
     hud.innerHTML = `
@@ -4370,8 +4433,10 @@ export class App {
     const powered = !!g.active(s)?.powered?.(g, s) && (c.id !== 'satoha' || s === this.me);
     // 没有能力发动头像可用的人（美穗子）：用现画的睁眼裁的竖图
     const src = power || powered ? powerPortraitUrl(c.id) || eyePortraitUrl(c.id, c.color) : portraitUrl(c.id, this.faceOf(s));
+    // 桃子隐身：头像框也隐身，指着浮出来（momoFrame.ts）
+    const mf = this.momoFrames.attrs(g, s, this.me);
     return `
-      <div class="seat-frame ${POS[s]} ${active} ${g.seesRiichi(s, this.me) ? 'riichi' : ''}${power ? ' power' : ''}" data-seat="${s}" style="--c:${c.color}">
+      <div class="seat-frame ${POS[s]} ${active} ${g.seesRiichi(s, this.me) ? 'riichi' : ''}${power ? ' power' : ''}${mf.cls}" data-seat="${s}" style="--c:${c.color}${mf.css}">
         <div class="portrait"><span class="face">${c.name.slice(-1)}</span><img src="${src}" alt="" onerror="this.remove()" />${this.faceFx.html(String(s), c.id, src)}${this.waterHtml(s)}${this.tokiEnergyHtml(s)}${this.sumireMark(s)}${this.badgeHtml(s)}${this.bulbHtml(s)}${this.fjHtml(s)}${this.mgHtml(s)}${this.distHtml(s)}${this.mirrorHtml(s)}${this.lensMark(s)}${this.lensHang(s)}${this.riiLockHtml(s, 'seat')}</div>
         ${this.towerHtml(s)}
         <div class="seat-info">${c.name}</div>${this.teamPlateHtml(s)}${s === this.me ? this.bladeBarHtml() : ''}
@@ -5430,6 +5495,8 @@ export class App {
     // 演算里只出牌（可以立直），不自摸、不杠、不鸣
     // 挂机时电脑替她打，不出按钮
     const legal = this.handsOff() ? [] : this.vision ? g.legalActions(this.me).filter((a) => a.type === 'discard') : g.legalActions(this.me);
+    // 3D 自己的名牌：桃子隐身时半透明（momoFrame.ts）
+    const plateMf = withPlate && !this.netView ? this.momoFrames.attrs(g, this.me, this.me) : { cls: '', css: '' };
     const discardable = this.discardable();
     const sorted = this.myHand();
     // 能打的牌亮着，打出去能听牌的上面加个小三角
@@ -5511,7 +5578,7 @@ export class App {
         </div>`
             : ''
         }
-        ${withPlate && !this.netView ? `<div class="nameplate mine" data-seat="${this.me}"><div class="avatar">${c.name.slice(-1)}${this.waterHtml(this.me)}${this.tokiEnergyHtml(this.me)}${this.sumireMark(this.me)}${this.fjHtml(this.me)}${this.mgHtml(this.me)}${this.riiLockHtml(this.me, 'plate')}</div><div class="pname">${this.seatLabel(this.me)}</div>${g.isSealed(this.me) ? '' : this.ownTagHtml(this.me)}${this.lensHang(this.me)}${this.bladeBarHtml()}</div>` : ''}
+        ${withPlate && !this.netView ? `<div class="nameplate mine${plateMf.cls}" data-seat="${this.me}"${plateMf.css ? ` style="${plateMf.css.slice(1)}"` : ''}><div class="avatar">${c.name.slice(-1)}${this.waterHtml(this.me)}${this.tokiEnergyHtml(this.me)}${this.sumireMark(this.me)}${this.fjHtml(this.me)}${this.mgHtml(this.me)}${this.riiLockHtml(this.me, 'plate')}</div><div class="pname">${this.seatLabel(this.me)}</div>${g.isSealed(this.me) ? '' : this.ownTagHtml(this.me)}${this.lensHang(this.me)}${this.bladeBarHtml()}</div>` : ''}
       </div>`;
   }
 

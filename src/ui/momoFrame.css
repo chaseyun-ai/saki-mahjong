@@ -1,0 +1,98 @@
+/* 东横桃子隐身时她的头像框（momoFrame.ts）：
+   别人眼里淡得只剩一点影子，指着（手机上点一下）浮出来；她自己看着是半透明的。
+   3D、2.5D 的头像框平时不接鼠标（.hud 整层 pointer-events: none），隐身的时候要接，才指得出来 */
+.momo-hide,
+.momo-ghost {
+  pointer-events: auto;
+  transition: opacity 0.6s ease;
+}
+
+.momo-hide {
+  opacity: 0.06;
+}
+
+.momo-ghost {
+  opacity: 0.45;
+}
+
+.momo-hide.peek,
+.momo-hide:hover,
+.momo-hide:focus-within,
+.momo-ghost.peek,
+.momo-ghost:hover,
+.momo-ghost:focus-within {
+  opacity: 1;
+  transition-duration: 0.2s;
+}
+
+/* 刚隐身：和牌河、手牌一起停半拍再淡掉（时长和 momo-vanish、momoFrame.ts 的 FADE_MS 一样） */
+.momo-hide.mf-out {
+  animation: momo-frame-hide 1.15s ease-in-out;
+}
+
+.momo-ghost.mf-out {
+  animation: momo-frame-ghost 1.15s ease-in-out;
+}
+
+/* 一局结束全部亮出来：头像框慢慢回来 */
+.mf-back-hide {
+  animation: momo-frame-back-hide 0.7s ease-out;
+}
+
+.mf-back-ghost {
+  animation: momo-frame-back-ghost 0.7s ease-out;
+}
+
+@keyframes momo-frame-hide {
+  0%,
+  13% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.06;
+  }
+}
+
+@keyframes momo-frame-ghost {
+  0%,
+  13% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.45;
+  }
+}
+
+@keyframes momo-frame-back-hide {
+  from {
+    opacity: 0.06;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes momo-frame-back-ghost {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .momo-hide.mf-out,
+  .momo-ghost.mf-out,
+  .mf-back-hide,
+  .mf-back-ghost {
+    animation: none;
+  }
+}
+
+/* 隐身测试那一条：3D 的对家名牌就在正上方，挪到右上角让开 */
+body:has(.stage3d:not(.flat)) .mm-test-bar {
+  left: auto;
+  right: 12px;
+  transform: none;
+}
