@@ -241,7 +241,7 @@ export class EyeShots {
         const calm = reduced();
         for (const f of p.flames) {
           f.set(p.fire.level, calm);
-          if (!calm) f.flare();
+          if (!calm) f.ignite();
         }
       }
       s.flames = eyeShotFlames(p.flames, p.fire.style);

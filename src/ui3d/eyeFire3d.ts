@@ -16,7 +16,7 @@ const CH = 448; // 画布高：上面留够火往上窜、小火团飘走的地�
 const BASE_Y = 400; // 火苗底下那一团的中心离画布顶多远
 const R_PX = 18; // 那一团的半径
 const H_PX = 100; // 从中心到火尖（平常大小）
-const SIZE = { pupil: 1, rise: 1.4, trail: 1 } as const; // 窜火比平常高多少（和睁眼特写一样，别太大）
+const SIZE = { pupil: 1, rise: 1.1, trail: 1 } as const; // 窜火比平常高多少（和睁眼特写一样，别太大）
 const TALL = 1.95; // 火苗（平常大小）从中心到火尖是虹膜一半高的几倍（和睁眼特写一样）
 const FRONT = 2.2; // 往镜头挪多少（虹膜一半高的几倍）：挪到睫毛、刘海前面
 const FRONT_IN = 6; // 只知道眼球骨骼在哪（点在头里面）时挪多少
@@ -65,7 +65,7 @@ export class EyeFire3D {
     }
   }
 
-  // 和了三倍满那一下：火猛地往上一窜
+  // 和了三倍满那一下：火往上一窜、变成金色
   flare(): void {
     for (const f of this.flames) if (f.level > 0.05) f.flare();
   }

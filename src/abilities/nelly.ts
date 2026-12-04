@@ -660,7 +660,7 @@ export function nellyLuck(g: Game, seat: number): number {
 //   能力被封住（爽的蛇神这类）火灭掉。盲押、初版没押的局没有火，初版押 1、2 点火小一些。
 // 局与局之间（第一局之前、发牌前）返回 null：画面照上一局的样子留着，不来回灭了又点
 export interface NellyFire {
-  level: number; // 火多大：0 没有，1 平常，大火 1.2 左右
+  level: number; // 火多大：0 没有，1 平常，大火 1.05
   big: boolean; // 这一局是三倍满的局
   purple: boolean; // 紫峰那一局
 }
@@ -668,7 +668,7 @@ export interface NellyFire {
 export const NELLY_FIRE = {
   low: 0.45, // 刚过零线的小火
   high: 0.85, // 到红线下面的火
-  big: 1.22, // 三倍满的局
+  big: 1.05, // 三倍满的局（比运势好的火高一点，主要靠颜色分：正红是红火，紫峰是紫火）
 };
 
 export function nellyFire(g: Game, seat: number): NellyFire | null {
