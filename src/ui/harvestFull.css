@@ -1,6 +1,6 @@
-/* 涉谷尧深「收获时期」完整版（harvestFull.ts）：盖住整个页面的一层（class 是 hv-full；简单版是 harvestCut.css 的 hv-cut）。底下一张 canvas 画景（水面、藤、树冠、绿提），
-   最后的手牌是立体的牌（CSS 3D），再上面是大字；点一下跳过。2D 牌桌底下还垫一层发光的桌布，
-   上一局收场的牌河里的牌在牌桌上暗下去、变白、消失 */
+/* 涉谷尧深「收获时期」完整版（harvestFull.ts）：盖住整个页面的一层（class 是 hv-full；简单版是 harvestCut.css 的 hv-cut）。底下一张 canvas 画景（水面、芽、树冠、绿提），
+   最后的手牌是斜着的一排立体的牌（CSS 3D），它上方是大字；点一下跳过。2D 牌桌底下还垫一层发光的桌布
+   （上一局收场的牌河里沉下去的牌、那道光画在这一层最底下的 canvas 上） */
 
 .hv-full {
   position: fixed;
@@ -150,23 +150,18 @@
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  opacity: var(--skin, 0.3);
+  opacity: 0.5;
   background:
     radial-gradient(ellipse at 28% 18%, rgba(255, 255, 255, 0.8) 0, rgba(255, 255, 255, 0) 30%),
     linear-gradient(165deg, rgba(240, 252, 160, 0.5), rgba(150, 204, 70, 0.6));
 }
 
-/* 摊开以后垫在那一排底下的一条暗影：牌面看得清 */
+/* 字背后垫的一团暗影：葡萄再亮，字也看得清 */
 .hv-full .hv-plate {
   position: absolute;
   opacity: 0;
-  border-radius: 16px;
   pointer-events: none;
-  background: linear-gradient(180deg, rgba(34, 22, 58, 0.5), rgba(24, 14, 44, 0.62));
-  border: 1px solid rgba(232, 250, 170, 0.5);
-  box-shadow:
-    0 0 0 4px rgba(214, 240, 130, 0.12),
-    0 0 44px rgba(226, 250, 150, 0.3);
+  background: radial-gradient(ellipse at 50% 50%, rgba(30, 18, 52, 0.62) 0%, rgba(30, 18, 52, 0.4) 38%, rgba(30, 18, 52, 0) 70%);
 }
 
 /* ---------- 字 ---------- */
@@ -177,14 +172,13 @@
   text-align: center;
   white-space: nowrap;
   pointer-events: none;
-  transform: translate(-50%, -100%);
-  transform-origin: 50% 100%;
-  padding-bottom: calc(var(--u) * 0.016);
+  transform: translate(-50%, -50%);
+  transform-origin: 50% 50%;
 }
 
 .hv-full .hv-title small {
   display: block;
-  font: 600 max(10px, calc(var(--u) * 0.019)) / 1.3 Georgia, 'Times New Roman', serif;
+  font: 600 max(11px, calc(var(--u) * 0.024)) / 1.3 Georgia, 'Times New Roman', serif;
   letter-spacing: 0.34em;
   color: #f4fbd0;
   opacity: 0.9;
@@ -193,7 +187,7 @@
 
 .hv-full .hv-title b {
   display: block;
-  font: 400 max(36px, calc(var(--u) * 0.08)) / 1.08 'Ma Shan Zheng', 'STKaiti', 'KaiTi', serif;
+  font: 400 max(40px, calc(var(--u) * 0.105)) / 1.08 'Ma Shan Zheng', 'STKaiti', 'KaiTi', serif;
   color: #fbffd8;
   text-shadow:
     0 0 18px rgba(190, 240, 90, 0.9),
@@ -204,7 +198,7 @@
 .hv-full .hv-title span {
   display: block;
   margin-top: calc(var(--u) * 0.004);
-  font-size: max(12px, calc(var(--u) * 0.022));
+  font-size: max(12px, calc(var(--u) * 0.026));
   letter-spacing: 0.08em;
   color: #f2f8d2;
   text-shadow: 0 1px 3px rgba(40, 20, 60, 0.9);
@@ -237,15 +231,4 @@
   to {
     transform: translate(6%, -4%) rotate(8deg);
   }
-}
-
-/* 2D：上一局收场的牌桌上她牌河里的牌变成白影（harvestFull.ts 每一帧摆） */
-.pond .tile > .hv-wt {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  border-radius: inherit;
-  background: #fff;
-  opacity: 0;
-  pointer-events: none;
 }

@@ -592,7 +592,7 @@ export class Table3D {
   private voidSky = 0;
   private voidFull = false;
   // 涉谷尧深的收获时期完整版（harvestFx.ts）：桌布泛出荧光，亮成一片水色；上一局收场的牌桌上，她牌河里的牌（harvestRiver.ids）
-  // 换成替身：其余的暗下去、第一张化成光、其余的变白消失。跟着那一层（ui/harvestFull.ts）的时间走
+  // 换成替身：其余的暗下去、第一张化成光、其余的变白，朝她那边斜着沉进桌面。跟着那一层（ui/harvestFull.ts）的时间走
   private harvestTint = new HarvestTint();
   private harvestTimes: HarvestTimes | null = null;
   private harvestRiver: { ids: TileId[]; fx: HarvestSeeds } | null = null;
@@ -6133,7 +6133,7 @@ export class Table3D {
     return this.harvestRiverIds(seat).length;
   }
 
-  // 开演：桌布按 times 亮起来。seat 给了（上一局收场的牌桌还没收）：她牌河里的牌照 times 暗下去、化成光、变白消失
+  // 开演：桌布按 times 亮起来。seat 给了（上一局收场的牌桌还没收）：她牌河里的牌照 times 暗下去、化成光、变白沉下去
   harvestBegin(times: HarvestTimes, seat: number | null = null): void {
     this.harvestEnd();
     this.harvestTimes = times;
@@ -6159,7 +6159,7 @@ export class Table3D {
           w: TILE_W,
           h: TILE_H,
           thick: TILE_T,
-      });
+      }, new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.seatAngle(seat!, this.lastSync?.view.me ?? 0)));
       this.scene.add(fx.group);
       this.harvestRiver = { ids, fx };
     }

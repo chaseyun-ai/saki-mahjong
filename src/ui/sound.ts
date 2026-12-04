@@ -737,11 +737,11 @@ export function playEyesOpen(k: { n: number; first: number; step: number; blink:
 }
 
 // 涉谷尧深「收获时期」每一下（都是合成的）。两版共用的：tint 一层盖上来、桌面泛光（一个慢慢亮起来的和弦），sprout 抽芽（往上挑的一声），
-// bloom 冒青果、抽穗（几声风铃似的高音），fruit 转熟（一串轻轻的「啵」），reveal 化成牌、摊牌（一个暖暖的和弦），
-// sweep 一齐往下掉、手牌滑进来（一阵风，几下牌碰牌的「嗒」），out 落进手牌、收回去。
-// 完整版（harvestFull.ts）另有：beam 牌河里第一张化成一道光（往上拔的一声，带一层细细的亮），sow 其余的变白、慢慢消失（一串往下的「咕」，底下一声低低的回响），
-// wipe 粗藤迎面长过来（一阵由低到高的风），grow 枝叶从四面八方长进来（几阵沙沙的枝叶声，垫一个和弦）
-export function playHarvest(cue: 'tint' | 'beam' | 'sow' | 'sprout' | 'wipe' | 'grow' | 'bloom' | 'fruit' | 'sweep' | 'reveal' | 'out'): void {
+// bloom 冒芽、抽穗（几声风铃似的高音），fruit 转熟（一串轻轻的「啵」），reveal 化成牌、手牌上方出字（一个暖暖的和弦），
+// sweep 一齐往下掉、手牌滑进来（一阵风，几下牌碰牌的「嗒」），out 落进手牌、回到牌桌。
+// 完整版（harvestFull.ts）另有：beam 牌河里第一张化成一道光（往上拔的一声，带一层细细的亮），sow 其余的变白、沉进桌面（一串往下的「咕」，底下一声低低的回响），
+// wipe 粗藤迎面长过来（一阵由低到高的风），swell 串上的头一颗颗鼓成果子（一串往上鼓的「咕」，一声比一声高，垫一个和弦）
+export function playHarvest(cue: 'tint' | 'beam' | 'sow' | 'sprout' | 'wipe' | 'bloom' | 'swell' | 'fruit' | 'sweep' | 'reveal' | 'out'): void {
   const a = audio();
   if (!a) return;
   const now = a.currentTime;
@@ -772,9 +772,9 @@ export function playHarvest(cue: 'tint' | 'beam' | 'sow' | 'sprout' | 'wipe' | '
     glide(a, now, 90, 160, 0.45, 0.1);
     return;
   }
-  if (cue === 'grow') {
-    for (const [at, f] of [[0.1, 2600], [0.5, 1900], [0.9, 2300], [1.2, 2900]] as const) noiseHit(a, now + at, 0.6, 0.03, 'bandpass', f, f * 0.6, 0.9);
-    for (const [f, vol] of [[196, 0.035], [293.66, 0.03], [392, 0.026]] as const) pad(a, f, now + 0.05, 1.8, vol);
+  if (cue === 'swell') {
+    for (let i = 0; i < 7; i++) glide(a, now + 0.05 + i * 0.12 + Math.random() * 0.04, 250 + i * 24 + Math.random() * 50, 460 + i * 34, 0.13, 0.055);
+    for (const [f, vol] of [[196, 0.03], [293.66, 0.026], [392, 0.022]] as const) pad(a, f, now + 0.05, 1.4, vol);
     return;
   }
   if (cue === 'bloom') {
