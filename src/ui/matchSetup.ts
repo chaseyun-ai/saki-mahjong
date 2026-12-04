@@ -42,6 +42,9 @@ export interface MatchSettings {
   eyeShot: boolean;
   // 头像框动画（faceFx.ts）：换上的头像自己眨眼（要先在素材导入页给头像「做眨眼」）。关了头像不动
   faceFx: boolean;
+  // 涅莉眼里的火（eyeFlame.ts、nellyFire.ts）：头像框、3D 模型的眼睛、睁眼特写里她的瞳孔是一团会动的白火，
+  // 火多大看这一局的运势。关了照原来的样子（平常的瞳孔）
+  nellyFire: boolean;
   // 对手：下家、对家、上家坐谁（角色 id），空的是随机
   opponents: string[];
   // 自己用龙门渊透华时开局就是治水（不用等点数变动 10 万）：选人页透华头像旁边的“常态 / 治水”切换
@@ -105,6 +108,7 @@ export const DEFAULT_SETTINGS: MatchSettings = {
   takamiHarvest: 'simple',
   eyeShot: true,
   faceFx: true,
+  nellyFire: true,
   opponents: ['', '', ''],
   chisui: false,
   sakiStrong: false,
@@ -270,6 +274,12 @@ const ROWS: Row[] = [
   { key: 'eyeShot', name: '能力发动睁眼特写', options: onOff, note: '发动能力时斜着切进来一格眼睛特写，几个人一起发动就一人一格；关了照旧放立绘切入（2.5D）或出字' },
   { key: 'faceFx', name: '头像眨眼', options: onOff, note: '牌桌四角的头像框（2D、2.5D、俯视 2D）：换上的头像隔几秒眨一下眼。要先在素材导入页换好头像、点「做眨眼」；没做过的头像不动' },
   {
+    key: 'nellyFire',
+    name: '涅莉眼中的火',
+    options: onOff,
+    note: '涅莉的瞳孔是一团会动的白火：运势越好烧得越旺，自己的涅莉到了正红那一局火往上窜（紫峰那一局是紫火），被封印就灭。3D 模型、睁眼特写里都有；头像框上要先给换上的头像「做眨眼」才知道眼睛在哪。别人的涅莉押了多少看不出来，只看得到平常的火',
+  },
+  {
     key: 'venue',
     name: '牌桌环境',
     note: '牌桌四周摆什么。自动：平时在部室，团体赛、全国大赛在比赛会场，全国大赛的决赛上决赛舞台；关闭是原来的纯色背景',
@@ -401,7 +411,7 @@ export function viewKeys(mode: TableMode, s: MatchSettings): (keyof MatchSetting
 // 两个面板各管哪几项（存在同一份设置里）
 const MATCH_KEYS: (keyof MatchSettings)[] = ['length', 'start', 'target', 'tobi', 'red', 'kuitan', 'minHan', 'open'];
 // 出牌动作（discardFx）的那一行已经拿掉了，这里也不能再列它
-const VISUAL_KEYS: (keyof MatchSettings)[] = ['xfade', 'drawPath', 'vary', 'riichiFx', 'pondFx', 'spotlight', 'winZoom', 'awaiCutIn', 'takamiHarvest', 'eyeShot', 'faceFx'];
+const VISUAL_KEYS: (keyof MatchSettings)[] = ['xfade', 'drawPath', 'vary', 'riichiFx', 'pondFx', 'spotlight', 'winZoom', 'awaiCutIn', 'takamiHarvest', 'eyeShot', 'faceFx', 'nellyFire'];
 
 // 按钮上写的值换回设置里的值
 export function setOption(s: MatchSettings, key: string, value: string): void {

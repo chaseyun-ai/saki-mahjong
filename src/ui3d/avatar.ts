@@ -431,6 +431,41 @@ export class Avatar {
     return this.vrm.humanoid?.getNormalizedBoneNode(name) ?? null;
   }
 
+  // 两只眼睛（虹膜）现在在哪、多高（世界坐标）：[左眼, 右眼]，模型没有眼球骨骼是 null。眼中火（eyeFire3d.ts）用。
+  // 眼球骨骼本身在头里面、比眼睛靠里（VRoid 的模型两根骨骼只隔 4 厘米多，眼睛隔 8 厘米多），所以看绑在骨骼上的那些顶点
+  // （虹膜、高光）围出来的范围：中心是瞳孔，高是虹膜的高。骨骼转（眼睛往旁边看），这个点跟着转。
+  // 没有绑在眼球骨骼上的顶点（眼睛靠换贴图转的模型）就用骨骼的位置，高照两根骨骼的距离估
+  eyeSpots(): EyeSpot[] | null {
+    if (this.irises === undefined) this.irises = findIrises(this.vrm);
+    const h = this.vrm.humanoid;
+    const bones = [h?.getRawBoneNode('leftEye'), h?.getRawBoneNode('rightEye')];
+    if (!bones[0] || !bones[1]) return null;
+    const at = bones.map((b) => b!.getWorldPosition(new THREE.Vector3()));
+    if (!this.irises) {
+      const ry = at[0].distanceTo(at[1]) * 0.55;
+      return at.map((p) => ({ at: p, ry, inside: true }));
+    }
+    return this.irises.map((r, i) => {
+      const m = bones[i]!.matrixWorld;
+      const c = r.c.clone().applyMatrix4(m);
+      return { at: c, ry: c.distanceTo(r.top.clone().applyMatrix4(m)), inside: false };
+    });
+  }
+  private irises: Iris[] | null | undefined = undefined;
+
+  // 眼睛睁着多少：1 睁着，眨眼、笑眯了眼的时候往 0 走
+  eyeOpen(): number {
+    const em = this.vrm.expressionManager;
+    if (!em) return 1;
+    return 1 - Math.min(1, Math.max(em.getValue('blink') ?? 0, (this.moodWeights.get('happy') ?? 0) * 0.85));
+  }
+
+  // 头在哪一层画：自己第一人称时头藏在只有第三人称镜头才画的那一层（看不见自己的头），别的时候和别的东西一样是 0 层
+  headLayer(): number {
+    const fp = this.vrm.firstPerson;
+    return this.fpReady && fp ? fp.thirdPersonOnlyLayer : 0;
+  }
+
   private local(q: THREE.Quaternion): THREE.Quaternion {
     if (!this.flip) return q;
     return this.flip.clone().multiply(q).multiply(this.flip.clone().invert());
@@ -881,4 +916,60 @@ export class Avatar {
     // 笑的时候本来就眯眼，不再叠加眨眼
     em.setValue('blink', moodActive === 'happy' ? 0 : blink);
   }
+}
+
+// 眼睛（虹膜）：中心、上沿，记在眼球骨骼自己的坐标里
+interface Iris {
+  c: THREE.Vector3;
+  top: THREE.Vector3;
+}
+export interface EyeSpot {
+  at: THREE.Vector3; // 瞳孔（世界坐标）
+  ry: number; // 虹膜一半的高
+  inside: boolean; // 只知道骨骼在哪（点在头里面）
+}
+
+// 找绑在眼球骨骼上（权重过半）的顶点，看它们在绑定姿势下围成多大一块（每只眼睛一块），换到骨骼自己的坐标里。
+// 蒙皮就是这么算的：顶点在骨骼坐标里 = 骨骼的逆绑定矩阵 × 网格的绑定矩阵 × 顶点；之后骨骼动到哪，它跟到哪
+function findIrises(vrm: VRM): Iris[] | null {
+  const h = vrm.humanoid;
+  const bones = [h?.getRawBoneNode('leftEye'), h?.getRawBoneNode('rightEye')];
+  if (!bones[0] || !bones[1]) return null;
+  const boxes = bones.map(() => new THREE.Box3());
+  const inverse: (THREE.Matrix4 | null)[] = [null, null];
+  const v = new THREE.Vector3();
+  vrm.scene.traverse((o) => {
+    const m = o as THREE.SkinnedMesh;
+    if (!m.isSkinnedMesh || !m.skeleton) return;
+    const g = m.geometry;
+    const pos = g.getAttribute('position');
+    const si = g.getAttribute('skinIndex');
+    const sw = g.getAttribute('skinWeight');
+    if (!pos || !si || !sw) return;
+    const k = bones.map((b) => m.skeleton.bones.indexOf(b as THREE.Bone));
+    if (k[0] < 0 && k[1] < 0) return;
+    k.forEach((j, e) => {
+      if (j >= 0 && !inverse[e]) inverse[e] = m.skeleton.boneInverses[j];
+    });
+    const idx = g.getIndex();
+    const n = idx ? idx.count : pos.count;
+    const done = new Uint8Array(pos.count);
+    for (let q = 0; q < n; q++) {
+      const i = idx ? idx.getX(q) : q;
+      if (done[i]) continue;
+      done[i] = 1;
+      for (let e = 0; e < 2; e++) {
+        if (k[e] < 0) continue;
+        let w = 0;
+        for (let c = 0; c < 4; c++) if (si.getComponent(i, c) === k[e]) w += sw.getComponent(i, c);
+        if (w > 0.5) boxes[e].expandByPoint(v.fromBufferAttribute(pos, i).applyMatrix4(m.bindMatrix));
+      }
+    }
+  });
+  if (boxes.some((b) => b.isEmpty()) || !inverse[0] || !inverse[1]) return null;
+  return boxes.map((b, e) => {
+    const c = b.getCenter(new THREE.Vector3());
+    const size = b.getSize(new THREE.Vector3());
+    return { c: c.clone().applyMatrix4(inverse[e]!), top: c.clone().setY(c.y + size.y / 2).applyMatrix4(inverse[e]!) };
+  });
 }

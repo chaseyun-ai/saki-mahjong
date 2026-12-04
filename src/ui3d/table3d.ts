@@ -9,6 +9,7 @@ import { FACE_TOTAL, FaceAtlas, faceIndex } from './faces';
 import { sketchFaceSvg } from '../ui/sketchArt';
 import { CLOCK_FREEZE, CLOCK_TIME, drawTimeClock } from '../ui/timeClock';
 import { Avatar, modelProgress } from './avatar';
+import { EyeFire3D, reducedMotion } from './eyeFire3d';
 import { LOOKS, RestPose, applyLook, modelOf } from './looks';
 import { Dice } from './dice';
 import { Machine, type MachineCue, type MachineRect } from './machine';
@@ -24,6 +25,7 @@ import { BOLT_LEADER, Effects } from './effects';
 import { type SpotRow, WinSpots } from './winSpots';
 import { STACKS as MIST_STACKS, STACK_FILLED, STACK_OPEN, WallMist } from './mist';
 import { type MistLook, mistTone } from '../ui/mistLook';
+import type { FireView } from '../ui/nellyFire';
 import { Gale } from './gale';
 import { MoonLift } from './moonFx';
 import { SEA, Water, wet, wetLike } from './water';
@@ -554,6 +556,8 @@ export interface SyncView {
   ghostPick?: boolean; // 梅根的暗阁：投影能点（点投影就是打那一张），指着的那张投影抬起来一点
   coverSeats?: Set<number>; // 别人的梅根在暗阁里：她的手牌扣在桌上
   riiBind?: number | null; // 白水哩这一局缚了几番（只有她自己看得到）：几条锁链压住自己的手牌
+  // 涅莉眼里的火（ui/nellyFire.ts）：每个座位这一刻的火。undefined 这个座位没有火，null 局与局之间（照上一刻的留着）
+  eyeFire?: (FireView | null | undefined)[];
 }
 
 export class Table3D {
@@ -648,6 +652,7 @@ export class Table3D {
   private hoverSnap: { ids: TileId[]; until: number } = { ids: [], until: 0 };
   private clickable = new Set<TileId>();
   private lastSync: { g: Game; view: SyncView } | null = null;
+  private eyeFires = new Map<number, EyeFire3D>(); // 座位 → 那个人眼里的火（涅莉），模型加载好了才有
   private clock = new THREE.Clock();
   // 动画用的时间（秒），每帧最多走 0.05 秒，卡顿时动画放慢而不是跳过
   private now = 0;
@@ -923,6 +928,7 @@ export class Table3D {
   dispose(): void {
     cancelAnimationFrame(this.frame);
     this.resizer.disconnect();
+    this.dropEyeFires();
     this.water?.dispose();
     this.mist.dispose();
     this.machine?.dispose();
@@ -1228,6 +1234,7 @@ export class Table3D {
 
   private buildCharacters(view: SyncView): void {
     const { colors, me } = view;
+    this.dropEyeFires();
     for (const c of this.characters) this.scene.remove(c.seatRoot);
     this.characters = [];
     this.modelUrls = [];
@@ -6534,7 +6541,49 @@ export class Table3D {
     this.updateMarks();
     this.updateRipple(dt);
     for (const c of this.characters) c.avatar?.update(dt);
+    this.updateEyeFire(dt);
     this.updateLoading();
+  }
+
+  // ---------- 涅莉眼里的火（eyeFire3d.ts） ----------
+
+  private updateEyeFire(dt: number): void {
+    const views = this.lastSync?.view.eyeFire ?? [];
+    const H = this.container.clientHeight || 1;
+    const t = this.now;
+    const still = reducedMotion();
+    // 风：慢慢地左右换，两只眼睛一起摆
+    const wind = still ? -0.4 : Math.sin(t * 0.37) * 0.7 + Math.sin(t * 0.91 + 1) * 0.3 - 0.25;
+    for (const c of this.characters) {
+      const v = views[c.seat];
+      let f = this.eyeFires.get(c.seat);
+      if (v === undefined || !c.avatar) {
+        if (f) {
+          f.dispose();
+          this.eyeFires.delete(c.seat);
+        }
+        continue;
+      }
+      if (!f || f.avatar !== c.avatar) {
+        f?.dispose();
+        f = new EyeFire3D(c.avatar, c.seatRoot, 3.1 + c.seat * 5.7, still);
+        this.eyeFires.set(c.seat, f);
+        // 刚出现（模型刚加载好）就是现在的样子，不从小烧起
+        if (v) f.set(v, true);
+      }
+      if (v) f.set(v);
+      f.update(dt, this.camera, H, wind);
+    }
+  }
+
+  // 和了三倍满那一下：这个座位眼里的火猛地往上一窜
+  flareEyeFire(seat: number): void {
+    this.eyeFires.get(seat)?.flare();
+  }
+
+  private dropEyeFires(): void {
+    for (const f of this.eyeFires.values()) f.dispose();
+    this.eyeFires.clear();
   }
 
   private updateLoading(): void {

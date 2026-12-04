@@ -6,7 +6,7 @@ import { mineEnabled } from '../assets/store';
 import { skinOf } from '../ui3d/looks';
 import { drawEyeShot, drawFace, eyeStateAt } from './eyeDraw';
 import { eyeLookOf } from './eyeLooks';
-import { EyeShots } from './eyeShot';
+import { EyeShots, STILL_FIRE, stillFire } from './eyeShot';
 
 // 睁眼特写预览（网址后面加 #eyes）：每个角色的眼睛排一排，点一个放一次；
 // 上面的按钮放两个人、四个人同时发动。调 eyeLooks.ts 的参数时对着这里看。
@@ -60,7 +60,9 @@ export class EyeGallery {
       ids.forEach((id, i) => {
         const c = CHARACTERS.find((x) => x.id === id)!;
         const words = c.skillArts?.map((k) => k.name) ?? [];
-        window.setTimeout(() => this.shots.show({ seat: i, pos: POS[i], id: c.id, name: c.name, color: c.color, word: words[0] ?? '能力发动' }), i * 140);
+        // 瞳孔是火的人（涅莉）：放平常烧着的火
+        const fire = eyeLookOf(c.id, c.color).pupil === 'flame' ? STILL_FIRE : undefined;
+        window.setTimeout(() => this.shots.show({ seat: i, pos: POS[i], id: c.id, name: c.name, color: c.color, word: words[0] ?? '能力发动', fire }), i * 140);
       });
     };
     const pick = (n: number) => {
@@ -117,7 +119,7 @@ export class EyeGallery {
     face.height = canvas.height;
     drawFace(face.getContext('2d')!, face.width, face.height, look, c.id);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    drawEyeShot(ctx, canvas.width, canvas.height, look, { ...eyeStateAt(1.4, look), flash: 0, ring: -1 }, face);
+    drawEyeShot(ctx, canvas.width, canvas.height, look, { ...eyeStateAt(1.4, look), flash: 0, ring: -1, ...stillFire(look) }, face);
   }
 
   // 每个人下面的按钮：导入头像图（选文件）、用现有的头像（直接开裁剪框）、换回现画（换过才有）
