@@ -464,6 +464,23 @@ button {
   border-radius: inherit;
 }
 
+/* 有图就把那个字藏起来：换上的头像常是抠了背景的透明图，字会从透明的地方透出来。
+   图没下下来（onerror 把 img 删了）:has 就不成立，字照旧显示 */
+.seat-frame .portrait:has(> img) > .face,
+.sr-photo:has(> img) > .sr-glyph,
+.sf-photo:has(> img) > span,
+.cx-photo:has(> img) > .cx-initial,
+.rf-face:has(> img) > span,
+.tmd-pic:has(> img) > b,
+.tmd-art:has(> img) > .tmd-letter {
+  visibility: hidden;
+}
+
+/* 队伍赛的小头像：字是直接写在框里的，只能把字的颜色去掉 */
+.tm-mini:has(> img) {
+  color: transparent;
+}
+
 .char-name {
   font-size: 22px;
   font-weight: 700;
