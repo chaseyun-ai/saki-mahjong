@@ -3,7 +3,7 @@ import { bulbLevel, dangerKinds, readTenpai } from '../abilities/hiroe';
 import { makoDanger, makoKnows } from '../abilities/mako';
 import { akoDistance, akoSense } from '../abilities/ako';
 import { HIROKO_NOTES } from '../abilities/hiroko';
-import { TERU, TERU_TIERS, TERU_TOP, teruDanger, teruLadder, teruMirrorDue, teruMirrored, teruNote, teruPoints, teruTwister, teruWallCounts, teruWinValue } from '../abilities/teru';
+import { TERU, TERU_TIERS, TERU_TOP, teruDanger, teruLadder, teruMirrorDue, teruMirrored, teruPoints, teruTwister, teruWallCounts, teruWinValue } from '../abilities/teru';
 import { playMirrorCut } from './mirrorCut';
 import { type HarvestCutCtl, harvestCutTimes, playHarvestCut } from './harvestCut';
 import { type HarvestFullCtl, harvestFullTimes, harvestReduced, playHarvestFull } from './harvestFull';
@@ -76,6 +76,7 @@ import { RiiTestStart, riiSetPanelHtml, riiTestPanelHtml } from './riiSetup';
 import { riichiTsumoStage } from './riiStage';
 import { RinshanTier, rinshanStage, rinshanTestPanelHtml } from './sakiStage';
 import { slamStage, slamTestPanelHtml } from './slamStage';
+import { type TeruCount, teruTagHtml, teruWindHtml } from './teruWind';
 import { playToHarvestEve, takamiTestBar, takamiTestPanelHtml } from './takamiTest';
 import { koromoSea } from './koromoSea';
 import { SEA_TEST_OPPONENTS, koromoSeaStage } from './waterStage';
@@ -4249,7 +4250,7 @@ export class App {
       : [1, 2, 3]
           .map((s) => {
             const c = this.chars[s];
-            return `<div class="nameplate float ${POS[s]}" data-seat="${s}" style="--c:${c.color}"><div class="avatar">${c.name.slice(-1)}${this.sumireMark(s)}${this.bulbHtml(s)}${this.fjHtml(s)}${this.mgHtml(s)}${this.distHtml(s)}${this.mirrorHtml(s)}${this.lensMark(s)}${this.riiLockHtml(s, 'plate')}</div><div><div class="pname">${this.seatLabel(s)}</div><div class="pability">${this.blockedText(s) ?? (c.ability?.name ?? '无能力')}</div></div>${this.towerHtml(s)}</div>`;
+            return `<div class="nameplate float ${POS[s]}" data-seat="${s}" style="--c:${c.color}"><div class="avatar">${c.name.slice(-1)}${this.sumireMark(s)}${this.bulbHtml(s)}${this.fjHtml(s)}${this.mgHtml(s)}${this.distHtml(s)}${this.mirrorHtml(s)}${this.lensMark(s)}${this.riiLockHtml(s, 'plate')}</div><div><div class="pname">${this.seatLabel(s)}</div><div class="pability">${this.blockedText(s) ?? (c.ability?.name ?? '无能力')}</div></div>${this.towerHtml(s, 'plate')}</div>`;
           })
           .join('');
     hud.innerHTML = `
@@ -4397,6 +4398,9 @@ export class App {
     // 美穗子、堇没有技能栏：自己的按钮挂在这里（被七姐妹软封印时照样能按，挂在那个小标签上面）
     const own = sealed ? '' : this.ownTagHtml(s, !!blocked);
     if (own) return own + (blocked ? `<span class="badge">${blocked}</span>` : '');
+    // 照连和的计数器：自己的在头像上面（龙卷风，towerHtml），这里不再写一遍；别家的照是这一枚小标签（teruWind.ts）
+    const teru = blocked ? null : this.teruCount(s);
+    if (teru) return s === this.me ? '' : teruTagHtml(teru);
     const badge = blocked ?? c.ability?.badge?.(g, s);
     if (!badge) return '';
     const tip = blocked ? null : c.ability?.badgeTip?.(g, s);
@@ -4661,28 +4665,32 @@ export class App {
     return [0, 1, 2, 3].some((o) => o !== s && g.active(o)?.id === 'nelly' && nellyBlocked(g, o).includes(s));
   }
 
-  // ---------- 照：天梯 ----------
+  // ---------- 照：连和的计数器 ----------
 
-  // 头像旁边的宝塔：八层（越往上越窄），顶上是役满的塔尖；站到的那几层亮金色，下一层闪；
+  // 打点递增的连和，这个人是照、照魔镜看过了、没被封印（没被七姐妹软封印）：连和几次、上一次多少点、每一次多少点、叽叽叽几次
+  private teruCount(s: number): TeruCount | null {
+    const g = this.game!;
+    if (this.chars[s]?.id !== 'teru' || !teruPoints() || !teruMirrored(g, s) || g.isSealed(s)) return null;
+    const { level, broke, kiki, last, streak } = teruLadder(g, s);
+    return { level, last, streak, kiki, kikiMax: TERU.kiki, broke };
+  }
+
+  // 照的计数器挂在头像框、名牌外面的那一部分（teruWind.ts）。place：frame 是头像框（2.5D、2D、俯视、网麻的卡片），
+  // plate 是 3D 的名牌，panel 是能力说明。
+  // 打点递增的连和：自己打照是头像（3D 是名牌）上面的龙卷风；别家的照是头像上的小标签，那一枚和别的能力小标签一起放在
+  // 头像里（badgeHtml），3D 里别家没有头像框才挂在名牌里；能力说明里不再画（那里已经写着连和几次、多少点）。
+  // 原来的天梯还是头像旁边的宝塔：八层（越往上越窄），顶上是役满的塔尖；站到的那几层亮金色，下一层闪；
   // 天梯断了、还没重新起胡时塔变灰。底下八颗叽叽叽（自摸次数）。鼠标停在塔上看站在哪、下一次要和多少
-  private towerHtml(s: number): string {
+  private towerHtml(s: number, place: 'frame' | 'plate' | 'panel' = 'frame'): string {
     const g = this.game!;
     if (this.chars[s]?.id !== 'teru' || !teruMirrored(g, s) || g.isSealed(s)) return '';
-    const { level, next, broke, kiki, last, streak } = teruLadder(g, s);
-    // 按打点递增的连和：一层是一次连和，亮着的层上写那一次和了多少点，闪的那层写这一局要超过多少；塔尖是九莲宝灯
     if (teruPoints()) {
-      const tiers = Array.from({ length: 8 }, (_, i) => {
-        const n = i + 1;
-        const lit = n <= level;
-        const up = !lit && n === level + 1;
-        return `<i class="tt-tier${lit ? ' lit' : up ? ' next' : ''}" style="--i:${i}">${lit ? (streak[i] ?? '') : up ? (level ? `>${last}` : '起胡') : ''}</i>`;
-      })
-        .reverse()
-        .join('');
-      const pips = Array.from({ length: TERU.kiki }, (_, i) => `<i${i < kiki ? ' class="on"' : ''}></i>`).join('');
-      const note = `${teruNote(g, s)}；叽叽叽 ${kiki}/${TERU.kiki}`;
-      return `<span class="teru-tower${broke && !level ? ' broken' : ''}" title="${note}"><i class="tt-spire${kiki >= TERU.kiki ? ' lit' : ''}"></i>${tiers}<span class="tt-kiki">${pips}</span></span>`;
+      const count = this.teruCount(s);
+      if (!count || place === 'panel') return '';
+      if (s === this.me) return teruWindHtml(count);
+      return place === 'plate' ? teruTagHtml(count, true) : '';
     }
+    const { level, next, broke, kiki } = teruLadder(g, s);
     const tiers = TERU_TIERS.slice(0, TERU_TOP - 1)
       .map((name, i) => {
         const n = i + 1;
@@ -5521,7 +5529,7 @@ export class App {
         </div>`
             : ''
         }
-        ${withPlate && !this.netView ? `<div class="nameplate mine" data-seat="${this.me}"><div class="avatar">${c.name.slice(-1)}${this.waterHtml(this.me)}${this.tokiEnergyHtml(this.me)}${this.sumireMark(this.me)}${this.fjHtml(this.me)}${this.mgHtml(this.me)}${this.riiLockHtml(this.me, 'plate')}</div><div class="pname">${this.seatLabel(this.me)}</div>${g.isSealed(this.me) ? '' : this.ownTagHtml(this.me)}${this.lensHang(this.me)}${this.bladeBarHtml()}</div>` : ''}
+        ${withPlate && !this.netView ? `<div class="nameplate mine" data-seat="${this.me}"><div class="avatar">${c.name.slice(-1)}${this.waterHtml(this.me)}${this.tokiEnergyHtml(this.me)}${this.sumireMark(this.me)}${this.fjHtml(this.me)}${this.mgHtml(this.me)}${this.riiLockHtml(this.me, 'plate')}</div><div class="pname">${this.seatLabel(this.me)}</div>${g.isSealed(this.me) ? '' : this.ownTagHtml(this.me)}${this.lensHang(this.me)}${this.bladeBarHtml()}${this.towerHtml(this.me, 'plate')}</div>` : ''}
       </div>`;
   }
 
@@ -6203,7 +6211,7 @@ export class App {
     const badge = c.ability.badge?.(g, this.me);
     return `
       <div class="ability-panel" data-ab="${c.ability.id}" style="--c:${c.color}">
-        <div class="ab-name">${this.towerHtml(this.me)}${c.ability.name}${lost ? '<span class="lost">整场失效</span>' : ''}${badge ? `<span class="ab-badge">${badge}</span>` : ''}</div>
+        <div class="ab-name">${this.towerHtml(this.me, 'panel')}${c.ability.name}${lost ? '<span class="lost">整场失效</span>' : ''}${badge ? `<span class="ab-badge">${badge}</span>` : ''}</div>
         <div class="ab-desc">${c.ability.description}</div>
         ${extra}
       </div>`;

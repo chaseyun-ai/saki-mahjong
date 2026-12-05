@@ -1,0 +1,385 @@
+/* 宫永照连续和了的计数器（见 teruWind.ts）：自己打照是头像上面的龙卷风，别家的照是头像上的小标签 */
+
+/* ---------- 自己打照：龙卷风、标签、叽叽叽 ---------- */
+
+.teru-wind {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1;
+  text-shadow: none;
+  pointer-events: auto;
+  cursor: help;
+  outline: none;
+}
+
+/* 3D：自己只有一块名牌，风立在名牌上面，靠左对齐 */
+.nameplate.mine .teru-wind {
+  left: 0;
+  transform: none;
+  justify-items: start;
+}
+
+.nameplate.mine .teru-wind .tw-fun {
+  margin-left: 10px;
+}
+
+/* 一圈一圈的风：后面一整圈淡的，前面一段亮的绕着转；整股风左右晃 */
+.teru-wind .tw-fun {
+  display: block;
+  width: 86px;
+  height: calc(var(--h) * 1px);
+  overflow: visible;
+  transform-origin: 50% 100%;
+  animation: tw-sway 3.2s ease-in-out var(--d, 0s) infinite;
+  pointer-events: none;
+}
+
+.teru-wind .tw-cone {
+  fill: url(#tw-cone);
+}
+
+.teru-wind ellipse {
+  fill: none;
+}
+
+.teru-wind .tw-back {
+  stroke: rgba(220, 216, 255, 0.3);
+  stroke-width: 1.2;
+}
+
+.teru-wind .tw-arc {
+  stroke: #dcd8ff;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-dasharray: 30 20;
+  filter: drop-shadow(0 0 2.5px rgba(200, 190, 255, 0.9));
+  animation: tw-spin var(--t, 1.4s) linear var(--d, 0s) infinite;
+}
+
+/* 最上面一圈是最近和的那一次：最亮 */
+.teru-wind .tw-arc.top {
+  stroke: #fff;
+  stroke-width: 3;
+}
+
+/* 下一次和了要添的那一圈：虚线，闪红 */
+.teru-wind .tw-next {
+  stroke: #ff6f8c;
+  stroke-width: 1.6;
+  stroke-dasharray: 5 5;
+  animation: tw-blink 1.3s ease-in-out var(--d, 0s) infinite;
+}
+
+@keyframes tw-spin {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+
+@keyframes tw-sway {
+  0%,
+  100% {
+    transform: skewX(-2.5deg);
+  }
+  50% {
+    transform: skewX(2.5deg);
+  }
+}
+
+@keyframes tw-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* 标签：连和几次（金色的大数字）、这一局要超过多少（粉色） */
+.teru-wind .tw-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  padding: 3px 9px 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(240, 195, 90, 0.7);
+  background: linear-gradient(180deg, rgba(22, 16, 34, 0.92), rgba(8, 8, 18, 0.95));
+  color: #f0c35a;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.teru-wind .tw-chip b,
+.teru-wind .tw-chip em {
+  font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.teru-wind .tw-chip b {
+  font-size: 22px;
+  line-height: 0.85;
+}
+
+.teru-wind .tw-chip em {
+  margin-left: 5px;
+  padding-left: 7px;
+  border-left: 1px solid rgba(240, 195, 90, 0.4);
+  color: #ff9db0;
+  font-size: 17px;
+  line-height: 0.9;
+}
+
+/* 没起胡、连和断了：只有一句话 */
+.teru-wind.idle .tw-chip,
+.teru-wind.broken .tw-chip {
+  padding: 5px 10px;
+  color: #ff9db0;
+  font-size: 12px;
+}
+
+.teru-wind.broken .tw-chip {
+  border-color: rgba(150, 156, 170, 0.6);
+  color: #b8bfcc;
+}
+
+.teru-wind .tw-chip .tw-sub {
+  margin-left: 4px;
+  color: #dfe5f3;
+  font-size: 11px;
+  font-weight: 400;
+}
+
+/* 叽叽叽：八颗小点，自摸一次亮一颗；亮满了变金色 */
+.teru-wind .tw-kiki {
+  display: flex;
+  gap: 2px;
+}
+
+.teru-wind .tw-kiki i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  border: 1px solid #e0637c;
+}
+
+.teru-wind .tw-kiki i.on {
+  background: #e0637c;
+  box-shadow: 0 0 4px rgba(224, 99, 124, 0.9);
+}
+
+.teru-wind .tw-kiki.full i {
+  border-color: #f0c35a;
+  background: #f0c35a;
+  box-shadow: 0 0 5px rgba(240, 195, 90, 0.95);
+}
+
+/* 指着（手机上点）弹出说明：在风的右边，贴着底 */
+.teru-wind .tw-pop {
+  display: none;
+  position: absolute;
+  z-index: 2;
+  left: calc(100% + 8px);
+  bottom: 0;
+  width: max-content;
+  max-width: 236px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--gold);
+  background: rgba(14, 22, 30, 0.95);
+  color: #e8eef2;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+  text-align: left;
+  white-space: normal;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  cursor: default;
+}
+
+.teru-wind .tw-pop b {
+  display: block;
+  margin-bottom: 5px;
+  color: #f6e7b0;
+  font-size: 13px;
+}
+
+.teru-wind .tw-pop .bp-line {
+  display: block;
+  color: #c9d4da;
+}
+
+.teru-wind:hover .tw-pop,
+.teru-wind:focus .tw-pop {
+  display: block;
+}
+
+.teru-wind:focus-visible .tw-chip {
+  box-shadow: 0 0 0 2px rgba(240, 195, 90, 0.6);
+}
+
+/* 说明弹出来时自己的头像框、名牌垫到上面（和别的小标签一样，见 style.css 的 .badge.has-pop） */
+.seat-frame:has(.teru-wind:hover),
+.seat-frame:has(.teru-wind:focus),
+.nameplate:has(.teru-wind:hover),
+.nameplate:has(.teru-wind:focus),
+.nameplate:has(.teru-tag:hover),
+.nameplate:has(.teru-tag:focus) {
+  z-index: 20;
+}
+
+/* ---------- 别家的照：头像上的小标签 ---------- */
+
+.teru-tag {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  color: #f0c35a;
+  font-weight: 700;
+}
+
+.teru-tag > b,
+.teru-tag > em {
+  font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.teru-tag > b {
+  font-size: 16px;
+}
+
+.teru-tag > em {
+  margin-left: 4px;
+  color: #ff9db0;
+  font-size: 15px;
+}
+
+.teru-tag.idle {
+  color: #ff9db0;
+  font-weight: 400;
+}
+
+.teru-tag.broken {
+  border-color: rgba(150, 156, 170, 0.7);
+  color: #b8bfcc;
+  font-weight: 400;
+}
+
+/* 3D：别家没有头像框，标签挂在名牌里（名字后面） */
+.teru-tag.tt-plate {
+  position: relative;
+  margin-left: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--gold);
+  background: #10292c;
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: help;
+  outline: none;
+}
+
+.teru-tag.tt-plate.broken {
+  border-color: rgba(150, 156, 170, 0.7);
+}
+
+.teru-tag.tt-plate:hover .badge-pop,
+.teru-tag.tt-plate:focus .badge-pop {
+  display: block;
+}
+
+/* 名牌里的说明往下弹：上面那家的名牌贴着画面上边 */
+.teru-tag.tt-plate .badge-pop {
+  left: 0;
+  bottom: auto;
+  top: calc(100% + 6px);
+}
+
+.nameplate.float.right .teru-tag.tt-plate .badge-pop {
+  left: auto;
+  right: 0;
+}
+
+/* ---------- 手机、矮屏：风和标签都缩小 ---------- */
+
+@media (max-height: 500px), (max-width: 600px) {
+  .teru-wind {
+    gap: 2px;
+    bottom: calc(100% + 5px);
+  }
+
+  .teru-wind .tw-fun {
+    width: 54px;
+    height: calc(var(--h) * 0.63px);
+  }
+
+  .teru-wind .tw-chip {
+    padding: 2px 6px;
+    gap: 2px;
+    font-size: 9px;
+  }
+
+  .teru-wind .tw-chip b {
+    font-size: 17px;
+  }
+
+  .teru-wind .tw-chip em {
+    margin-left: 3px;
+    padding-left: 5px;
+    font-size: 14px;
+  }
+
+  .teru-wind.idle .tw-chip,
+  .teru-wind.broken .tw-chip {
+    padding: 4px 7px;
+    font-size: 10px;
+  }
+
+  .teru-wind .tw-chip .tw-sub {
+    display: none;
+  }
+
+  .teru-wind .tw-kiki {
+    gap: 1px;
+  }
+
+  .teru-wind .tw-kiki i {
+    width: 4px;
+    height: 4px;
+  }
+
+  .teru-wind .tw-pop {
+    max-width: 200px;
+    font-size: 11px;
+  }
+
+  .teru-tag > b {
+    font-size: 14px;
+  }
+
+  .teru-tag > em {
+    margin-left: 3px;
+    font-size: 13px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .teru-wind .tw-fun,
+  .teru-wind .tw-arc,
+  .teru-wind .tw-next {
+    animation: none;
+  }
+}
