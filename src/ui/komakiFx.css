@@ -386,7 +386,8 @@
 .km-cap b {
   font-family: 'Ma Shan Zheng', 'STKaiti', 'KaiTi', 'Noto Serif SC', serif;
   font-weight: 400;
-  font-size: clamp(24px, calc(var(--p) * 0.34), 44px);
+  /* 神降那一层算好的字号（神名太长、旁边放不下时缩小），没给就照她的大小 */
+  font-size: var(--cap-fs, clamp(24px, calc(var(--p) * 0.34), 44px));
   line-height: 1.05;
   letter-spacing: 0.04em;
 }

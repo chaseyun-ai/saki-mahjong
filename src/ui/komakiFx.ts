@@ -68,12 +68,20 @@ export function kmLayout(a: KmAnchor, stage: { w: number; h: number }) {
     right,
     capX,
     capY,
+    // 字那一侧还剩多宽（到画面边上留 8 像素）
+    capRoom: round(right ? stage.w - capX - 8 : capX - 8),
     ropeY,
     // 御币立在神纹旁边（靠牌桌中间的那一边）；神乐铃也在这里摇（摇完才出御币）
     goheiX: round(right ? lx + p * 0.86 : lx - p * 0.86),
     // 「神乐」两个字在铃的外边
     kaguraX: round(right ? lx + p * 1.5 : lx - p * 1.5),
   };
+}
+
+// 神名那一行的字号：照她的大小（24–44 像素），但整行要放得下（手机竖屏上五个字的「木花咲耶姬」会挤出画面），最小 16
+export function kmCapFont(L: ReturnType<typeof kmLayout>, chars: number): number {
+  const base = Math.min(Math.max(L.p * 0.34, 24), 44);
+  return round(Math.max(16, Math.min(base, L.capRoom / (chars * 1.04 + 0.3))));
 }
 
 // 落下来的小东西：散在她两边，错开着落。种子固定（同一位神每次都一样，截图好对照）
@@ -147,7 +155,7 @@ export function playKomakiDescent(host: HTMLElement, before: Element | null, a: 
   const id = uid();
   const el = document.createElement('div');
   el.className = `km-fx km-${a.kind}${L.right ? ' to-right' : ' to-left'}${o.kagura ? ' kagura' : ''}`;
-  el.setAttribute('style', `${vars(a, L, t0)};--glow:${look.glow};--light:${look.light};--tint:${look.tint};--deep:${look.deep}`);
+  el.setAttribute('style', `${vars(a, L, t0)};--cap-fs:${kmCapFont(L, [...godName(o.god)].length)}px;--glow:${look.glow};--light:${look.light};--tint:${look.tint};--deep:${look.deep}`);
   const motes = kmMotes(24, o.god.length * 977 + o.god.charCodeAt(0), L.right ? 0.9 : -0.9)
     .map(
       (m, i) =>

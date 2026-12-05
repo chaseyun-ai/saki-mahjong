@@ -3,7 +3,7 @@ import { CHARACTERS } from '../src/abilities/characters';
 import { KOMAKI_GODS, komakiGod } from '../src/abilities/komaki';
 import { Game } from '../src/engine/game';
 import { GOD_LOOK, GOD_MOTE, crestSvg, ropeSvg, tomoePath } from '../src/ui/komakiArt';
-import { KM_KAGURA, KM_SHAKES, KM_TIME, KM_WAKE, type KmAnchor, komakiDecoHtml, kmLayout, kmMotes } from '../src/ui/komakiFx';
+import { KM_KAGURA, KM_SHAKES, KM_TIME, KM_WAKE, type KmAnchor, komakiDecoHtml, kmCapFont, kmLayout, kmMotes } from '../src/ui/komakiFx';
 import { KM_TEST_GODS } from '../src/ui/komakiTest';
 
 const byId = (id: string) => CHARACTERS.find((c) => c.id === id)!;
@@ -108,6 +108,23 @@ describe('神代小莳的神降：摆在哪', () => {
     const head = kmLayout({ x: 640, y: 40, w: 140, h: 140, kind: 'head' }, STAGES[0]);
     expect(head.ropeY).toBeGreaterThanOrEqual(head.p * 0.16 - 0.01);
     expect(head.p).toBeCloseTo(133, 0);
+  });
+
+  it('神名那一行放得下：五个字的「木花咲耶姬」在手机竖屏上缩小字号，不挤出画面；地方够的照她的大小', () => {
+    const longest = Math.max(...KOMAKI_GODS.map((x) => [...x.name].length));
+    expect(longest).toBe(5);
+    for (const st of STAGES) {
+      for (const a of [frame(st.w - 60, 80, 130, 160), frame(60, st.h - 80, 130, 160), frame(st.w - 90, 92)]) {
+        const L = kmLayout(a, st);
+        const fs = kmCapFont(L, longest);
+        expect(fs).toBeGreaterThanOrEqual(16);
+        expect(fs).toBeLessThanOrEqual(44);
+        expect((longest * 1.04 + 0.3) * fs).toBeLessThanOrEqual(Math.max(L.capRoom, 16 * (longest * 1.04 + 0.3)) + 0.5);
+      }
+    }
+    // 电脑屏幕右上角的头像框：地方够，字号照她的大小
+    const wide = kmLayout(frame(1190, 86, 92, 116), STAGES[0]);
+    expect(kmCapFont(wide, 5)).toBeCloseTo(Math.min(Math.max(wide.p * 0.34, 24), 44), 1);
   });
 
   it('神纹整枚留在画面里：3D 的头贴着画面上沿、两边时往里挪，字跟着神纹；头像框在画面里的不挪', () => {
