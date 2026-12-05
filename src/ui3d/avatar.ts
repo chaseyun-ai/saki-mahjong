@@ -94,6 +94,11 @@ const REACH_K = 0.94;
 const LEAN_MIN = 0.05;
 const LEAN_CURL = 0.12;
 const LEAN_HEAD_UP = 0.6;
+// 睡着（神代小莳附身）：头连脖子往前垂多少（弧度），上身往前塌多少；睡过去、醒过来的快慢（越大越快）
+const DOZE_HEAD = 0.55;
+const DOZE_SLUMP = 0.07;
+const DOZE_FALL = 1.3;
+const DOZE_WAKE = 2.2;
 // 长头发：硬度留几成、重力至少多少（VRM 弹簧骨骼的 stiffness、gravityPower；导出时硬度 0.4–0.9、重力 0–0.08）；
 // 一束头发从发根到最后一节骨头不到 HAIR_SHORT 米算短的（不动），超过 HAIR_LONG 米算长的。
 // 量过的：刘海 0.05–0.15，披肩发 0.15–0.21，过肩的长发、马尾 0.3 以上
@@ -188,6 +193,9 @@ export class Avatar {
   private nextGlance = 3 + Math.random() * 4;
   private mood: { name: Mood; until: number } | null = null;
   private moodWeights = new Map<Mood, number>();
+  // 睡着了多少（0 醒着、1 睡熟）：往 dozeWant 慢慢走
+  private dozeWant = 0;
+  private dozeNow = 0;
   private base = new Map<VRMHumanBoneName, THREE.Quaternion>();
   // VRM 0.x 模型本身朝 -z，所有姿势旋转要绕 y 轴翻转半圈再用
   private flip: THREE.Quaternion | null = null;
@@ -511,6 +519,18 @@ export class Avatar {
     return { yaw: Math.atan2(mx, mz), pitch: Math.atan2(-d.y, Math.hypot(mx, mz)) };
   }
 
+  // 神代小莳附身：睡着（低头、闭眼、不跟着看人），醒来慢慢抬头。牌桌每一帧都照 SyncView.dozing 告诉一遍
+  setDoze(on: boolean): void {
+    this.dozeWant = on ? 1 : 0;
+  }
+
+  // 头在哪（世界坐标）：头骨骼往上一点，差不多是脸的正中。没有头骨骼是 null
+  headWorld(): THREE.Vector3 | null {
+    const head = this.vrm.humanoid?.getRawBoneNode('head');
+    if (!head) return null;
+    return head.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.085 * this.root.scale.y, 0));
+  }
+
   setMood(name: Mood, seconds: number): void {
     this.mood = { name, until: this.time + seconds };
   }
@@ -780,8 +800,13 @@ export class Avatar {
     const sway = Math.sin(t * 0.6) * 0.035;
     // 上身往前俯的时候头往回抬一些，脖子和头各抬一半
     const up = this.leanNow * LEAN_HEAD_UP * 0.5;
-    const q = axisQ(Y, this.headYaw * 0.6).multiply(axisQ(X, this.headPitch * 0.6 - up)).multiply(axisQ(Z, sway));
-    this.bone('neck')?.quaternion.copy(this.local(axisQ(Y, this.headYaw * 0.4).multiply(axisQ(X, this.headPitch * 0.4 - up))));
+    // 睡着：头往前垂，不跟着视线转，随着呼吸一点一点地点；往一边歪一点
+    const d = this.dozeNow;
+    const nod = d * (DOZE_HEAD + Math.sin(t * 0.8) * 0.035);
+    const hy = this.headYaw * (1 - d);
+    const hp = this.headPitch * (1 - d);
+    const q = axisQ(Y, hy * 0.6).multiply(axisQ(X, hp * 0.6 - up + nod * 0.6)).multiply(axisQ(Z, sway + d * 0.08));
+    this.bone('neck')?.quaternion.copy(this.local(axisQ(Y, hy * 0.4).multiply(axisQ(X, hp * 0.4 - up + nod * 0.4))));
     head.quaternion.copy(this.local(q));
   }
 
@@ -789,6 +814,8 @@ export class Avatar {
     this.time += dt;
     const t = this.time;
     this.root.updateMatrixWorld(true);
+    // 睡过去、醒过来都是慢慢的
+    this.dozeNow += (this.dozeWant - this.dozeNow) * (dt > 0 ? 1 - Math.exp(-dt * (this.dozeWant > this.dozeNow ? DOZE_FALL : DOZE_WAKE)) : 1);
 
     // 身体：呼吸、轻微晃动；伸手时往前倾，并往手的方向转一点。
     // 前倾是整个上身从髋部往前俯（大腿留在椅子上），俯多少看手要伸多远：刚好够得着就行，够得着的不多俯
@@ -815,7 +842,7 @@ export class Avatar {
     const spineBase = this.base.get('spine');
     if (spine && spineBase) {
       // 背再跟着弓一点，不是直挺挺地俯下去
-      const q = axisQ(X, breath * 0.012 + Math.sin(t * 0.37) * 0.015 + lean * LEAN_CURL)
+      const q = axisQ(X, breath * 0.012 + Math.sin(t * 0.37) * 0.015 + lean * LEAN_CURL + this.dozeNow * DOZE_SLUMP)
         .multiply(axisQ(Y, twist * 0.6))
         .multiply(axisQ(Z, Math.sin(t * 0.23) * 0.02));
       spine.quaternion.copy(spineBase).multiply(this.local(q));
@@ -904,17 +931,20 @@ export class Avatar {
       if (this.blinkT > 0.18) this.blinkT = -1;
     }
     const moodActive = this.mood && t < this.mood.until ? this.mood.name : null;
+    // 睡着时表情淡下去（睡着也会笑一下，只是很淡），眼睛闭上
+    const asleep = this.dozeNow;
     for (const m of ['happy', 'sad', 'angry', 'surprised', 'relaxed'] as Mood[]) {
       const cur = this.moodWeights.get(m) ?? 0;
       const goal = m === moodActive ? 1 : 0;
       const next = cur + (goal - cur) * Math.min(1, dt * 6);
       this.moodWeights.set(m, next);
+      const shown = next * (1 - asleep * 0.7);
       // VRM 0.x 没有“吃惊”，用张嘴代替
-      if (m === 'surprised' && !em.getExpression('surprised')) em.setValue('oh', next * 0.7);
-      else em.setValue(m, next);
+      if (m === 'surprised' && !em.getExpression('surprised')) em.setValue('oh', shown * 0.7);
+      else em.setValue(m, shown);
     }
     // 笑的时候本来就眯眼，不再叠加眨眼
-    em.setValue('blink', moodActive === 'happy' ? 0 : blink);
+    em.setValue('blink', Math.max(moodActive === 'happy' ? 0 : blink, asleep));
   }
 }
 

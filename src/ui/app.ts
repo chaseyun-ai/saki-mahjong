@@ -66,7 +66,7 @@ import { tokaChisui } from '../abilities/toka';
 import { ryuukaDanger, ryuukaGuided, ryuukaMugoku, ryuukaPillow, ryuukaRoute, ryuukaRouteAt, ryuukaSeeking, ryuukaSensesTenpai, ryuukaSetRoute } from '../abilities/ryuuka';
 import { type PillowResult, PillowSearch } from '../ai/pillow';
 import { PillowFx, type PillowShow } from './pillowFx';
-import { komakiActiveGod } from '../abilities/komaki';
+import { KOMAKI_GODS, type GodId, komakiActiveGod, komakiGod } from '../abilities/komaki';
 import { toyoneRedHidden } from '../abilities/toyone';
 import { RII, riiBind, riiCanBind, riiKeys } from '../abilities/rii';
 import { Chains2D } from './chains2d';
@@ -85,6 +85,9 @@ import { SkyKey } from './skyKey';
 import { keyTag } from './keyArt';
 import { saeCanAim, saeAim, snipedBy } from '../abilities/sae';
 import { initLensDrag, lensHangHtml, lensMarkHtml, playLensShot } from './lensDrag';
+import { KM_KAGURA, KM_TIME, KM_WAKE, type KmAnchor, godName, komakiDecoHtml, playKomakiDescent, playKomakiWake } from './komakiFx';
+import { playKomakiDescentSound, playKomakiWakeSound } from './komakiSound';
+import { KM_TEST_GODS, type KmTestPick, komakiTestBar } from './komakiTest';
 import type { PreDealOption, SkillButton } from '../abilities/types';
 import { chooseAction } from '../ai/ai';
 import { dealerStops } from '../ai/dealerStop';
@@ -261,6 +264,9 @@ const DARK_SIDES = ['right', 'top', 'left'] as const;
 
 // 2D：平行宇宙的动画多长（毫秒；和 style.css 的 awai-parallel 一样长）
 const PARALLEL_MS = 2800;
+
+// 神降的字（神的名字、神乐、醒来）用书法字体：先下好，免得落地那一下字还是别的字体
+const komakiFont = () => void document.fonts?.load('1em "Ma Shan Zheng"', `${KOMAKI_GODS.map((x) => x.name).join('')}神乐醒来`).catch(() => {});
 
 export class App {
   private root: HTMLElement;
@@ -514,6 +520,7 @@ export class App {
     this.fireBarStop?.();
     this.fireBarStop = null;
     this.fireForce = null;
+    this.komakiReset();
     this.game = null;
     stopVoices();
     this.cutins?.clear();
@@ -680,6 +687,8 @@ export class App {
     this.root.querySelector('.sel-more-menu')?.insertAdjacentHTML('beforeend', '<button data-ui="takami-test">涉谷尧深 · 收获时期测试</button>');
     // 涅莉眼中的火：她坐自己或对家，牌桌左边一块直接换运势低、正红、紫峰、封印看
     this.root.querySelector('.sel-more-menu')?.insertAdjacentHTML('beforeend', '<button data-ui="nelly-fire-test">涅莉 · 眼中的火测试</button>');
+    // 神代小莳的神降：她坐对家，牌桌左边一块点哪位神就降哪位神，也能放神乐降新神、醒来
+    this.root.querySelector('.sel-more-menu')?.insertAdjacentHTML('beforeend', '<button data-ui="komaki-test">神代小莳 · 神降测试</button>');
     this.fitDesc();
     // 能换素材的人（页面主人）在视觉设置里多一行“角色素材”
     void canEditSkins().then((ok) => {
@@ -1075,6 +1084,7 @@ export class App {
     this.takamiBarStop = null;
     const takamiRel = this.pendingTakamiTest;
     this.pendingTakamiTest = null;
+    this.komakiTestStart();
     if (takamiRel !== null) this.takamiBarStop = takamiTestBar(() =>
         transition(() => {
           this.teardown();
@@ -1270,6 +1280,8 @@ export class App {
       const g = this.game!;
       const chisui = g.events.find((e) => e.type === 'ability' && e.ability === 'toka' && e.text === '治水');
       if (chisui && g.round === 1) window.setTimeout(() => this.game === g && this.onGameEvent(chisui), Math.max(600, this.busyMs()));
+      // 神代小莳第一局开局就降神：那时牌桌也还没建好，补放一次（komakiFx.ts）
+      this.komakiReplay();
     }
     this.step();
   }
@@ -1935,6 +1947,8 @@ export class App {
           if (e.text === '开嗓' && myeonghwaSecondSong(g, e.seat)) later(450, (host) => fuujinGust(host, POS[e.seat]));
         }
       }
+      // 神代小莳降神、醒来、神乐降新神：放「神降」（komakiFx.ts），不放切入、不响通用的那一声
+      if (e.ability === 'komaki' && this.komakiEvent(e)) return;
       playChime(this.sayAbility(e.seat, e.text) ? VOICED_CUE : 1);
       // 大星淡的技能：平行宇宙换牌桌时画面错开一下（三种视角都有）；2D 牌桌上的光圈、流星、北斗七星（3D、2.5D 画在牌桌里）
       if (e.ability === 'awai') this.awaiSkillFx2d(e.seat, e.text);
@@ -3797,6 +3811,10 @@ export class App {
       this.openPanel('nellyFireTest');
       return;
     }
+    if (el.dataset.ui === 'komaki-test') {
+      this.startKomakiTest(2);
+      return;
+    }
     if (el.dataset.ui === 'nelly-fire-go') {
       this.panel = null;
       this.startNellyFireTest(Number(el.dataset.v ?? 0));
@@ -4190,6 +4208,7 @@ export class App {
     if (this.table3d) {
       this.render3d();
       this.placeDark();
+      this.komakiDeco();
       return;
     }
     const g = this.game;
@@ -4229,6 +4248,7 @@ export class App {
     if (this.freshDiscard && Date.now() - this.freshDiscard.at >= fresh2d(this.freshDiscard.style, this.freshDiscard.push).ms) this.freshDiscard = null;
     this.renderToasts();
     this.placeDark();
+    this.komakiDeco();
   }
 
   // ---------- 梅根的暗阁（自己操作她时）----------
@@ -4384,6 +4404,7 @@ export class App {
       coverSeats: new Set([1, 2, 3].map((k) => (this.me + k) % 4).filter((s) => this.chars[s]?.id === 'megan' && meganDark(g, s) && !g.stealthed(s, this.me))),
       riiBind: this.chars[this.me]?.id === 'rii' && !this.vision ? riiBind(g, this.me) : null,
       eyeFire: [0, 1, 2, 3].map((s) => this.fireViewOf(s)),
+      dozing: this.komakiDozing(),
     });
     hud.parentElement?.classList.toggle('sketch', this.sketchShown());
   }
@@ -6036,6 +6057,245 @@ export class App {
     // 第一局发牌时牌桌可能还没建好：等一下再找画特效的那一层
     if (this.fxHost()) run();
     else window.setTimeout(run, 350);
+  }
+
+  // ---------- 神代小莳的神降（komakiFx.ts） ----------
+
+  // 每个座位最近的一段：descent 降神（at 是降神开始的时刻，神乐铃先摇的那一段不算在里面），wake 醒来。god 降下来的、醒来时离开的神
+  private kmSeq = new Map<number, { kind: 'descent' | 'wake'; at: number; god: GodId | null }>();
+  // 放过的事件（第一局补放时不重放）
+  private kmShown = new WeakSet<GameEvent>();
+  // 刚响过「神乐」：接着降下来的新神先摇一阵神乐铃
+  private kmKagura: { seat: number; at: number } | null = null;
+  // 第一局的降神还等着补放：头像框上先不挂注连绳
+  private kmWait = false;
+  // 神降测试：直接指定附身的神（null 醒着）；undefined 跟着牌局
+  private kmForce: GodId | null | undefined = undefined;
+  private kmStop: (() => void) | null = null;
+  // 神降测试开着：她坐哪一家（开局时建测试那一块）、那一块的收尾
+  private pendingKomakiTest: number | null = null;
+  private kmBarStop: (() => void) | null = null;
+
+  private komakiReset(): void {
+    this.kmStop?.();
+    this.kmStop = null;
+    this.kmBarStop?.();
+    this.kmBarStop = null;
+    this.kmSeq.clear();
+    this.kmKagura = null;
+    this.kmWait = false;
+    this.kmForce = undefined;
+  }
+
+  // 降神、醒来、神乐：放神降，返回 true（不放切入、不出字）。素材页给这一格换了动画就照旧放那段（false）；
+  // 「樱花火山」「诅咒」「威压」这些发动时照旧放睁眼特写（false）
+  private komakiEvent(e: Extract<GameEvent, { type: 'ability' }>): boolean {
+    const c = this.chars[e.seat];
+    const god = KOMAKI_GODS.find((x) => x.name === e.text && x.id !== 'uzume')?.id ?? null;
+    if (!god && e.text !== '醒来' && e.text !== '神乐') return false;
+    const slot = c?.skillArts?.find((k) => k.name === e.text);
+    if (slot && skillArt(c.id, slot.id)) return false;
+    // 第一局开局就降神：牌桌还没建好，建好以后补放（komakiReplay）
+    if (!this.tableBuilt || this.kmShown.has(e)) return true;
+    this.kmShown.add(e);
+    if (e.text === '神乐') {
+      this.kmKagura = { seat: e.seat, at: Date.now() };
+      this.sayAbility(e.seat, e.text);
+      return true;
+    }
+    const kagura = !!god && this.kmKagura?.seat === e.seat && Date.now() - this.kmKagura.at < 500;
+    this.kmKagura = null;
+    // 神乐降下来的新神：刚喊过「神乐」，不再叠一句
+    if (!kagura) this.sayAbility(e.seat, e.text);
+    if (god) this.komakiDescend(e.seat, god, kagura);
+    else this.komakiWake(e.seat);
+    return true;
+  }
+
+  // 第一局的降神：牌桌建好、开局动画过去以后补放
+  private komakiReplay(): void {
+    const g = this.game!;
+    if (g.round !== 1) return;
+    const e = g.events.find((x): x is Extract<GameEvent, { type: 'ability' }> => x.type === 'ability' && x.ability === 'komaki' && KOMAKI_GODS.some((k) => k.name === x.text));
+    if (!e || this.kmShown.has(e)) return;
+    this.kmWait = true;
+    komakiFont();
+    const since = Date.now();
+    let readyAt = 0;
+    const go = () => {
+      if (this.game !== g) return;
+      // 3D 要等四个人的模型都加载好（神降落在她头上；刚加载完那一下画面会卡），最多等十秒；
+      // 再等「东场 第一局」那条横幅过去一些
+      const ready = !this.table3d || this.table3d.charactersReady() || Date.now() - since > 10000;
+      if (ready && !readyAt) readyAt = Date.now();
+      if (!ready || Date.now() - readyAt < 500 || Date.now() - since < 2000) {
+        window.setTimeout(go, 250);
+        return;
+      }
+      this.kmWait = false;
+      if (!this.komakiEvent(e)) this.onGameEvent(e);
+    };
+    window.setTimeout(go, Math.max(0, this.busyMs()));
+  }
+
+  private komakiDescend(seat: number, god: GodId, kagura: boolean): void {
+    this.kmSeq.set(seat, { kind: 'descent', at: Date.now() + (kagura ? KM_KAGURA * 1000 : 0), god });
+    playKomakiDescentSound(kagura);
+    this.komakiFx(seat, (host, a, stage) => playKomakiDescent(host, document.getElementById('toasts'), a, stage, { god, kagura }));
+    this.komakiDeco();
+  }
+
+  private komakiWake(seat: number): void {
+    const g = this.game;
+    const last = this.kmSeq.get(seat);
+    const was = last?.kind === 'descent' ? last.god : g ? komakiGod(g, seat, Math.max(1, g.round - 1)) : null;
+    this.kmSeq.set(seat, { kind: 'wake', at: Date.now(), god: was });
+    playKomakiWakeSound();
+    this.komakiFx(seat, (host, a, stage) => playKomakiWake(host, document.getElementById('toasts'), a, stage, was));
+    this.komakiDeco();
+  }
+
+  // 在画特效的那一层上放一段（垫在切入、小字底下）。第一局的牌桌可能还没建好：等一下再找
+  private komakiFx(seat: number, play: (host: HTMLElement, a: KmAnchor, stage: { w: number; h: number }) => () => void): void {
+    const g = this.game;
+    const run = () => {
+      const host = this.game === g ? this.fxHost() : null;
+      const a = host && this.komakiAnchor(seat, host);
+      if (!host || !a) return;
+      this.kmStop?.();
+      this.kmStop = play(host, a, { w: host.offsetWidth, h: host.offsetHeight });
+    };
+    if (this.fxHost()) run();
+    else window.setTimeout(run, 350);
+  }
+
+  // 神降对准哪里（画特效那一层自己的像素；2D 牌桌整个缩放过，换算回去）：3D 对准她的头，别的视角对准头像框（3D 里自己是名牌上的小圆头像）
+  private komakiAnchor(seat: number, host: HTMLElement): KmAnchor | null {
+    const hr = host.getBoundingClientRect();
+    const k = host.offsetWidth ? hr.width / host.offsetWidth : 1;
+    const at = (x: number, y: number) => ({ x: (x - hr.left) / k, y: (y - hr.top) / k });
+    // 自己的头就是镜头，不算
+    const head = seat === this.me ? null : this.table3d?.headScreenPos(seat);
+    const box = document.getElementById('three')?.getBoundingClientRect();
+    // 头在画面里就对准头（对家的头常贴着画面上沿，神纹自己会往下挪、整枚留在画面里）
+    if (head && box && head.y > 0 && head.y < box.height && head.x > 0 && head.x < box.width && head.r < Math.min(box.width, box.height) * 0.3) {
+      const d = (head.r * 2) / k;
+      return { ...at(box.left + head.x, box.top + head.y), w: d, h: d, kind: 'head' };
+    }
+    const el = document.querySelector(`.seat-frame[data-seat="${seat}"] .portrait, .net-card[data-seat="${seat}"] .portrait, .nameplate[data-seat="${seat}"] .avatar`);
+    const r = el?.getBoundingClientRect();
+    if (!el || !r || r.width <= 0) return null;
+    return { ...at(r.left + r.width / 2, r.top + r.height / 2), w: r.width / k, h: r.height / k, kind: el.classList.contains('avatar') ? 'plate' : 'frame' };
+  }
+
+  // 她这一刻附身的神（null 醒着）：神降测试指定了就照指定的
+  private komakiGodNow(s: number): GodId | null {
+    if (this.kmForce !== undefined) return this.kmForce;
+    return this.game ? komakiGod(this.game, s) : null;
+  }
+
+  // 头像框上该挂什么：deco 挂的神（醒来那一段是离开的神）；since 降神开始了几秒（很久以前是 null）；leaving 醒来过了几秒
+  private komakiLook(s: number, now: number) {
+    const g = this.game!;
+    const god = this.komakiGodNow(s);
+    const seq = this.kmSeq.get(s);
+    // 第一局等着补放降神：先什么都不挂，落下来的时候再挂上
+    if (this.kmWait && !seq) return { key: 'wait', god: null, since: null, leaving: null, sealed: false };
+    const sealed = this.kmForce === undefined && !!god && komakiActiveGod(g, s) === null;
+    const since = god && seq?.kind === 'descent' && seq.god === god && now - seq.at < (KM_TIME.out + 1) * 1000 ? (now - seq.at) / 1000 : null;
+    const leaving = !god && seq?.kind === 'wake' && now - seq.at < KM_WAKE * 1000 + 400 ? (now - seq.at) / 1000 : null;
+    const shown = god ?? (leaving !== null ? (seq?.god ?? null) : null);
+    return { key: `${shown}|${seq?.kind}|${seq?.at}|${sealed}|${leaving !== null}`, god: shown, since, leaving, sealed };
+  }
+
+  // 头像框上的注连绳、小纹、暗下去的那一层：牌桌每次重画完补上（头像框整个是重画出来的）
+  private komakiDeco(): void {
+    const g = this.game;
+    if (!g) return;
+    const now = Date.now();
+    for (let s = 0; s < 4; s++) {
+      if (this.chars[s]?.id !== 'komaki') continue;
+      const look = this.komakiLook(s, now);
+      for (const el of document.querySelectorAll<HTMLElement>(`.seat-frame[data-seat="${s}"] .portrait, .net-card[data-seat="${s}"] .portrait, .nameplate[data-seat="${s}"] .avatar`)) {
+        if (el.dataset.km === look.key) continue;
+        el.dataset.km = look.key;
+        el.querySelectorAll(':scope > .km-deco, :scope > .km-dim').forEach((x) => x.remove());
+        const html = komakiDecoHtml(look.god, { since: look.since, leaving: look.leaving, sealed: look.sealed, plate: el.classList.contains('avatar') });
+        if (!html) continue;
+        el.insertAdjacentHTML('beforeend', html.deco);
+        // 暗的那层紧贴在头像图后面：角上的小标签还在它上面
+        const under = el.querySelector(':scope > img') ?? el.querySelector(':scope > .face');
+        if (under) under.insertAdjacentHTML('afterend', html.dim);
+        else el.insertAdjacentHTML('afterbegin', html.dim);
+      }
+    }
+  }
+
+  // 3D：附身的那几局她低着头睡着（神乐降下的新神也是；神乐铃还在摇的时候还醒着）
+  private komakiDozing(): Set<number> | undefined {
+    const out = new Set<number>();
+    for (let s = 0; s < 4; s++) {
+      if (this.chars[s]?.id !== 'komaki' || !this.komakiGodNow(s)) continue;
+      const seq = this.kmSeq.get(s);
+      if (!(seq?.kind === 'descent' && Date.now() < seq.at)) out.add(s);
+    }
+    return out.size ? out : undefined;
+  }
+
+  // 「神代小莳 · 神降测试」：她坐 rel 那一家（0 自己、2 对家），别家坐三位没有能力的人；坐对家时挂机看
+  private startKomakiTest(rel: number): void {
+    this.pendingKomakiTest = rel;
+    if (rel === 0) this.startGame('komaki', undefined, undefined, { opponents: SEA_TEST_OPPONENTS });
+    else {
+      const others = [...SEA_TEST_OPPONENTS];
+      const me = others.shift()!;
+      others.splice(rel - 1, 0, 'komaki');
+      this.startGame(me, undefined, undefined, { opponents: others, auto: true });
+    }
+  }
+
+  // 开局时：是神降测试开的这一局就在牌桌左边放测试那一块（komakiTest.ts）
+  private komakiTestStart(): void {
+    this.kmBarStop?.();
+    this.kmBarStop = null;
+    const rel = this.pendingKomakiTest;
+    this.pendingKomakiTest = null;
+    if (rel === null) return;
+    komakiFont();
+    const seat = (this.me + rel) % 4;
+    const play = (p: KmTestPick) => {
+      const g = this.game;
+      if (!g) return;
+      const now = this.komakiGodNow(seat);
+      if (p.kind === 'game') this.kmForce = undefined;
+      else if (p.kind === 'wake') {
+        if (!now) return;
+        this.kmForce = null;
+        this.komakiWake(seat);
+      } else {
+        // 神乐降新神：换一位和现在不一样的神
+        const pool = KM_TEST_GODS.filter((x) => x.id !== now);
+        const god = p.kind === 'god' ? p.god : pool[Math.floor(Math.random() * pool.length)].id;
+        this.kmForce = god;
+        this.komakiDescend(seat, god, p.kind === 'kagura');
+      }
+      this.render();
+    };
+    this.kmBarStop = komakiTestBar({
+      rel,
+      pick: play,
+      swap: () =>
+        transition(() => {
+          this.teardown();
+          this.startKomakiTest(rel === 0 ? 2 : 0);
+        }),
+      on: () => (this.kmForce === undefined ? 'game' : (this.kmForce ?? '')),
+      note: () => {
+        const god = this.komakiGodNow(seat);
+        const where = this.kmForce === undefined ? '牌局里' : '测试';
+        return god ? `${where}：${godName(god)}附身，睡着` : `${where}：醒着，没有神`;
+      },
+    });
   }
 
   // ---------- 怜的膝枕（龙华） ----------

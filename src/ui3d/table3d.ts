@@ -558,6 +558,8 @@ export interface SyncView {
   riiBind?: number | null; // 白水哩这一局缚了几番（只有她自己看得到）：几条锁链压住自己的手牌
   // 涅莉眼里的火（ui/nellyFire.ts）：每个座位这一刻的火。undefined 这个座位没有火，null 局与局之间（照上一刻的留着）
   eyeFire?: (FireView | null | undefined)[];
+  // 神代小莳附身时睡着：这些座位的人低着头、闭着眼（醒来慢慢抬头，见 avatar.ts 的 setDoze）
+  dozing?: Set<number>;
 }
 
 export class Table3D {
@@ -6266,6 +6268,24 @@ export class Table3D {
     return Number.isFinite(l) ? { x: (l + r) / 2, y: (t + b) / 2, w: r - l, h: b - t } : null;
   }
 
+  // 这一家人物的头在画面上的哪里（相对牌桌容器的像素），r 是头在画面上大约多大（半径）；
+  // 没坐人物（2.5D、俯视）、模型还没加载好、头在镜头后面时 null。神代小莳的神降对准这里（ui/komakiFx.ts）
+  headScreenPos(seat: number): { x: number; y: number; r: number } | null {
+    const avatar = this.characterAt(seat)?.avatar;
+    const head = avatar?.headWorld();
+    if (!avatar || !head) return null;
+    const W = this.container.clientWidth;
+    const H = this.container.clientHeight;
+    const p = head.clone().project(this.camera);
+    if (p.z > 1 || !W || !H) return null;
+    // 头大约 11 厘米半径（模型是照米做的，摆上桌时整个缩放过）
+    const up = head.clone().add(new THREE.Vector3(0, 0.11 * avatar.root.scale.y, 0)).project(this.camera);
+    const x = ((p.x + 1) / 2) * W;
+    const y = ((1 - p.y) / 2) * H;
+    const r = Math.hypot(((up.x - p.x) / 2) * W, ((up.y - p.y) / 2) * H);
+    return { x, y, r };
+  }
+
   // 新结算：这一家手牌（倒下的或者还立着的）在画面上的中心，相对牌桌容器的像素；没有牌时 null
   handScreenPos(seat: number): { x: number; y: number } | null {
     const g = this.lastSync?.g;
@@ -6540,6 +6560,8 @@ export class Table3D {
     if (riding || forming) for (const gr of this.projections.values()) gr.visible = false;
     this.updateMarks();
     this.updateRipple(dt);
+    const dozing = this.lastSync?.view.dozing;
+    for (const c of this.characters) c.avatar?.setDoze(!!dozing?.has(c.seat));
     for (const c of this.characters) c.avatar?.update(dt);
     this.updateEyeFire(dt);
     this.updateLoading();
